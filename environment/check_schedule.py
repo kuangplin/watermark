@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import time
+from urllib.request import HTTPCookieProcessor, build_opener
 
 import duckdb
 from airflow_state import recent
@@ -23,6 +24,14 @@ def verify():
         if time.monotonic() >= deadline:
             raise ValueError("No successful scheduled run yet. Inspect Airflow run history and ./lab logs.")
         time.sleep(2)
+    # Exercise the same automatic session that a new visitor gets in the local UI.
+    browser = build_opener(HTTPCookieProcessor())
+    local_api = "http://127.0.0.1:8080"
+    with browser.open(local_api + "/auth/token/login", timeout=10):
+        pass
+    with browser.open(local_api + "/api/v2/dags/" + run["dag_id"], timeout=10) as response:
+        if json.load(response).get("dag_id") != run["dag_id"]:
+            raise ValueError("Passwordless Airflow session could not read the scheduled DAG")
     log = home / "logs" / ("dag_id=" + run["dag_id"]) / ("run_id=" + run["run_id"]) / "task_id=ingest"
     events = (json.loads(line) for line in (log / f"attempt={run['try_number']}.log").read_text().splitlines())
     receipt = json.loads("\n".join(e["event"] for e in events if e.get("logger") == "task.stdout"))

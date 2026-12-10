@@ -12,7 +12,7 @@ From the checkout root on an Apple Silicon Mac:
 ./lab verify
 ```
 
-With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. Verification follows a real scheduled task through its DuckDB commit. Use `./lab sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports, credentials and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [lab setup skill](.agents/skills/lab-setup/SKILL.md).
+With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. The local Airflow UI opens with admin access and no sign-in. Verification follows a real scheduled task through its DuckDB commit. Use `./lab sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [lab setup skill](.agents/skills/lab-setup/SKILL.md).
 
 ## Build and use the equipment example
 
