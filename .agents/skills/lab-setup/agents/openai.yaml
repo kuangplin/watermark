@@ -1,0 +1,3 @@
+interface:
+  display_name: "Pipeline Lab Setup"
+  short_description: "Start the local Airflow lab and verify its first scheduled delivery"

@@ -126,3 +126,13 @@ def load_contract(root, name):
 def modules(contract):
     name = identifier(contract["id"])
     return {f"{table}_{name}": f"pipelines/{layer}/{name}.sql" for layer, table in LAYERS.items()}
+
+
+def model_inputs(contract):
+    """Immediate physical predecessor of every editable layer, in dependency order."""
+    previous = "raw_" + identifier(contract["id"])
+    result = {}
+    for model in modules(contract):
+        result[model] = previous
+        previous = model
+    return result

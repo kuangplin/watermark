@@ -6,6 +6,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
+import os
 from pathlib import Path
 import sqlite3
 from urllib.parse import parse_qs, urlsplit
@@ -13,12 +14,13 @@ from urllib.parse import parse_qs, urlsplit
 import duckdb
 
 from controller import jobs
+from environment.airflow_state import recent
 from harness.telemetry import journal_for, read_events, summaries
 
 ROOT = Path(__file__).resolve().parent
 DIRECTORIES = {".agents", "adapters", "contracts", "controller", "docs", "examples",
-               "factory_core", "harness", "pipelines", "tests"}
-ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff"}
+               "factory_core", "harness", "pipelines", "tests", "environment", "scripts"}
+ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff", "lab"}
 SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
 PAGE_SIZE = 40
 
@@ -43,7 +45,9 @@ class Lab:
         path = base / name
         if path.resolve() != path or not path.exists():
             raise ValueError("Repository path is unavailable")
-        if path.is_file() and name not in ROOT_FILES and path.suffix not in SUFFIXES:
+        if path.is_file() and name not in ROOT_FILES and path.suffix not in SUFFIXES and not (
+                parts[0] == "environment" and (path.suffix in {".sh", ".env"} or path.name == "Dockerfile")
+                or name == "scripts/install-runtime"):
             raise ValueError("Unsupported source file")
         return path
 
@@ -141,7 +145,13 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         path = query.get("path", [""])[0]
         try:
-            if url.path == "/api/tree":
+            if url.path == "/api/lab":
+                self.send_json({"airflow": os.environ.get("LAB_AIRFLOW_URL"), "database": self.lab.database.name})
+            elif url.path == "/api/airflow":
+                address = os.environ.get("LAB_AIRFLOW_URL")
+                runs = recent(os.environ["AIRFLOW_HOME"]) if address else []
+                self.send_json({"url": address, "runs": runs})
+            elif url.path == "/api/tree":
                 self.send_json(self.lab.tree(path))
             elif url.path == "/api/source":
                 self.send_content(self.lab.source(path).read_bytes(), "text/plain; charset=utf-8")
@@ -168,10 +178,11 @@ def main():
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--workspace", default=ROOT, type=Path)
     parser.add_argument("--journal", type=Path)
+    parser.add_argument("--bind", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=58173)
     args = parser.parse_args()
     lab = Lab(args.workspace, args.database, args.journal)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, lab=lab)) as server:
+    with ThreadingHTTPServer((args.bind, args.port), partial(Handler, lab=lab)) as server:
         print(f"Pipeline lab: http://127.0.0.1:{server.server_port}/repo-explorer.html", flush=True)
         server.serve_forever()
 

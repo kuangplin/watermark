@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Protocol
 
-from harness.contracts import modules
+from harness.contracts import model_inputs, modules
 
 PROCEDURE = ".agents/skills/pipeline-diagnostics/SKILL.md"
 
@@ -13,20 +13,13 @@ class Generator(Protocol):
         ...
 
 
-def generation_request(job, contract, queries, failure, clarification):
-    name = contract["id"]
+def generation_request(job, contract, queries, failure, clarification, model_guidance):
     return {
         "contract": contract, "models": modules(contract),
-        "required_inputs": {f"trusted_{name}": f"raw_{name}", f"refined_{name}": f"trusted_{name}",
-                            f"published_{name}": f"refined_{name}"},
-        "instructions": (
-            "Generate complete DuckDB SELECT replacements for missing or faulty models. "
-            "Each model reads only its declared input. Trusted returns DISTINCT input rows "
-            "in declared column order. Raw and trusted expose only contract input columns. "
-            "Refined implements intent. Published exposes the exact output names, types and order. "
-            "Cast aggregates where needed (SUM of BIGINT returns HUGEINT). Generalize from "
-            "the examples. Use needs_input for unresolved business meaning."
-        ),
+        "required_inputs": model_inputs(contract),
+        "instructions": ("Return the complete contents of each missing or faulty module. "
+                         "Use the approved contract, declared inputs and verification evidence. "
+                         "Ask the owner when a business decision is unresolved. " + model_guidance),
         "sql_style": (job / "approved" / ".sqlfluff").read_text(),
         "candidate": queries, "acceptance_failure": failure,
         "approved_clarification": clarification,

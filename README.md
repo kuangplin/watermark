@@ -2,6 +2,18 @@
 
 Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files.
 
+## Start the scheduled lab from a fresh clone
+
+From the checkout root on an Apple Silicon Mac:
+
+```sh
+./scripts/install-runtime
+./lab up
+./lab verify
+```
+
+With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. Verification follows a real scheduled task through its DuckDB commit. Use `./lab sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports, credentials and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [lab setup skill](.agents/skills/lab-setup/SKILL.md).
+
 ## Build and use the equipment example
 
 From the repository root, install the Python dependencies and make a fresh workspace. The default coding worker uses a signed-in `codex` CLI on `PATH` and sends the approved contract, examples, candidate SQL and failure details to its model service. You can select another [coding worker](docs/worker.md) at launch. Ingestion and independent verification run locally.

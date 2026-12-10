@@ -1,9 +1,10 @@
 # Local pipeline factory
 
-People and agents share `./pipe`. Begin with `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
+For a fresh checkout, start with the [lab setup skill](.agents/skills/lab-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
 | Task | Start here |
 |---|---|
+| Onboard, start or verify the scheduled lab | [Lab setup skill](.agents/skills/lab-setup/SKILL.md). Start here on a fresh checkout before using host-only commands. |
 | Agree on a new source or change business meaning | [Pipeline intake](.agents/skills/pipeline-intake/SKILL.md), then the [contract format](docs/contracts.md) and [source semantics](docs/sources.md) as needed. |
 | Build an approved contract | `./pipe --workspace DIR build NAME --contract FILE`. Retain the job ID and follow through to a receipt and application. The [runbook](docs/operations.md) covers background jobs and recovery. |
 | Explain a failed check, rejected delivery or unknown publication | Follow [Pipeline diagnostics](.agents/skills/pipeline-diagnostics/SKILL.md) for the original route. Use [verification](docs/verification.md) for receipt interpretation. |

@@ -51,3 +51,11 @@ main{padding:6px;gap:6px;height:calc(100dvh - 76px)}
 button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
 @media(max-width:760px){main{height:auto;grid-template-rows:58vh auto}#repository{grid-template-columns:minmax(110px,30%) minmax(0,1fr)}header{padding:0 10px}header .dim{font-size:11px;padding-left:10px}.controls{gap:5px}.entry{grid-template-columns:78px 1fr}.panelhead h2,.repo-title{font-size:13px}}
 .line{display:block;white-space:pre}.line .ln{display:inline-block}
+main{grid-template-rows:repeat(2,minmax(0,1fr))}
+#repository{grid-row:1;grid-column:1}
+#orchestration{grid-row:2;grid-column:1}
+#observations{grid-row:1/3;grid-column:2}
+#airflow-frame{flex:1;width:100%;min-height:0;background:white;border:0}
+#airflow-link{color:var(--mint);margin-left:auto;font:12px var(--mono);text-decoration:none}
+#dag-runs{font:12px var(--mono)}#dag-runs:not(:has(.entry)){padding:12px}
+@media(max-width:760px){main{height:auto;grid-template-columns:1fr;grid-template-rows:58vh 40vh auto}#orchestration{grid-row:2}#observations{grid-column:1;grid-row:3}}

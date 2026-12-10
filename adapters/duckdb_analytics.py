@@ -9,7 +9,7 @@ from sqlglot import exp
 from sqlglot.optimizer.scope import traverse_scope
 
 from factory_core.execution import ModelPlan, QualityError, RawCounts, TrustedCounts
-from harness.contracts import modules, validate
+from harness.contracts import model_inputs, modules, validate
 from harness.telemetry import fingerprint
 
 # Candidate SQL has a small analytical vocabulary. Unknown/dynamic functions
@@ -24,6 +24,14 @@ ANALYTICAL_FUNCTIONS = frozenset("""
 """.split())
 
 
+def model_guidance():
+    """Dialect and model shape used by this implementation of the warehouse port."""
+    return ("Use one DuckDB SELECT per declared model, reading its immediate predecessor. "
+            "Trusted returns distinct facts in declared input order. Refined implements the "
+            "approved intent and published exposes the exact output schema. Cast aggregates "
+            "when needed: SUM of BIGINT produces HUGEINT.")
+
+
 def quote(name):
     return '"' + name.replace('"', '""') + '"'
 
@@ -31,10 +39,7 @@ def quote(name):
 def load_queries(candidate, contract):
     validate(contract)
     specs = modules(contract)
-    pipeline = contract["id"]
-    inputs = {f"trusted_{pipeline}": f"raw_{pipeline}",
-              f"refined_{pipeline}": f"trusted_{pipeline}",
-              f"published_{pipeline}": f"refined_{pipeline}"}
+    inputs = model_inputs(contract)
     root = Path(candidate).resolve()
     queries = {}
     for output, expected in inputs.items():

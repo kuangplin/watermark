@@ -1,0 +1,7 @@
+ARG AIRFLOW_IMAGE
+FROM ${AIRFLOW_IMAGE}
+USER airflow
+COPY requirements.txt /tmp/factory-requirements.txt
+RUN python -m venv /home/airflow/factory-venv && \
+    /home/airflow/factory-venv/bin/pip install --no-cache-dir -r /tmp/factory-requirements.txt && \
+    /home/airflow/factory-venv/bin/pip check

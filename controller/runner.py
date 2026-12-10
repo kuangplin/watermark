@@ -10,6 +10,7 @@ from typing import Optional
 from adapters import codex_worker, command_worker
 from controller import agent, jobs, verifier
 from harness.contracts import load_contract, modules
+from harness.pipeline import model_guidance
 from harness.telemetry import read_events, summaries
 
 APP = Path(__file__).resolve().parents[1]
@@ -169,7 +170,7 @@ def edit(directory, job, row, contract, candidate, generate):
         return
     # Reserve the turn before invoking the worker so interruption cannot bypass its budget.
     jobs.update(directory, row["id"], attempts=row["attempts"] + 1)
-    context = agent.generation_request(job, contract, candidate, failure, row["answer"])
+    context = agent.generation_request(job, contract, candidate, failure, row["answer"], model_guidance())
     response = agent.validate_response(generate(job, context))
     action = response["action"]
     if action in {"needs_input", "blocked"}:

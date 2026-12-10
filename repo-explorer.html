@@ -10,15 +10,19 @@
 .markdown pre code{background:none;padding:0;white-space:pre}.markdown table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}
 .markdown th,.markdown td{border:1px solid #464950;padding:7px 11px;vertical-align:top;text-align:left}.markdown th{background:#2c2f34}
 .markdown blockquote{margin:1em 0;padding-left:1em;border-left:3px solid #7297c5}.markdown img{max-width:100%}
-</style><link rel="stylesheet" href="/assets/lab.css"><header><b class="logo" aria-hidden="true">&gt;_</b><b class="brand">Pipeline lab</b><span class="dim">Local workspace</span><button id="refresh" type="button">Refresh</button></header><main><div id="repository"><div class="repo-title">Repository source</div><aside><nav class="tree" aria-label="Project files"></nav></aside><section><div class="tab"></div><div class="editor"></div><div class="head">Documentation</div><div class="doc"><h2></h2><p></p></div></section></div><div id="observations">
+</style><link rel="stylesheet" href="/assets/lab.css"><header><b class="logo" aria-hidden="true">&gt;_</b><b class="brand">Pipeline lab</b><span class="dim">Local workspace</span><button id="refresh" type="button">Refresh</button></header><main><div id="repository"><div class="repo-title">Repository source</div><aside><nav class="tree" aria-label="Project files"></nav></aside><section><div class="tab"></div><div class="editor"></div><div class="head">Documentation</div><div class="doc"><h2></h2><p></p></div></section></div>
+<section class="panel" id="orchestration" aria-label="Airflow scheduler"><div class="panelhead"><h2>Airflow</h2><span id="dag-name"></span></div>
+<div class="controls"><label>View <select id="airflow-view"><option value="runs">Scheduled runs</option><option value="ui">Airflow UI</option></select></label><a id="airflow-link" target="_blank" rel="noopener" hidden>Open Airflow ↗</a></div>
+<div id="dag-runs" class="panelbody">Waiting for scheduler history…</div>
+<iframe id="airflow-frame" title="Apache Airflow web interface" hidden></iframe></section><div id="observations">
 <section class="panel" aria-label="DuckDB viewer"><div class="panelhead"><h2>DuckDB table inspector</h2><span id="db-name"></span></div>
 <div class="controls"><label>Table <select id="tables"></select></label><span id="range"></span><button id="previous" aria-label="Previous rows">‹</button><button id="next" aria-label="Next rows">›</button></div>
 <div class="panelbody" id="data"></div></section>
 <section class="panel" aria-label="Activity logs"><div class="panelhead"><h2>Activity logs</h2><label><select id="route" aria-label="Log source"><option value="deliveries">Pipeline deliveries</option><option value="builds">Coding jobs</option></select></label></div>
 <div class="controls"><label id="run-label" for="runs">Delivery</label><select id="runs"></select><span id="log-state"></span></div>
 <div class="panelbody" id="activity"></div></section></div></main><footer><span id="source-status"></span><span id="sync-status"></span></footer><script src="assets/markdown-it/markdown-it.umd.min.js"></script><script>
-const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'examples', 'factory_core', 'harness', 'pipelines', 'tests']);
-const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'viewer.py', 'pipe', 'requirements.txt', '.sqlfluff']);
+const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'examples', 'factory_core', 'harness', 'pipelines', 'tests', 'environment', 'scripts']);
+const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'viewer.py', 'pipe', 'lab', 'requirements.txt', '.sqlfluff']);
 const notes = {
   '.agents': 'Procedures the conversation agent and repair worker can load when needed.',
   'adapters': 'Concrete implementations of the factory interfaces.',

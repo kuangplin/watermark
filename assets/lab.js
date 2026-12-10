@@ -120,6 +120,28 @@
     pane.replaceChildren(...rows);
   }
 
+  function renderAirflow(data) {
+    const native = byId('airflow-view');
+    const frame = byId('airflow-frame');
+    const history = byId('dag-runs');
+    const link = byId('airflow-link');
+    native.disabled = !data.url;
+    link.hidden = !data.url;
+    if (data.url) link.href = data.url + '/dags/pipeline_delivery/runs';
+    frame.hidden = !data.url || native.value !== 'ui';
+    history.hidden = !frame.hidden;
+    if (!frame.hidden && frame.src !== link.href) frame.src = link.href;
+    byId('dag-name').textContent = data.url ? 'pipeline_delivery · 00:00 UTC' : '';
+    if (!changed('dag-runs', data)) return;
+    if (!data.url) { history.textContent = 'Start the scheduled lab with ./lab up.'; return; }
+    if (!data.runs.length) { history.textContent = 'Waiting for the first scheduled DAG run…'; return; }
+    history.replaceChildren(...data.runs.map(r => entry(
+      r.start_date ? r.start_date.replace(' ', 'T') + 'Z' : null,
+      r.run_type + ' · ' + r.state,
+      [r.run_id, r.task_id && (r.task_id + ' · ' + r.task_state + ' · attempt ' + r.try_number)]
+        .filter(Boolean).join(' · '), r.state === 'success' ? 'success' : r.state === 'failed' ? 'error' : '')));
+  }
+
   async function refresh(force = false) {
     if (pending && !force) return;
     const ticket = ++generation;
@@ -139,6 +161,7 @@
     }
     await Promise.all([
       update('database', {table,offset}, renderDatabase, 'data'),
+      update('airflow', {}, renderAirflow, 'dag-runs'),
       delivery ? update('deliveries', {run}, renderDeliveries, 'activity') :
         update('builds', {}, renderBuilds, 'activity')
     ]);
@@ -152,6 +175,7 @@
   byId('tables').onchange = e => { table = e.target.value; offset = 0; refresh(true); };
   byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
   byId('next').onclick = () => { offset += 40; refresh(true); };
+  byId('airflow-view').onchange = () => refresh(true);
   byId('route').onchange = () => refresh(true);
   byId('runs').onchange = e => {
     if (byId('route').value === 'deliveries') run = e.target.value; else build = e.target.value;
