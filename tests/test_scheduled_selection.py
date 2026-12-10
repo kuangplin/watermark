@@ -58,3 +58,14 @@ class ScheduledSelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Scheduled DAG failed: scheduled_A"):
                 wait_for_scheduled(self.home)
         sleep.assert_called_once()
+
+    def test_history_follows_latest_attempt_and_matches_exact_downstream_run(self):
+        with self.db:
+            for run in ("watermark__A", "watermark__B"):
+                self.db.execute("INSERT INTO dag_run (dag_id,run_id,run_type,state) VALUES "
+                                "('equipment_trusted',?,'operator_triggered','success')", (run,))
+                self.db.executemany("INSERT INTO task_instance VALUES ('equipment_trusted',?,'trusted',?,?)",
+                                    [(run, "failed", 1), (run, "success", 2)])
+        self.assertEqual(len(recent(self.home)), 2)
+        selected = wait_for_scheduled(self.home, timeout=0, dag="equipment_trusted", run_id="watermark__A")
+        self.assertEqual((selected["run_id"], selected["try_number"]), ("watermark__A", 2))

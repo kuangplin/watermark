@@ -2,9 +2,23 @@
 
 The factory has two execution paths. The **build path** turns an approved contract into an accepted SQL revision and installs it in a workspace. The **delivery path** reads a particular input and updates a particular database using that workspace. Both paths call the same delivery implementation. During acceptance, the verifier controls the inputs and disposable databases. During ingestion, the operator supplies them.
 
-## Where the boundaries are
+## Layer-first data products
 
-The delivery path uses hexagonal architecture. The application core owns the sequence and defines the capabilities it needs as Python protocols, called ports. The composition root constructs the local implementations, called adapters, and passes them into the core. The core calls them through the protocols. A test can replace a warehouse or source in memory. Changing the analytical engine used by the whole factory also requires reviewing its SQL dialect, verifier and evidence readers.
+A version 2 contract describes one data product across three layers. Begin at the [equipment index](../examples/golden/equipment/pipelines/manifests/equipment.yaml). Follow its three links into the raw, trusted and refined equipment directories. Each layer declares its input, relation, DAG, trigger and local files in YAML. Each owns its DDL, SQL and zero-failing-rows quality check.
+
+With the local CLI, one delivery calls the three stages in order. Airflow can invoke those same stages as independent DAGs. Raw captures the original delivery, records its verified release and materializes a typed snapshot. Trusted reads that delivery’s raw snapshot even if later raw runs have finished. Refined uses the corresponding trusted snapshot and commits its checked table and publication marker together. An older completion cannot replace newer analyst results. Stage receipts identify the product, delivery and release across restarts.
+
+Watermark keeps internal snapshots and delivery evidence for retries. This local demonstrator is designed for bounded inputs; the extra storage and its retention policy matter when introducing larger histories. DuckDB is the local analytical engine. Compatibility with another warehouse requires proving its own DDL, SQL dialect and commit semantics.
+
+## BigQuery deployment target
+
+Watermark currently executes on DuckDB. BigQuery is the intended deployment target. A local verification receipt covers the local engine. A BigQuery release gate still needs implementation and a development project.
+
+For BigQuery acceptance, the local controller should submit the candidate’s GoogleSQL against synthetic fixtures in an isolated development dataset. Dry-run eligible queries for early feedback. Execute the actual DDL, transforms and quality checks, replay a delivery and exercise a failed refined update. Compare analyst-visible rows and record the BigQuery job IDs against the candidate revision. Provision permanent tables before the transaction that updates the refined rows. Google documents this constraint and the limits of dry runs for scripts. [Google’s CI guidance](https://docs.cloud.google.com/bigquery/docs/continuous-integration-of-data-in-bigquery) · [Transactions](https://docs.cloud.google.com/bigquery/docs/transactions) · [Dry runs](https://docs.cloud.google.com/bigquery/docs/multi-statement-queries#dry-run_a_multi-statement_query)
+
+## Version 1 delivery and shared build boundaries
+
+The version 1 delivery path uses hexagonal architecture. The application core owns the sequence and defines the capabilities it needs as Python protocols, called ports. The composition root constructs the local implementations, called adapters, and passes them into the core. The core calls them through the protocols. A test can replace a warehouse or source in memory. Changing the analytical engine used by the whole factory also requires reviewing its SQL dialect, verifier and evidence readers.
 
 ```text
 ./pipe build or run                 ./pipe ingest
@@ -35,7 +49,7 @@ The arrows show runtime calls. Source-code dependency points inward at the core 
 | [controller/agent.py](../controller/agent.py), [controller/verifier.py](../controller/verifier.py) | Produce worker context and validate proposals, or invoke the separate verifier process. | Integrate a coding worker or understand the acceptance boundary. |
 | [harness/acceptance.py](../harness/acceptance.py), [harness/telemetry.py](../harness/telemetry.py) | Execute independent approved cases, capture per-delivery events and summarize them for local diagnosis. | Add an acceptance scenario or expose new evidence. |
 
-## Trace one input from disk to a published row
+## Trace a version 1 input from disk to a published row
 
 Take a CSV row `r1,north,12` in the equipment fixture. The contract says `reading_id` identifies an immutable reading. One output row represents one site's distinct-reading count and peak temperature. A delivery goes through these steps in the order defined by `execute_delivery`.
 
@@ -61,11 +75,11 @@ The DuckDB implementation lives in [adapters/duckdb_analytics.py](../adapters/du
 
 ## Follow a coding proposal to installation
 
-1. `create` or `build` validates the contract and registers it at `contracts/NAME/contract.json` in the selected workspace. This selects the source reader, immutable input identity, output schema and acceptance examples.
-2. The controller captures the three existing editable modules, if present, as the baseline. It pins the approved contract and verification code, requirements, linter configuration and diagnostic skill. A launch key includes both code revisions, the workspace, request, budget and worker selection.
+1. `create` or `build` validates the contract and registers it at `contracts/NAME/contract.yaml` in the selected workspace. This selects the source reader, immutable input identity, output schema and acceptance examples.
+2. The controller captures the existing editable modules, if present, as the baseline. It pins the approved contract and verification code, requirements, linter configuration and diagnostic skill. A launch key includes both code revisions, the workspace, request, budget and worker selection.
 3. Verification starts on the baseline. Missing modules or a failing check produce a receipt. A coding turn receives this failure, the contract, module paths, required predecessors, current SQL, style rules, diagnostics and any agreed clarification.
 4. The controller validates each proposed edit against the declared module names, writes complete replacements into a new snapshot and runs the pinned local verifier in a separate process. The worker cannot accept its own response. The job records the verifier's result, seed and hashes. The checker's knowledge of business meaning comes from the approved examples, so an underspecified case can admit multiple implementations.
-5. Applying a passing job checks the receipt, snapshot, pinned bundle and launch baseline. The installer acquires an exclusive workspace lock and uses a marker to recover if the process dies partway through installing three files. Ingestion and checking take a shared lock. A successful install changes the workspace. The next explicit `ingest` writes the database.
+5. Applying a passing job checks the receipt, snapshot, pinned bundle and launch baseline. The installer acquires an exclusive workspace lock and uses a marker to recover if the process dies partway through installing the accepted SQL. Ingestion and checking take a shared lock. A successful install changes the workspace. The next explicit `ingest` writes the database.
 
 One OS account runs these components. Hash checks detect revisions that differ from the recorded state, and the SQL planner restricts generated queries. A custom command worker is a trusted executable that runs with its caller's filesystem permissions. Pinned Python source and configured worker paths provide traceability. The optional model provider, Python environment and external worker binaries still have their own version and availability requirements.
 
@@ -73,16 +87,17 @@ One OS account runs these components. Hash checks detect revisions that differ f
 
 ### Add a new pipeline on an existing source
 
-For a per-room **peak wattage** report, adopt an input key such as the owner's stable observation ID. Include two observations for one room where the larger wattage arrives first, another room, and a replay of the same observation. Have the owner establish exact expected room/peak pairs. Write a v1 contract with those fields and cases. `./pipe --workspace DIR build room_peaks --contract FILE` can generate and verify the SQL. Application materializes the following modules in that workspace.
+For a per-room **peak wattage** report, adopt an input key such as the owner's stable observation ID. Include two observations for one room where the larger wattage arrives first, another room, and a replay of the same observation. Have the owner establish exact expected room/peak pairs. Write a version 2 YAML contract with those fields and cases. `./pipe --workspace DIR build room_peaks --contract FILE` can generate and verify the SQL. Application materializes the following modules in that workspace.
 
 ```text
-contracts/room_peaks/contract.json
-pipelines/trusted/room_peaks.sql
-pipelines/refined/room_peaks.sql
-pipelines/publish/room_peaks.sql
+contracts/room_peaks/contract.yaml
+pipelines/manifests/room_peaks.yaml
+pipelines/raw/room_peaks/layer.yaml
+pipelines/trusted/room_peaks/transform.sql
+pipelines/refined/room_peaks/transform.sql
 ```
 
-The input and warehouse adapters create `raw_room_peaks` from the approved fields. The three editable queries consume `raw_room_peaks`, `trusted_room_peaks`, and `refined_room_peaks` in order. Adding another domain on a supported source usually ends at this boundary. Ingest an agreed sample, read `published_room_peaks` and compare its rows. See the [contract format](contracts.md) and [verification guide](verification.md).
+The input and warehouse adapters create `raw_room_peaks` from the approved fields. The coding worker writes trusted and refined transformations. Adding another domain on a supported source usually ends at this boundary. Ingest an agreed sample, read `refined_room_peaks` and compare its rows. See the [contract format](contracts.md) and [verification guide](verification.md).
 
 ### Add a source format, for example TSV
 
@@ -101,8 +116,8 @@ For a different **coding runner**, the existing `--worker-command` adapter can i
 
 For execution policy changes start with [test_execution_ports.py](../tests/test_execution_ports.py), which exercises order and interruption using in-memory ports. For storage or source changes follow those tests with [runtime tests](../tests/test_runtime_generic.py) and [acceptance tests](../tests/test_acceptance_generic.py) against real files. [Controller tests](../tests/test_controller_generic.py) cover worker replies, receipts and guarded apply. Run the complete suite from the checkout before declaring an extension operational.
 
-## Pipeline manifests
+## Version 1 manifests
 
-Registration writes a pipeline index under `pipelines/manifests/NAME.json`, a DuckDB raw table definition under `pipelines/ddl/` and a published-key check under `pipelines/checks/`. The approved contract determines all three. The manifest names the three editable transformations and the acceptance cases. During a delivery, DuckDB creates the typed raw table from that DDL. Before publication commits, the grain check must return zero duplicate keys. The shared runtime also enforces schema, required values, trusted identity and agreement between refined and published rows.
+Registration writes a pipeline index under `pipelines/manifests/NAME.yaml`, a DuckDB raw table definition under `pipelines/ddl/` and a published-key check under `pipelines/checks/`. The approved contract determines all three. The manifest names the three editable transformations and the acceptance cases. During a delivery, DuckDB creates the typed raw table from that DDL. Before publication commits, the grain check must return zero duplicate keys. The shared runtime also enforces schema, required values, trusted identity and agreement between refined and published rows.
 
 Checking a pipeline compares its generated artifacts against the approved contract and checks each model's immediate predecessor. Removing one of the files or changing a check fails validation. A pre-manifest workspace with none of the three files uses the same generated definitions in memory. Registering the same contract again materializes them. New registrations cannot change the shared Airflow schedule. The scheduled release records the DAG source alongside the contract, DDL, check, SQL and input digest. Promotion requires a matching installed DAG, then verifies the release. Retries reuse the pinned data and models. Airflow itself runs its installed DAG code.

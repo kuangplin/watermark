@@ -16,4 +16,6 @@ Return a single JSON object on standard output. Put diagnostic messages on stand
 {"action":"needs_input","message":"Should a day with zero observations produce an output row?","edits":[]}
 ```
 
+For a version 2 contract, the allowed edits are `trusted_NAME` and `refined_NAME`. Both map to `transform.sql` in the corresponding product folder. The approved bundle pins the layer metadata, DAGs, DDL, checks and raw transformation. Version 1 jobs retain their original three-model interface.
+
 The controller validates the reply, writes the proposed modules to a snapshot, then launches the independent verifier. A worker exit, a malformed reply and exhaustion of the turn budget are visible as job blockers. Interruptions resume using the job's original command. Changing providers requires a new job.

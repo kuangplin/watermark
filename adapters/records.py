@@ -4,14 +4,15 @@ from datetime import date
 
 
 class InputError(ValueError):
-    def __init__(self, message, rule, row=None, field=None):
+    def __init__(self, message, rule, row=None, field=None, **facts):
         super().__init__(message)
-        self.diagnostic = {"rule": rule, "source_row": row, "field": field}
+        self.diagnostic = {"rule": rule, "source_row": row, "field": field, **facts}
 
 
 def check_header(header, columns):
     if len(header) != len(columns) or set(header) != set(columns):
-        raise InputError("Source columns differ from the approved columns", "input_columns")
+        raise InputError("Source columns differ from the approved columns", "input_columns",
+                         expected=list(columns), actual="Headers differ from approved columns")
 
 
 def typed_value(value, kind):
@@ -45,5 +46,6 @@ def typed_row(record, columns, number):
             result.append(typed_value(record[name], kind))
         except (ValueError, OverflowError) as exc:
             raise InputError(f"Invalid {name} at source row {number} (expected {kind})",
-                             "input_type", number, name) from exc
+                             "input_type", number, name, expected=kind,
+                             actual=f"Invalid {type(record[name]).__name__} value") from exc
     return tuple(result)

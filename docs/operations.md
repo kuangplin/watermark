@@ -29,15 +29,15 @@ Use a persistent workspace for regular work. Omitting `--workspace` selects the 
 First agree on the source grain and immutable key, the output grain and units, and expected values for representative inputs. Keep examples that distinguish two plausible interpretations. The equipment fixture is a complete worked contract. For your own source, use the [contract guide](contracts.md) and [source conventions](sources.md).
 
 ```sh
-./pipe --workspace "$work" build equipment --contract examples/golden/equipment/contract.json
+./pipe --workspace "$work" build equipment --contract examples/golden/equipment/contracts/equipment/contract.yaml
 ```
 
-This registers the contract, checks factory Python, launches or reuses a job, waits, then applies an accepted candidate. Look for `job`, `pipeline` and the three `installed` paths on success. A build can also exit with a pending question or a blocked job. The emitting terminal prints the job ID to standard error when it starts waiting. Keep standard output available for the JSON result.
+This registers the contract, checks factory Python, launches or reuses a job, waits, then applies an accepted candidate. Look for `job`, `pipeline` and the `installed` paths on success. A build can also exit with a pending question or a blocked job. The emitting terminal prints the job ID to standard error when it starts waiting. Keep standard output available for the JSON result.
 
 To control the apply boundary, use this sequence in a fresh workspace or with an already registered, matching contract.
 
 ```sh
-./pipe --workspace "$work" create equipment --contract examples/golden/equipment/contract.json
+./pipe --workspace "$work" create equipment --contract examples/golden/equipment/contracts/equipment/contract.yaml
 ./pipe --workspace "$work" run equipment --budget 3 --request first-approved-build
 ```
 
@@ -53,7 +53,7 @@ Record the returned `id` in a shell variable named `job`. `run` returns while th
 
 The default budget is three model turns. Accepted values are one through five. Verification of the starting SQL consumes zero model turns. The job records a turn before invoking the worker, so an interrupted call can consume a turn. Repeating a launch with the same workspace, pipeline, request label, budget, approved bundle, candidate and worker selection reuses the job. After fixing a terminal failure, try a new label such as `--request repaired-worker-path`. A registered name accepts the same contract again. For revised business meaning, approve a revised contract and build it under a new pipeline ID or in a new workspace. A fresh target database makes the new contract's history explicit.
 
-## 3. Run a delivery and read the published table
+## 3. Run a delivery and read the refined table
 
 After a successful build, this sequence imports the example file and queries the analyst-facing output. Each accepted input row has a stable `reading_id`. Replaying the file adds another landed delivery and raw rows. The trusted count and per-site output remain the same.
 
@@ -65,7 +65,7 @@ import sys
 import duckdb
 
 with duckdb.connect(sys.argv[1], read_only=True) as con:
-    print(con.sql("SELECT site, reading_count, peak_temp FROM published_equipment ORDER BY site").fetchall())
+    print(con.sql("SELECT site, reading_count, peak_temp FROM refined_equipment ORDER BY site").fetchall())
 PY
 ```
 
@@ -78,7 +78,7 @@ The verifier certifies a specific snapshot. Direct ingestion reads the current w
 | Location | Contents and access |
 |---|---|
 | Installation checkout | `pipe`, `cli.py`, Python packages, pinned package requirements, skills and optional fixtures. The operator needs read and execute access. Installing dependencies writes the checkout's virtual environment. |
-| Workspace | `contracts/NAME/contract.json` and installed `pipelines/{trusted,refined,publish}/NAME.sql`. Registration and application need write access. |
+| Workspace | `contracts/NAME/contract.yaml` and installed `pipelines/{raw,trusted,refined}/NAME/` files. Registration and application need write access. |
 | Controller state | By default, `~/Library/Application Support/watermark/<workspace-hash>/`. Existing workspaces can continue using their previous state directory, preserving jobs and locks. The 16-character hash is derived from the resolved workspace path. This directory holds `jobs.sqlite`, locks, standalone verification journals and per-job directories. |
 | Job directory | `approved/` holds the pinned bundle. `snapshots/<candidate-hash>/` holds revisions. `receipt-N.json`, `pipeline-N.sqlite`, `controller.log` and, for coding turns, `agent.log` carry the evidence for attempt N or the job. A journal appears when an attempt emits a delivery event. |
 | Target and trace | The DuckDB file supplied to `ingest` holds source payloads, raw data, derived tables and publication markers. Its default trace is the separate SQLite file `<target>.runs.sqlite`. Both need a writable location. |
@@ -99,6 +99,8 @@ PY
 
 ## 5. Investigate an unexpected result
 
+In the console, select an Airflow run in the embedded UI or Run history to pin its delivery in Activity logs. Open a stage to see its attempts in journal order. A failed attempt shows the recorded quality rule and the expected and observed values when available. **Task log** opens the Airflow log for that exact try. A stage with no completion record may still be running or may have been interrupted. Use the delivery publication status to establish whether refined committed. **All events** exposes the underlying journal. Older deliveries may lack Airflow attempt identifiers. Use the delivery selector to return to **Follow latest delivery**.
+
 Start from the route that produced the result. `runs` summarizes the most recent 20 matching deliveries. `logs` returns their ordered stage events. Pass a known `--run` to select that specific delivery, including one older than the last twenty. Replace the capitalized placeholders below with values from command output.
 
 | Question | Commands after `./pipe --workspace "$work"` | What to inspect |
@@ -108,7 +110,7 @@ Start from the route that produced the result. `runs` summarizes the most recent
 | Which approved case failed? | `verify equipment --seed SEED`, then `runs equipment --journal JOURNAL` and `logs equipment --journal JOURNAL --run RUN` | Check the named scenario, expected and actual result and any SQL diagnostics. Some passing scenarios intentionally produce failed deliveries. |
 | What happened during a build? | `status JOB`, then `runs equipment --job JOB --attempt N` and `logs equipment --job JOB --attempt N --run RUN` | Read that attempt's receipt. Missing SQL and static violations can fail before a single input is delivered. Without `--attempt`, the job route chooses the most recent existing attempt journal. |
 
-Suppose two deliveries each contain the same three equipment readings. On the second, raw can report `delivery_rows=3` and `total_raw_rows=6`. Trusted should report three distinct rows. Published should contain two sites. If north has the wrong peak on a valid delivery, compare the refined SQL to the measure in the contract and run a case with the higher reading first. Counts alone cannot catch a minimum substituted for a maximum.
+Suppose two deliveries each contain the same three equipment readings. On the second, raw can report `delivery_rows=3` and `total_raw_rows=6`. Trusted should report three distinct rows. Refined should contain two sites. If north has the wrong peak on a valid delivery, compare the refined SQL to the measure in the contract and run a case with the higher reading first. Counts alone cannot catch a minimum substituted for a maximum.
 
 A failed raw validation leaves the captured payload available if landing succeeded. Correct the input and submit a new delivery. If the rule is `key_conflict`, both typed versions already exist in raw history. Retrying the same input keeps the conflict present and holds later publications for that pipeline. Establish the authoritative facts with the owner, preserve the affected database, and validate a replay of the approved input history into a fresh target. Changing the immutable-key rule requires a revised contract. For output-schema, trusted-identity or publication-identity failures, use the observed stage and candidate revision to reproduce the defect and verify the revised SQL.
 

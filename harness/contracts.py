@@ -1,8 +1,10 @@
-"""Version-one contracts and their stable workspace layout."""
+"""Approved pipeline contracts and their versioned SQL module paths."""
 import json
 import re
 from datetime import date
 from pathlib import Path
+
+from harness.metadata import parse_yaml, resolve_file
 
 IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
 TYPES = {"VARCHAR", "BIGINT", "DATE", "BOOLEAN"}
@@ -61,8 +63,8 @@ def rows_ok(rows, columns, label):
 
 def validate(c):
     mapping(c, ["version", "id", "intent", "source", "columns", "key", "output", "cases"], "contract")
-    if type(c["version"]) is not int or c["version"] != 1:
-        raise ValueError("Supported contract version is 1")
+    if type(c["version"]) is not int or c["version"] not in (1, 2):
+        raise ValueError("Supported contract versions are 1 and 2")
     identifier(c["id"])
     if not isinstance(c["intent"], str) or not c["intent"].strip():
         raise ValueError("Describe the desired output in intent")
@@ -109,11 +111,18 @@ def _unique(pairs):
 
 
 def read_contract(path):
-    return validate(json.loads(Path(path).read_text(), object_pairs_hook=_unique))
+    path = Path(path)
+    return parse_contract(path.read_text(), path.suffix)
+
+
+def parse_contract(text, suffix):
+    if suffix.lower() in {".yaml", ".yml"}:
+        return validate(parse_yaml(text))
+    return validate(json.loads(text, object_pairs_hook=_unique))
 
 
 def contract_path(root, name):
-    return Path(root) / "contracts" / identifier(name) / "contract.json"
+    return resolve_file(Path(root) / "contracts" / identifier(name) / "contract")
 
 
 def load_contract(root, name):
@@ -125,6 +134,8 @@ def load_contract(root, name):
 
 def modules(contract):
     name = identifier(contract["id"])
+    if contract.get("version", 1) == 2:
+        return {f"{stage}_{name}": f"pipelines/{stage}/{name}/transform.sql" for stage in ("trusted", "refined")}
     return {f"{table}_{name}": f"pipelines/{layer}/{name}.sql" for layer, table in LAYERS.items()}
 
 

@@ -82,9 +82,8 @@ up)
             --mount "type=volume,source=$instance-home,target=/opt/airflow" \
             -e AIRFLOW__CORE__LOAD_EXAMPLES=False -e AIRFLOW__CORE__PARALLELISM=1 \
             -e AIRFLOW__API__WORKERS=1 -e AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES=1 \
-            -e AIRFLOW__CORE__DAGS_FOLDER=/opt/factory/environment/dags \
             -e PYTHONDONTWRITEBYTECODE=1 -e WATERMARK_DATA \
-            -e "WATERMARK_AIRFLOW_URL=http://127.0.0.1:$airflow_port" \
+            -e "WATERMARK_CONSOLE_PORT=$viewer_port" -e "WATERMARK_AIRFLOW_URL=http://127.0.0.1:$airflow_port" \
             "$instance:local" bash /opt/factory/environment/start.sh
     fi
     viewer_port=$(docker port "$instance" 58175/tcp | head -1 | cut -d: -f2)

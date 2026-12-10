@@ -23,7 +23,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         self.example = root / "equipment"
-        copytree(ROOT / "examples/golden/equipment", self.example)
+        copytree(ROOT / "tests/fixtures/equipment_v1", self.example)
         (self.example / "input.csv").write_bytes(PEAK_INPUT)
         self.data = root / "data"
         self.data.mkdir()
@@ -36,7 +36,7 @@ class ScheduledReleaseTests(unittest.TestCase):
             return con.execute(sql).fetchall()
 
     def test_manifest_gate_rejects_weak_checks_and_wrong_scheduler(self):
-        release, source = capture(self.example / "contract.json", self.example, self.example / "input.csv")
+        release, source = capture(self.example / "contract.yaml", self.example, self.example / "input.csv")
         files = json.loads(release)["files"]
         check = "pipelines/checks/equipment.sql"
         self.assertIn(check, files)
@@ -45,10 +45,10 @@ class ScheduledReleaseTests(unittest.TestCase):
         path = self.example / check
         path.write_text("SELECT 1 WHERE FALSE;")
         with self.assertRaisesRegex(ValueError, "differs from the approved contract"):
-            capture(self.example / "contract.json", self.example, self.example / "input.csv")
+            capture(self.example / "contract.yaml", self.example, self.example / "input.csv")
         path.unlink()
         with self.assertRaisesRegex(ValueError, "Incomplete pipeline manifest bundle"):
-            capture(self.example / "contract.json", self.example, self.example / "input.csv")
+            capture(self.example / "contract.yaml", self.example, self.example / "input.csv")
         self.assertFalse((self.data / CATALOG).exists())
 
     def test_workspace_edit_and_new_release_do_not_change_retry(self):
@@ -91,7 +91,7 @@ class ScheduledReleaseTests(unittest.TestCase):
                     if target == "input":
                         changed = contents + b"\n"
                     else:
-                        path = "contracts/equipment/contract.json" if target == "contract" else "pipelines/refined/equipment.sql"
+                        path = "contracts/equipment/contract.yaml" if target == "contract" else "pipelines/refined/equipment.sql"
                         files["files"][path] += " "
                     con.execute("UPDATE releases SET manifest=?,input=? WHERE id=?",
                                 (json.dumps(files, sort_keys=True).encode(), changed, first["release_id"]))
@@ -105,7 +105,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         expected = prepare(self.data, self.example)
         model = self.example / "pipelines/refined/equipment.sql"
         model.write_text(model.read_text().replace("MAX(temperature)", "MIN(temperature)"))
-        args = capture(self.example / "contract.json", self.example, self.example / "input.csv")
+        args = capture(self.example / "contract.yaml", self.example, self.example / "input.csv")
         with self.assertRaisesRegex(ValueError, "approved deliveries"):
             publish(self.data, DAG, *args)
         self.assertEqual(deliver(self.data, DAG, "new-run", 1)["release_id"], expected)

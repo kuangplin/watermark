@@ -14,6 +14,6 @@ For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Start a 
 | Change Watermark Console or its Airflow pane | [Console package](watermark_console/server.py) and [local environment guide](environment/README.md). |
 | Install, test or walk through the equipment example | [README](README.md) |
 
-Keep approved contracts in `contracts/NAME/contract.json`. Start at the generated `pipelines/manifests/NAME.json` for the DAG, DDL, checks and models. The factory owns raw capture and typed rows. Group the three editable queries under `pipelines/{trusted,refined,publish}/NAME.sql`. Each reads its immediate predecessor.
+Author new data products using version 2 YAML. Keep one approved contract in `contracts/NAME/contract.yaml`. Follow `pipelines/manifests/NAME.yaml` to `pipelines/{raw,trusted,refined}/NAME/layer.yaml`. Each layer owns a DAG, DDL, transform and checks. The coding worker implements the trusted and refined transforms. Analysts query refined. Legacy version 1 pipelines retain their original interfaces.
 
 Only a matching independent verifier receipt establishes acceptance. Surface a `needs_input` question and record an agreed clarification with `resume JOB --answer TEXT`. Changed business meaning calls for a revised agreement, approval and a new job.

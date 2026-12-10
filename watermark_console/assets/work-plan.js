@@ -41,7 +41,11 @@
   }
   toggle.onclick = () => setOpen(!state.open);
   document.getElementById('plan-close').onclick = () => setOpen(false);
-  panel.onkeydown = e => { if (e.key === 'Escape') setOpen(false); };
+  panel.onkeydown = e => {
+    if (e.key !== 'Escape') return;
+    if (CSS.supports('selector(select:open)') && panel.querySelector('select:open')) return;
+    setOpen(false);
+  };
   let drag;
   move.onpointerdown = e => {
     if (e.button !== 0) return;
@@ -138,7 +142,9 @@
         li.dataset.state = step.state;
         const tag = document.createElement('b');
         tag.textContent = labels[step.state];
-        li.append(tag, document.createTextNode(step.title));
+        const title = document.createElement('span');
+        title.textContent = step.title;
+        li.append(tag, title);
         if (step.detail.length) {
           const note = document.createElement('small');
           note.textContent = step.detail.join(' ');

@@ -19,7 +19,7 @@ class FactoryTests(unittest.TestCase):
         self.workspace = self.base / "workspace"
         self.path = self.base / "contract.json"
         self.contract = read_contract(Path(__file__).resolve().parents[1] /
-                                      "examples/golden/equipment/contract.json")
+                                      "examples/golden/equipment/contracts/equipment/contract.yaml")
         self.path.write_text(json.dumps(self.contract))
         self.enter_state = patch.dict(os.environ, PIPE_STATE_DIR=str(self.base / "state"))
         self.enter_state.start()

@@ -87,7 +87,8 @@ def read(directory, job_id):
     if result["worker_command"] is not None:
         result["worker_command"] = json.loads(result["worker_command"])
     if result["pipeline"] is None:
-        contracts = list((directory / job_id / "approved/contracts").glob("*/contract.json"))
+        contracts = [p for p in (directory / job_id / "approved/contracts").glob("*/contract.*")
+                     if p.suffix in {".yaml", ".yml", ".json"}]
         if len(contracts) == 1:
             result["pipeline"] = contracts[0].parent.name
     return result

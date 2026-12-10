@@ -8,7 +8,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from controller import jobs, runner
-from harness import contracts, layout
+from harness import contracts, layout, product_layout
+from harness.metadata import yaml_text
 from harness.telemetry import journal_for, read_events, summaries
 
 APP = Path(__file__).resolve().parent
@@ -19,7 +20,8 @@ def emit(data):
 
 
 def names(root):
-    return sorted(p.parent.name for p in (root / "contracts").glob("*/contract.json"))
+    return sorted({p.parent.name for p in (root / "contracts").glob("*/contract.*")
+                   if p.suffix in {".yaml", ".yml", ".json"} and contracts.contract_path(root, p.parent.name).is_file()})
 
 
 def worker_command(value):
@@ -35,22 +37,28 @@ def worker_command(value):
 
 
 def register(root, name, source):
-    data = contracts.read_contract(source)
+    source = Path(source)
+    source_text = source.read_text()
+    data = contracts.parse_contract(source_text, source.suffix)
     if data["id"] != name:
         raise ValueError("Requested name differs from the approved contract ID")
-    dest = contracts.contract_path(root, name)
     with jobs.workspace_lock(root, exclusive=True):
+        dest = contracts.contract_path(root, name)
         if any(p.is_symlink() for p in [dest, dest.parent, dest.parent.parent]):
             raise ValueError("Contract registration requires a regular workspace path")
-        content = json.dumps(data, indent=2) + "\n"
-        support = layout.read_artifacts(root, data, initialize=True)
+        if dest.suffix == ".json":
+            content = json.dumps(data, indent=2) + "\n"
+        else:
+            content = source_text if source.suffix.lower() in {".yaml", ".yml"} else yaml_text(data)
         if dest.exists():
             # Column order defines the positional rows in the approved fixtures.
             prior = contracts.load_contract(root, name)
             if (prior != data or list(prior["columns"]) != list(data["columns"]) or
                     list(prior["output"]["columns"]) != list(data["output"]["columns"])):
                 raise ValueError("Different contract already registered. Review and version the change explicitly.")
-        else:
+        reader = product_layout.read_files if data["version"] == 2 else layout.read_artifacts
+        support = reader(root, data, initialize=True)
+        if not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
             jobs.atomic(dest, content)
         runner.save_files(root, {k: v for k, v in support.items() if not (root / k).exists()})

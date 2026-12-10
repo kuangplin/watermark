@@ -1,0 +1,13 @@
+version: 2
+pipeline: equipment
+layer: raw
+relation: raw_equipment
+input: incoming_equipment
+dag_id: equipment_raw
+schedule:
+  cron: 0 0 * * *
+  timezone: UTC
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql

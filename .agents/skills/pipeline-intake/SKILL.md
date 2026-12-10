@@ -11,7 +11,7 @@ Ask one question at a time about the unresolved decision most likely to change a
 
 ## Draft and approve
 
-Read the [contract format](../../../docs/contracts.md) for the input types, key rules, supported adapter options and example structure. Choose the adapter that matches the actual delivery. The local SQLite adapter snapshots an ordinary table. The local Pub/Sub adapter reads a captured NDJSON envelope per line. Use a golden example from `examples/golden/` only if it clarifies a field.
+Draft new products as version 2 YAML, preserving contract column order. Read the [contract format](../../../docs/contracts.md) for the input types, key rules, supported adapter options and example structure. Choose the adapter that matches the actual delivery. The local SQLite adapter snapshots an ordinary table. The local Pub/Sub adapter reads a captured NDJSON envelope per line. Use a golden example from `examples/golden/` only if it clarifies a field.
 
 Write the input columns and key, transformation in plain language, output columns and key, and hand-calculated example outputs into the draft. An example should discriminate between plausible implementations. For a per-machine peak, give one machine two different readings, then give another machine a reading that changes the fleet-wide peak. Record the expected result for each machine. Show the owner the grain, units, duplicate and conflict behavior, and example outputs. Identify any capability the requested behavior would require beyond the current contract format.
 

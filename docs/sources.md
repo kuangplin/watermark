@@ -12,11 +12,14 @@ A captured delivery goes into `landed_<id>`. Once decoding and type checks succe
 
 ## Try each source with the same business rule
 
-The [equipment CSV](../examples/golden/equipment/input.csv) contains two north readings of 12 °C and one south reading of −1 °C. The two north readings have distinct IDs. The [approved contract](../examples/golden/equipment/contract.json) defines the same result regardless of source encoding. The snippet below creates equivalent SQLite and simulated Pub/Sub inputs and selects the corresponding adapter in two copies of the contract. Run from the factory checkout.
+The [equipment CSV](../examples/golden/equipment/input.csv) contains two north readings of 12 °C and one south reading of −1 °C. The two north readings have distinct IDs. The [approved contract](../examples/golden/equipment/contracts/equipment/contract.yaml) defines the same result regardless of source encoding. The snippet below creates equivalent SQLite and simulated Pub/Sub inputs and selects the corresponding adapter in two copies of the contract. Run from the factory checkout.
 
 ```sh
 work=$(mktemp -d)
 .venv/bin/python - "$work" <<'PY'
+from harness.contracts import read_contract
+from harness.metadata import yaml_text
+
 import csv
 import json
 import sqlite3
@@ -25,7 +28,7 @@ from pathlib import Path
 
 folder = Path(sys.argv[1])
 example = Path("examples/golden/equipment")
-contract = json.loads((example / "contract.json").read_text())
+contract = read_contract(example / "contracts/equipment/contract.yaml")
 with (example / "input.csv").open(newline="") as stream:
     readings = list(csv.DictReader(stream))
 for reading in readings:
@@ -46,15 +49,15 @@ for kind in ("sqlite", "pubsub"):
     source = {"kind": kind}
     if kind == "sqlite":
         source["table"] = "readings"
-    (folder / (kind + ".json")).write_text(json.dumps(dict(contract, source=source)))
+    (folder / (kind + ".yaml")).write_text(yaml_text(dict(contract, source=source)))
 PY
-./pipe --workspace "$work/snapshot" build equipment --contract "$work/sqlite.json"
+./pipe --workspace "$work/snapshot" build equipment --contract "$work/sqlite.yaml"
 ./pipe --workspace "$work/snapshot" ingest equipment "$work/observations.sqlite" "$work/snapshot.duckdb"
-./pipe --workspace "$work/messages" build equipment --contract "$work/pubsub.json"
+./pipe --workspace "$work/messages" build equipment --contract "$work/pubsub.yaml"
 ./pipe --workspace "$work/messages" ingest equipment "$work/messages.ndjson" "$work/messages.duckdb"
 ```
 
-Each published table should contain north with two readings and peak 12, and south with one reading and peak −1. Ingest the same source again. Raw grows by three rows and the published values stay the same. Use different workspaces when trying different approved contracts under the same ID. The [operations guide](operations.md) explains how to read the stage counts.
+Each refined table should contain north with two readings and peak 12, and south with one reading and peak −1. Ingest the same source again. Raw grows by three rows and the published values stay the same. Use different workspaces when trying different approved contracts under the same ID. The [operations guide](operations.md) explains how to read the stage counts.
 
 ## Types, ordering and capacity
 

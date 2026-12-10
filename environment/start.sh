@@ -16,14 +16,20 @@ if [[ -z ${WATERMARK_DATA:-} ]]; then
     fi
 fi
 export WATERMARK_DATA
+export PYTHONPATH="/opt/factory${PYTHONPATH:+:$PYTHONPATH}"
+export AIRFLOW__CORE__DAGS_FOLDER="$WATERMARK_DATA/airflow-dags"
+export WATERMARK_PRODUCT_SCHEDULER=1
+export AIRFLOW__CORE__PLUGINS_FOLDER=/opt/factory/environment/plugins
 export WATERMARK_AIRFLOW_URL="${WATERMARK_AIRFLOW_URL:-${LAB_AIRFLOW_URL:-http://127.0.0.1:8080}}"
 export PIPE_STATE_DIR="${PIPE_STATE_DIR:-$WATERMARK_DATA/controller}"
 if [[ ${1:-} == verify ]]; then
     exec "$factory_python" /opt/factory/environment/check_schedule.py
 fi
 (cd /opt/factory && "$factory_python" -m environment.prepare)
+product_data=$WATERMARK_DATA
+if [[ -d "$WATERMARK_DATA/products" ]]; then product_data="$WATERMARK_DATA/products"; fi
 (cd /opt/factory && exec "$factory_python" -m watermark_console --bind 0.0.0.0 --port 58175 \
-    --workspace "$WATERMARK_DATA/workspace" --database "$WATERMARK_DATA/warehouse.duckdb") &
+    --workspace "$product_data/workspace" --database "$product_data/warehouse.duckdb") &
 console_pid=$!
 theme=$(</opt/factory/environment/airflow-theme.json)
 AIRFLOW__API__THEME="$theme" airflow standalone &

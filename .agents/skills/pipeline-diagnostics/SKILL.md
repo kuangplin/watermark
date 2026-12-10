@@ -23,6 +23,6 @@ For an interrupted publish stage, use `runs NAME --database DB` against the actu
 
 ## Isolated coding turn
 
-Use the supplied contract, model paths, candidate SQL, failed receipt, clarification and matching delivery summary. The controller supplies these in the prompt. For a new pipeline, use the contract and its examples to write the missing queries. Return complete SELECTs for the affected models. Trusted reads raw, refined reads trusted and published reads refined. Preserve declared fields, types, key and ordering of columns.
+Use the supplied contract, model paths, candidate SQL, failed receipt, clarification and matching delivery summary. The controller supplies these in the prompt. For a new pipeline, use the contract and its examples to write the missing queries. Return complete SELECTs for the affected models. Trusted reads raw and refined reads trusted. Version 2 exposes refined to analysts. A legacy version 1 contract also declares a publish query reading refined. Preserve declared fields, types, key and ordering of columns.
 
 Return `repair` with the proposed SQL when the declared model edits can resolve the failure. Use `needs_input` for a business decision missing from the agreement, stating the smallest question that distinguishes the outcomes. Use `blocked` for an adapter, input or runtime problem outside the editable models. Include the relevant rule and observed mismatch when available. The controller runs independent verification for each new candidate.

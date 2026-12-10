@@ -1,0 +1,51 @@
+version: 1
+id: sales
+intent: Publish one row per store and source business date. sale_count counts distinct store-scoped receipts
+  and total_cents sums their immutable integer amounts.
+source:
+  kind: csv
+columns:
+  store_id: VARCHAR
+  sale_id: VARCHAR
+  business_date: DATE
+  amount_cents: BIGINT
+key:
+- store_id
+- sale_id
+output:
+  columns:
+    store_id: VARCHAR
+    business_date: DATE
+    sale_count: BIGINT
+    total_cents: BIGINT
+  key:
+  - store_id
+  - business_date
+cases:
+- name: replay and store-scoped IDs
+  deliveries:
+  - - - A
+      - '1'
+      - '2026-12-01'
+      - 1000
+    - - A
+      - '2'
+      - '2026-12-01'
+      - 1000
+    - - B
+      - '1'
+      - '2026-12-01'
+      - 1500
+  - - - A
+      - '1'
+      - '2026-12-01'
+      - 1000
+  expected:
+  - - A
+    - '2026-12-01'
+    - 2
+    - 2000
+  - - B
+    - '2026-12-01'
+    - 1
+    - 1500

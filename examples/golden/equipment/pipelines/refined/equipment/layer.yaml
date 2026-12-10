@@ -1,0 +1,13 @@
+version: 2
+pipeline: equipment
+layer: refined
+relation: refined_equipment
+input: trusted_equipment
+dag_id: equipment_refined
+schedule:
+  upstream_dag: equipment_trusted
+  'on': success
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql

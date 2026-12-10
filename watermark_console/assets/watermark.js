@@ -3,7 +3,33 @@
   const byId = id => document.getElementById(id);
   const initial = new URLSearchParams(location.search);
   let table = initial.get('table') || '', offset = 0, run = initial.get('run') || '', build = '', pending = false, generation = 0;
+  let airflowOrigin = '', selectedDag = null;
   const signatures = new Map();
+
+  function pinDelivery(value) {
+    run = value;
+    const url = new URL(location.href);
+    if (value) url.searchParams.set('run', value);
+    else url.searchParams.delete('run');
+    history.replaceState(null, '', url);
+  }
+
+  function followDag(dag_id, run_id) {
+    if (selectedDag?.dag_id === dag_id && selectedDag?.dag_run_id === run_id) return;
+    selectedDag = {dag_id, dag_run_id: run_id};
+    byId('route').value = 'deliveries';
+    pinDelivery('');
+    refresh(true);
+  }
+
+  window.addEventListener('message', event => {
+    if (event.source !== byId('airflow-frame').contentWindow || event.origin !== airflowOrigin) return;
+    const message = event.data;
+    if (message?.type === 'watermark.airflow.run' && typeof message.dag_id === 'string'
+        && typeof message.run_id === 'string' && message.dag_id && message.run_id) {
+      followDag(message.dag_id, message.run_id);
+    }
+  });
 
   async function query(endpoint, params = {}) {
     const response = await fetch('/api/' + endpoint + '?' + new URLSearchParams(params), {cache: 'no-store'});
@@ -104,17 +130,85 @@
       e.event.includes('failed') ? 'error' : e.event === 'finished' ? 'success' : '');
   }
 
+  function taskLogsUrl(base, ref) {
+    const parts = [ref.dag_id, ref.run_id, ref.task_id].map(encodeURIComponent);
+    const path = '/dags/' + parts[0] + '/runs/' + parts[1] + '/tasks/' + parts[2] + '/logs';
+    const url = new URL(path, base);
+    if (ref.try_number > 0) url.searchParams.set('try_number', ref.try_number);
+    return url.href;
+  }
+
+  function stageTimeline(groups, active, opened) {
+    const statusText = {pending:'Pending', unfinished:'No completion recorded', failed:'Failed', completed:'Passed'};
+    const items = [];
+    for (const group of groups) {
+      const row = document.createElement('details');
+      row.className = 'stage-row';
+      row.dataset.key = active.run + ':' + group.stage;
+      row.open = opened.has(row.dataset.key);
+      const header = document.createElement('summary');
+      const name = document.createElement('strong');
+      name.textContent = group.stage;
+      const state = document.createElement('span');
+      state.dataset.status = group.status;
+      state.textContent = statusText[group.status] || group.status;
+      if (group.attempts.length > 1) state.textContent += ' · ' + group.attempts.length + ' attempts';
+      header.append(name, state);
+      row.append(header);
+      for (const [index, attempt] of group.attempts.entries()) {
+        const evidence = {...attempt.metrics, ...attempt.failure};
+        const detail = Object.entries(evidence).filter(([,v]) => v != null)
+          .map(([k,v]) => k.replaceAll('_',' ') + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v)).join(' · ');
+        const number = attempt.airflow?.try_number || attempt.attempt || index + 1;
+        const card = entry(attempt.started, 'Attempt ' + number + ' · ' + (statusText[attempt.status] || attempt.status),
+          detail, attempt.status === 'failed' ? 'error' : '');
+        if (attempt.airflow && airflowOrigin) {
+          const link = document.createElement('a');
+          link.textContent = 'Task log';
+          link.href = taskLogsUrl(airflowOrigin, attempt.airflow);
+          link.onclick = event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            showAirflow(true, link.href);
+          };
+          card.append(link);
+        }
+        row.append(card);
+      }
+      items.push(row);
+    }
+    return items;
+  }
+
   function renderDeliveries(data) {
-    const choices = [['','Follow latest delivery'], ...data.runs.map(r => [r.run,
+    if (selectedDag && data.run && run !== data.run) pinDelivery(data.run);
+    const placeholder = selectedDag && !data.run ? 'Selected Airflow run' : 'Follow latest delivery';
+    const choices = [['',placeholder], ...data.runs.map(r => [r.run,
       (r.pipeline || 'Pipeline') + ' · ' + r.source + ' · ' + new Date(r.started).toLocaleString()])];
     dropdown('runs', choices, run);
     const active = data.runs.find(r => r.run === data.run);
     byId('log-state').textContent = active ? active.publication : '';
     byId('log-state').dataset.state = active ? active.publication : '';
     const pane = byId('activity');
-    if (!changed('activity', ['deliveries',data])) return;
+    if (!changed('activity', ['deliveries',data,airflowOrigin,selectedDag])) return;
+    if (selectedDag && !data.run) {
+      pane.textContent = 'No delivery recorded for this Airflow run yet.';
+      return;
+    }
     if (!data.events.length) { pane.textContent = 'No recorded delivery events.'; return; }
-    pane.replaceChildren(...data.events.slice().reverse().map(renderEvent));
+    if (data.timeline?.length && active) {
+      const opened = new Set(Array.from(pane.querySelectorAll('details[open]'), el => el.dataset.key));
+      const raw = document.createElement('details');
+      raw.className = 'event-stream';
+      raw.dataset.key = active.run + ':events';
+      raw.open = opened.has(raw.dataset.key);
+      const label = document.createElement('summary');
+      label.textContent = 'All events · ' + data.events.length;
+      raw.append(label, ...data.events.slice().reverse().map(renderEvent));
+      pane.replaceChildren(...stageTimeline(data.timeline, active, opened), raw);
+    } else {
+      pane.replaceChildren(...data.events.slice().reverse().map(renderEvent));
+    }
   }
 
   function renderBuilds(items) {
@@ -162,7 +256,7 @@
     expand.disabled = !data.ready;
     if (!data.ready) byId('airflow-frame').removeAttribute('src');
     link.hidden = !data.url;
-    if (data.url) link.href = data.url + '/dags/pipeline_delivery/runs';
+    if (data.url) { airflowOrigin = new URL(data.url).origin; link.href = data.url + '/dags'; }
     byId('airflow-view').disabled = !data.ready;
     showAirflow(expand.getAttribute('aria-expanded') === 'true');
     if (!changed('dag-runs', data)) return;
@@ -174,18 +268,20 @@
       runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start Watermark with ./watermark up.';
       return;
     }
-    if (selectedRun === null) selectedRun = data.runs[0].run_id;
+    if (selectedRun === null) selectedRun = [data.runs[0].dag_id, data.runs[0].run_id].join('/');
     runList.replaceChildren(...data.runs.map(r => {
       const details = document.createElement('details');
       details.className = 'scheduler-run';
-      details.open = r.run_id === selectedRun;
+      const key = [r.dag_id, r.run_id].join('/');
+      details.open = key === selectedRun;
       const summary = document.createElement('summary');
       const timestamp = r.start_date && new Date(r.start_date.replace(' ', 'T') + 'Z');
       summary.textContent = [r.dag_id, r.run_type, timestamp && timestamp.toLocaleString(), r.state]
         .filter(Boolean).join(' · ');
+      summary.onclick = () => followDag(r.dag_id, r.run_id);
       details.ontoggle = () => {
-        if (details.open) selectedRun = r.run_id;
-        else if (selectedRun === r.run_id) selectedRun = '';
+        if (details.open) selectedRun = key;
+        else if (selectedRun === key) selectedRun = '';
       };
       details.name = 'scheduler-run';
       details.append(summary);
@@ -199,8 +295,10 @@
         const logs = document.createElement('button');
         logs.type = 'button';
         logs.textContent = 'View task logs';
-        logs.onclick = () => showAirflow(true, data.url + '/dags/' + encodeURIComponent(r.dag_id)
-          + '/runs/' + encodeURIComponent(r.run_id) + '/tasks/' + encodeURIComponent(r.task_id));
+        logs.onclick = () => {
+          followDag(r.dag_id, r.run_id);
+          showAirflow(true, taskLogsUrl(data.url, r));
+        };
         task.append(label, status, logs);
         details.append(task);
       }
@@ -229,7 +327,7 @@
     await Promise.all([
       update('database', {table,offset}, renderDatabase, 'data'),
       update('airflow', {}, renderAirflow, 'dag-runs'),
-      delivery ? update('deliveries', {run}, renderDeliveries, 'activity') :
+      delivery ? update('deliveries', run ? {run} : selectedDag || {}, renderDeliveries, 'activity') :
         update('builds', {}, renderBuilds, 'activity')
     ]);
     if (ticket === generation) {
@@ -264,9 +362,10 @@
   byId('next').onclick = () => { offset += 40; refresh(true); };
   byId('airflow-view').onchange = () => showAirflow(false);
   expand.onclick = () => showAirflow(expand.getAttribute('aria-expanded') !== 'true');
-  byId('route').onchange = () => refresh(true);
+  byId('route').onchange = () => { selectedDag = null; refresh(true); };
   byId('runs').onchange = e => {
-    if (byId('route').value === 'deliveries') run = e.target.value; else build = e.target.value;
+    if (byId('route').value === 'deliveries') { selectedDag = null; pinDelivery(e.target.value); }
+    else build = e.target.value;
     refresh(true);
   };
   const repository = byId('repository');

@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from harness.pipeline import connect, run_delivery
+from harness.pipeline import connect, product_revision, run_delivery
 from harness.standards import sql_check
 
 
@@ -121,14 +121,16 @@ class Trial:
             compare(by_key(trusted, contract["columns"], contract["key"], "trusted"), reference,
                     "trusted rows")
             expected = by_key(case["expected"], output["columns"], output["key"], "approved output")
-            for layer in ("refined", "published"):
+            layers = ("refined",) if contract["version"] == 2 else ("refined", "published")
+            for layer in layers:
                 rows = table_rows(reader, f"{layer}_{name}", output["columns"])
                 compare(by_key(rows, output["columns"], output["key"], layer), expected, f"{layer} rows")
 
     def publication(self):
         with connect(self.db) as reader:
             name = self.contract["id"]
-            rows = table_rows(reader, f"published_{name}", self.contract["output"]["columns"])
+            final_layer = "refined" if self.contract["version"] == 2 else "published"
+            rows = table_rows(reader, f"{final_layer}_{name}", self.contract["output"]["columns"])
             markers = reader.execute(
                 "SELECT run_id, row_count FROM pipeline_publications WHERE pipeline_id=? ORDER BY run_id",
                 [name],
@@ -149,13 +151,16 @@ class Trial:
         compare(self.publication(), previous, "publication after rejection")
         landed = quoted(f"landed_{self.contract['id']}")
         with connect(self.db) as reader:
-            retained = reader.execute(
-                f"SELECT payload FROM {landed} WHERE delivery_id=? AND source_name=?",
-                [self.run_id, source.name],
-            ).fetchall()
+            if self.contract["version"] == 1:
+                retained = reader.execute(
+                    f"SELECT payload FROM {landed} WHERE delivery_id=? AND source_name=?",
+                    [self.run_id, source.name],
+                ).fetchall()
             raw = table_rows(reader, f"raw_{self.contract['id']}", self.contract["columns"])
             compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)),
                     "raw rows after rejection")
+        if self.contract["version"] == 2:
+            return
         compare(len(retained), 1, "retained rejected delivery")
         if self.contract["source"]["kind"] != "sqlite":
             compare(retained[0][0], source.read_bytes(), "retained rejected bytes")
@@ -192,6 +197,19 @@ class Trial:
                 raise AssertionError(f"crash worker failed: {failure.get('error')}")
             raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: "
                                  f"{child.stderr[-600:]}")
+        if self.contract["version"] == 2:
+            compare(self.publication(), previous, "last refined output after process death")
+            self.run_id = run_delivery(self.db, source, self.candidate, self.contract, delivery_id="recovery-attempt")
+            self.raw.extend(map(tuple, rows))
+        else:
+            self._recover_legacy(rows, source, previous)
+        self.check_result(case)
+        _, recovered_markers = self.publication()
+        compare({(str(run), count) for run, count in recovered_markers},
+                {(str(run), count) for run, count in previous_markers}
+                | {(self.run_id, len(case["expected"]))}, "commit markers after recovery")
+
+    def _recover_legacy(self, rows, source, previous):
         with connect(self.db) as reader:
             landed = quoted(f"landed_{self.contract['id']}")
             retained = reader.execute(f"SELECT delivery_id FROM {landed} WHERE source_name=?",
@@ -202,11 +220,28 @@ class Trial:
         self.raw.extend(map(tuple, rows))  # landing and raw precede the publish transaction
         compare(self.publication(), previous, "last committed publication after process death")
         self.deliver(rows, source)
-        self.check_result(case)
-        _, recovered_markers = self.publication()
-        compare({(str(run), count) for run, count in recovered_markers},
-                {(str(run), count) for run, count in previous_markers}
-                | {(self.run_id, len(case["expected"]))}, "commit markers after recovery")
+
+
+def check_stage_handoffs(trial, case):
+    """Finish an older handoff after newer data arrived without overwriting newer results."""
+    from harness.product_runtime import run_stage
+    workspace, contract, database = trial.candidate, trial.contract, trial.db
+    release = product_revision(workspace, contract)
+    batches = case["deliveries"]
+    older = batches[0]
+    newer = [row for batch in batches[1:] for row in batch]
+    run_stage(workspace, contract, database, "raw", "older", release, source=trial.source(older))
+    run_stage(workspace, contract, database, "raw", "newer", release, source=trial.source(newer))
+    trusted = run_stage(workspace, contract, database, "trusted", "older", release)
+    compare(trusted["row_count"], len(set(map(tuple, older))), "trusted reads original raw snapshot")
+    run_stage(workspace, contract, database, "trusted", "newer", release)
+    run_stage(workspace, contract, database, "refined", "newer", release)
+    trial.raw = list(map(tuple, older + newer))
+    trial.check_result(case)
+    previous = trial.publication()
+    old = run_stage(workspace, contract, database, "refined", "older", release)
+    compare(old["publication"], "superseded", "late run cannot replace newer refined result")
+    compare(trial.publication(), previous, "current refined result and commit marker")
 
 
 def malformed_source(trial, record):
@@ -278,6 +313,11 @@ def verify(candidate, contract, seed=None):
                 passed.append(stage)
 
             case = max(cases, key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}))
+            if contract["version"] == 2:
+                stage = f"{case['name']} / independent stage handoffs and stale retry"
+                trial = Trial(work, "handoff", contract, candidate)
+                check_stage_handoffs(trial, case)
+                passed.append(stage)
             stage = f"{case['name']} / publication process kill, restart and recovery"
             trial = Trial(work, "recovery", contract, candidate)
             pinned = work / "approved-contract.json"
@@ -315,7 +355,8 @@ def main():
         contract_path, db, source, candidate = map(Path, args.crash_worker)
         contract = json.loads(contract_path.read_text(encoding="utf-8"))
         try:
-            run_delivery(db, source, candidate, contract, before_commit=lambda: os._exit(CRASH_EXIT))
+            run_delivery(db, source, candidate, contract, before_commit=lambda: os._exit(CRASH_EXIT),
+                         delivery_id="recovery-attempt")
         except Exception as exc:
             print(json.dumps({"error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)}))
             return 1

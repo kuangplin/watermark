@@ -29,12 +29,33 @@ def model_guidance():
     """Dialect and model shape used by this implementation of the warehouse port."""
     return ("Use one DuckDB SELECT per declared model, reading its immediate predecessor. "
             "Trusted returns distinct facts in declared input order. Refined implements the "
-            "approved intent and published exposes the exact output schema. Cast aggregates "
+            "approved intent with the exact declared output schema. Cast aggregates "
             "when needed: SUM of BIGINT produces HUGEINT.")
 
 
 def quote(name):
     return '"' + name.replace('"', '""') + '"'
+
+
+def checked_select(text, output, expected):
+    statements = sqlglot.parse(text, read="duckdb")
+    if len(statements) != 1 or not isinstance(statements[0], exp.Select):
+        raise ValueError(f"{output} must be a single SELECT")
+    query = statements[0]
+    if query.find(exp.Into) or any(w.args.get("recursive") for w in query.find_all(exp.With)):
+        raise ValueError(f"{output} requires a read-only, nonrecursive query")
+    for function in query.find_all(exp.Func):
+        name = function.name.upper() if isinstance(function, exp.Anonymous) else function.sql_name()
+        if name not in ANALYTICAL_FUNCTIONS:
+            raise ValueError(f"{output} uses an unsupported function: {name}")
+    tables = [source for scope in traverse_scope(query)
+              for _, source in scope.selected_sources.values() if isinstance(source, exp.Table)]
+    if ({table.name for table in tables} != {expected} or
+            any(table.db or table.catalog or not isinstance(table.this, exp.Identifier)
+                for table in tables)):
+        raise ValueError(f"{output} must read only {expected}")
+    # Execute the same parsed statement used to check dependencies.
+    return query.sql(dialect="duckdb", comments=False)
 
 
 def load_queries(candidate, contract):
@@ -48,24 +69,7 @@ def load_queries(candidate, contract):
         path = (root / specs[output]).resolve()
         if root not in path.parents:
             raise ValueError(f"{output} module is outside the candidate")
-        statements = sqlglot.parse(path.read_text(encoding="utf-8"), read="duckdb")
-        if len(statements) != 1 or not isinstance(statements[0], exp.Select):
-            raise ValueError(f"{output} must be a single SELECT")
-        query = statements[0]
-        if query.find(exp.Into) or any(w.args.get("recursive") for w in query.find_all(exp.With)):
-            raise ValueError(f"{output} requires a read-only, nonrecursive query")
-        for function in query.find_all(exp.Func):
-            name = function.name.upper() if isinstance(function, exp.Anonymous) else function.sql_name()
-            if name not in ANALYTICAL_FUNCTIONS:
-                raise ValueError(f"{output} uses an unsupported function: {name}")
-        tables = [source for scope in traverse_scope(query)
-                  for _, source in scope.selected_sources.values() if isinstance(source, exp.Table)]
-        if ({table.name for table in tables} != {expected} or
-                any(table.db or table.catalog or not isinstance(table.this, exp.Identifier)
-                    for table in tables)):
-            raise ValueError(f"{output} must read only {expected}")
-        # Execute the same parsed statement used to check dependencies.
-        queries[output] = query.sql(dialect="duckdb", comments=False)
+        queries[output] = checked_select(path.read_text(encoding="utf-8"), output, expected)
     return queries
 
 
@@ -84,7 +88,7 @@ def schema(con, table, columns):
     actual = [(r[0], r[1]) for r in con.execute(f"DESCRIBE {table}").fetchall()]
     if actual != list(columns.items()):
         raise QualityError(f"{table} schema differs from approved columns and types: {actual}",
-                           "output_schema")
+                           "output_schema", expected=list(columns.items()), actual=actual, measure="Column schema")
 
 
 def count_rows(con, table):
@@ -109,11 +113,15 @@ def verify_output(con, table, output, grain_check=None):
     schema(con, table, columns)
     nulls = " OR ".join(f"{quote(column)} IS NULL" for column in columns)
     if scalar(con, f"SELECT EXISTS(SELECT 1 FROM {table} WHERE {nulls})"):
-        raise QualityError(f"Required output is null in {table}", "output_null")
+        raise QualityError(f"Required output is null in {table}", "output_null", measure="Rows with required nulls",
+                           expected=0, actual=count_rows(con, f"(SELECT 1 FROM {table} WHERE {nulls})"))
     duplicates = (con.execute(grain_check).fetchone() is not None if grain_check
                   else duplicate_key(con, table, output["key"]))
     if duplicates:
-        raise QualityError(f"{table} has multiple rows for an output key", "output_grain")
+        keys = ", ".join(quote(column) for column in output["key"])
+        bad_keys = count_rows(con, f"(SELECT 1 FROM {table} GROUP BY {keys} HAVING count(*) > 1)")
+        raise QualityError(f"{table} has multiple rows for an output key", "output_grain",
+                           measure="Duplicate output keys", expected=0, actual=bad_keys)
     return count_rows(con, table)
 
 
@@ -226,6 +234,15 @@ def reconcile_publication(database, runs):
                     "WHERE run_id IN (SELECT TRY_CAST(unnest(?) AS UUID))",
                     [[run["run"] for run in runs]],
                 ).fetchall())
+            layers = {}
+            if scalar(reader, "SELECT count(*) FROM information_schema.tables "
+                              "WHERE table_schema='watermark_state' AND table_name='stages'"):
+                records = reader.execute(
+                    "SELECT run_id::VARCHAR, product, stage, json_extract_string(result, '$.publication') "
+                    "FROM watermark_state.stages WHERE run_id IN (SELECT TRY_CAST(unnest(?) AS UUID))",
+                    [[run["run"] for run in runs]],
+                ).fetchall()
+                layers = {(run_id, product, stage): status for run_id, product, stage, status in records}
     except duckdb.Error:
         for run in runs:
             run.update(publication="unconfirmed", evidence="Publication marker unavailable")
@@ -235,6 +252,11 @@ def reconcile_publication(database, runs):
         run_id = run["run"]
         if run_id in markers and (run["pipeline"] is None or run["pipeline"] == markers[run_id]):
             run.update(publication="committed", evidence="DuckDB transaction marker")
+        elif layers.get((run_id, run["pipeline"], "refined")) == "superseded":
+            run.update(publication="superseded", evidence="A newer refined delivery was already visible")
+        elif (run["last_event"] == "layer_committed" and
+              layers.get((run_id, run["pipeline"], run["last_stage"])) == "pending"):
+            run.update(publication="pending", evidence="DuckDB layer committed, awaiting refined publication")
         elif run["last_event"] == "failed" and run["publication"] == "not_committed":
             run["evidence"] = "Delivery failed without a committed publication marker"
         else:

@@ -1,0 +1,7 @@
+version: 2
+pipeline: equipment
+contract: contracts/equipment/contract.yaml
+layers:
+  raw: pipelines/raw/equipment/layer.yaml
+  trusted: pipelines/trusted/equipment/layer.yaml
+  refined: pipelines/refined/equipment/layer.yaml

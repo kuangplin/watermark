@@ -20,6 +20,7 @@ from controller import jobs
 from environment.airflow_state import recent
 from harness.pipeline import reconcile_publication
 from harness.telemetry import journal_for, read_events, summaries
+from watermark_console.timeline import find_airflow_delivery, stage_timeline
 
 CONSOLE = Path(__file__).resolve().parent
 ROOT = CONSOLE.parent
@@ -103,7 +104,7 @@ class Watermark:
             if not tables:
                 return dict(result, message="No tables in the main schema.")
             if not table:
-                table = next((t for t in tables if t.startswith("published_")), tables[0])
+                table = next((t for prefix in ("published_", "refined_") for t in tables if t.startswith(prefix)), tables[0])
             if table not in tables:
                 raise ValueError("Unknown table")
             relation = f"main.{quote(table)}"
@@ -128,16 +129,22 @@ class Watermark:
             return dict(result, tables=tables, table=table, columns=cols, more=len(rows) > PAGE_SIZE,
                         rows=preview)
 
-    def deliveries(self, run):
+    def deliveries(self, run="", *, dag_id="", dag_run_id=""):
+        by_dag = bool(dag_id or dag_run_id)
+        if by_dag:
+            if not dag_id or not dag_run_id or run:
+                raise ValueError("Select a delivery UUID or an exact DAG and run ID pair")
+            run = find_airflow_delivery(self.journal, self.database, dag_id, dag_run_id)
         latest = read_events(self.journal, limit=30)
         runs = summaries(latest)
-        active = run or (runs[0]["run"] if runs else None)
+        active = run if run or by_dag else (runs[0]["run"] if runs else None)
         events = [e for e in latest if e["run"] == active]
         if run and not events:
             events = read_events(self.journal, run=run)
             runs.extend(summaries(events))
         reconcile_publication(self.database, runs)
-        return dict(runs=runs, run=active, events=events)
+        return dict(runs=runs, run=active, events=events, timeline=stage_timeline(events, active),
+                    delivery=next((e["delivery"] for e in events if e.get("delivery")), None))
 
     def builds(self):
         path = self.state / "jobs.sqlite"
@@ -202,7 +209,9 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/database":
                 self.send_json(self.watermark.tables(query.get("table", [""])[0], int(query.get("offset", ["0"])[0])))
             elif url.path == "/api/deliveries":
-                self.send_json(self.watermark.deliveries(query.get("run", [""])[0]))
+                self.send_json(self.watermark.deliveries(query.get("run", [""])[0],
+                                                         dag_id=query.get("dag_id", [""])[0],
+                                                         dag_run_id=query.get("dag_run_id", [""])[0]))
             elif url.path == "/api/builds":
                 self.send_json(self.watermark.builds())
             elif url.path in {"/", "/repo-explorer.html"}:

@@ -17,12 +17,13 @@ def journal_for(database):
 
 
 class DeliveryTrace:
-    def __init__(self, database, source, pipeline=None):
-        self.id = str(uuid4())
+    def __init__(self, database, source, pipeline=None, *, run_id=None, stage="intake", context=None):
+        self.id = run_id or str(uuid4())
         self.database = Path(database).resolve()
         self.path = journal_for(self.database)
         self.unavailable = False
-        self.stage = "intake"
+        self.stage = stage
+        self.context = context or {}
         self.mark("started", source=source.name, database=self.database.name, pipeline=pipeline,
                   job=os.environ.get("PIPE_TRACE_JOB"), attempt=os.environ.get("PIPE_TRACE_ATTEMPT"))
 
@@ -38,8 +39,12 @@ class DeliveryTrace:
                         seq INTEGER PRIMARY KEY, run TEXT, at TEXT, stage TEXT,
                         event TEXT, facts TEXT)""")
                     db.execute("CREATE INDEX IF NOT EXISTS events_run ON events(run,seq)")
+                    if event == "started" and self.context.get("airflow"):
+                        db.execute("""CREATE INDEX IF NOT EXISTS events_airflow ON events(
+                            json_extract(facts,'$.airflow.dag_id'),json_extract(facts,'$.airflow.run_id'))
+                            WHERE event='started'""")
                     db.execute("INSERT INTO events(run,at,stage,event,facts) VALUES (?,?,?,?,?)",
-                               (self.id, now, self.stage, event, json.dumps(facts)))
+                               (self.id, now, self.stage, event, json.dumps({**self.context, **facts})))
             finally:
                 db.close()
         except sqlite3.Error as exc:
@@ -105,5 +110,5 @@ def summaries(events):
         if "publication" in item:
             summary["publication"] = item["publication"]
         if item["event"] == "stage_failed":
-            summary["first_failure"] = item
+            summary.setdefault("first_failure", item)
     return sorted(runs.values(), key=lambda r: r["updated"], reverse=True)

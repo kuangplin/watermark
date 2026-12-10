@@ -32,12 +32,14 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 ├── adapters/                 Source readers, DuckDB implementation, and coding workers
 ├── harness/                  Contract checks, acceptance cases, runtime wiring, and telemetry
 ├── examples/golden/
-│   ├── equipment/            Worked contract, CSV, and three layer SQL files
+│   ├── equipment/            Worked three-layer data product and CSV
 │   └── sales/                Worked contract and CSV
 ├── watermark                 Local Watermark launcher
 ├── environment/
 │   ├── Dockerfile            Runtime image
-│   ├── dags/                 Scheduled Airflow delivery
+│   ├── product_dags.py       Shared Airflow task and trigger construction
+│   ├── plugins/              Connect the native Airflow pane to delivery logs
+│   ├── legacy_delivery.py    Deprecated DAG for previously bound runs
 │   ├── versions.env          Pinned runtime versions
 │   └── …                     Startup and scheduled-delivery checks
 ├── scripts/                  Mac runtime installer
@@ -56,24 +58,19 @@ For a pipeline named `meters`, the product files in the workspace look like this
 
 ```text
 <workspace>/
-├── contracts/
-│   └── meters/
-│       └── contract.json
+├── contracts/meters/contract.yaml
 └── pipelines/
-    ├── manifests/meters.json     Pipeline entry point
-    ├── ddl/meters.sql           Raw table definition
-    ├── checks/meters.sql        Published output grain check
-    ├── trusted/
-    │   └── meters.sql
-    ├── refined/
-    │   └── meters.sql
-    └── publish/
-        └── meters.sql
+    ├── manifests/meters.yaml               Product index across layers
+    ├── raw/meters/                         Source capture and typed observations
+    ├── trusted/meters/                     Immutable facts at the approved grain
+    └── refined/meters/                     Analyst-facing results
 ```
+
+Each layer directory contains `layer.yaml`, `dag.py`, `ddl.sql`, `transform.sql` and `checks.sql`.
 
 The `create` command deterministically validates and registers the approved contract. The `build` command verifies the current SQL and can invoke a coding worker to write or repair the models using verifier feedback. It installs the SQL once the independent verifier accepts the candidate.
 
-Start at the [equipment manifest](examples/golden/equipment/pipelines/manifests/equipment.json) to see how a contract connects its DAG, table DDL, checks, and transformations. Paths resolve from the workspace, except the DAG which lives in the factory checkout. The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
+Start at the [equipment manifest](examples/golden/equipment/pipelines/manifests/equipment.yaml) to see how a contract connects its DAG, table DDL, checks, and transformations. The index resolves layer metadata from the workspace. Each layer resolves its DAG, DDL, transformation and checks within its own directory. The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
 
 ## Build and use the equipment example
 
@@ -86,7 +83,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 work=$(mktemp -d)
 ./pipe --workspace "$work" list
-./pipe --workspace "$work" build equipment --contract examples/golden/equipment/contract.json
+./pipe --workspace "$work" build equipment --contract examples/golden/equipment/contracts/equipment/contract.yaml
 ```
 
 The build waits for the job and applies its SQL on acceptance. Keep the job ID from its output. The example publishes a count and peak temperature in °C per site. Ingest the equipment file twice to see how the approved key handles replay.
@@ -100,7 +97,7 @@ import sys
 import duckdb
 
 with duckdb.connect(sys.argv[1], read_only=True) as db:
-    print(db.sql('SELECT * FROM published_equipment ORDER BY site').fetchall())
+    print(db.sql('SELECT * FROM refined_equipment ORDER BY site').fetchall())
 PY
 ./pipe --workspace "$work" runs equipment --database "$db"
 ```

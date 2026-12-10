@@ -18,7 +18,7 @@ from watermark_console.server import Watermark
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / "examples/golden/equipment"
+EXAMPLE = ROOT / "tests/fixtures/equipment_v1"
 
 # Exit the real ingestion process at the chosen side of the DuckDB COMMIT.
 # Neither interruption has an opportunity to write a terminal journal event.
@@ -37,7 +37,7 @@ def interrupt(session):
         commit(session)
     os._exit(73)
 DuckDBSession.commit_publication = interrupt
-run_delivery(db, source, example, read_contract(example / 'contract.json'))
+run_delivery(db, source, example, read_contract(example / 'contract.yaml'))
 """
 
 
@@ -53,7 +53,7 @@ class PublicationStatusTests(unittest.TestCase):
         env = patch.dict(os.environ, PIPE_STATE_DIR=str(self.work / "jobs"), PIPE_TRACE_DB=str(journal))
         env.start()
         self.addCleanup(env.stop)
-        self.contract = read_contract(EXAMPLE / "contract.json")
+        self.contract = read_contract(EXAMPLE / "contract.yaml")
         self.first = run_delivery(self.db, EXAMPLE / "input.csv", EXAMPLE, self.contract)
         self.viewer = Watermark(self.work, self.db)
 
