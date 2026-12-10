@@ -14,6 +14,24 @@ From the checkout root on an Apple Silicon Mac:
 
 With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. The local Airflow UI opens with admin access and no sign-in. Verification follows a real scheduled task through its DuckDB commit. Use `./lab sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [lab setup skill](.agents/skills/lab-setup/SKILL.md).
 
+## Repository layout
+
+The checkout contains the **factory**. The **workspace** selected with `./pipe --workspace DIR` contains the products you build. The explorer shows files from both, so an installed model can appear alongside the factory source even when it lives outside the checkout.
+
+| In the checkout | What it owns |
+|---|---|
+| [pipe](pipe), [cli.py](cli.py) | Operator and agent commands for creating, verifying, installing, and running a pipeline. |
+| [controller/](controller/) | The coding job lifecycle, worker requests, candidate snapshots, verifier receipts, and installation. |
+| [factory_core/](factory_core/) | Delivery stages and the interfaces for reading a source, updating the warehouse, and recording events. |
+| [adapters/](adapters/) | Concrete source readers, DuckDB operations, and coding-worker integrations. |
+| [harness/](harness/) | Contract validation, runtime wiring, telemetry, lint checks, and executable acceptance cases. |
+| [environment/](environment/), [lab](lab), [scripts/](scripts/) | Container setup, the example Airflow DAG, scheduled-delivery verification, and the Mac runtime installer. |
+| [viewer.py](viewer.py), [repo-explorer.html](repo-explorer.html), [assets/](assets/) | The local HTTP service and the four-pane Watermark interface. |
+| [examples/golden/](examples/golden/), [tests/](tests/) | Worked contracts and sample inputs, plus regression tests for the factory. |
+| [AGENTS.md](AGENTS.md), [.agents/skills/](.agents/skills/), [docs/](docs/) | Agent routing, task procedures, and engineering guides. |
+
+**Inside a product workspace**, the approved definition lives at `contracts/NAME/contract.json`. The installed SQL is grouped by layer in `pipelines/trusted/NAME.sql`, `pipelines/refined/NAME.sql`, and `pipelines/publish/NAME.sql`. The factory captures raw data during delivery. To trace a build or a delivery across these boundaries, see the [architecture walkthrough](docs/architecture.md).
+
 ## Build and use the equipment example
 
 From the repository root, install the Python dependencies and make a fresh workspace. The default coding worker uses a signed-in `codex` CLI on `PATH` and sends the approved contract, examples, candidate SQL and failure details to its model service. You can select another [coding worker](docs/worker.md) at launch. Ingestion and independent verification run locally.
