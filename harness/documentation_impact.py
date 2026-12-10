@@ -3,14 +3,14 @@
 import argparse
 import ast
 import re
+import runpy
 from pathlib import Path
 
 
 def cli_reference(root):
     """Summarize the actual parser, including command-specific defaults and restrictions."""
-    from cli import parser
-
-    app = parser()
+    # Read the checked source, not an imported module or timestamp-based bytecode cache.
+    app = runpy.run_path(str(root / "cli.py"))["parser"]()
     commands = next(action for action in app._actions if isinstance(action, argparse._SubParsersAction))
     lines = ["## Pipe command reference", "", "| Command | Arguments |", "|---|---|"]
     for name, command in [("(global)", app), *sorted(commands.choices.items())]:
