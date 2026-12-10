@@ -15,6 +15,7 @@ import duckdb
 
 from controller import jobs
 from environment.airflow_state import recent
+from harness.pipeline import reconcile_publication
 from harness.telemetry import journal_for, read_events, summaries
 
 ROOT = Path(__file__).resolve().parent
@@ -64,6 +65,8 @@ class Lab:
         return sorted(result, key=lambda p: (not p["folder"], p["path"]))
 
     def tables(self, table, offset):
+        from adapters.duckdb_analytics import quote
+
         if offset < 0 or offset > 2147483647:
             raise ValueError("Invalid row offset")
         result = dict(database=self.database.name, tables=[], table=None, columns=[], rows=[], offset=offset)
@@ -80,13 +83,27 @@ class Lab:
                 table = next((t for t in tables if t.startswith("published_")), tables[0])
             if table not in tables:
                 raise ValueError("Unknown table")
-            ident = '"' + table.replace('"', '""') + '"'
-            cur = con.execute(f"SELECT * FROM main.{ident} LIMIT ? OFFSET ?", [PAGE_SIZE + 1, offset])
-            cols = [c[0] for c in cur.description]
-            rows = cur.fetchall()
+            relation = f"main.{quote(table)}"
+            schema = con.execute(f"DESCRIBE {relation}").fetchall()
+            cols = [column[0] for column in schema]
+            blob_indices = []
+            projection = []
+            for index, column in enumerate(schema):
+                ident = quote(column[0])
+                if column[1] == "BLOB":
+                    projection.append(f"octet_length({ident}) AS {ident}")
+                    blob_indices.append(index)
+                else:
+                    projection.append(ident)
+            query = f"SELECT {', '.join(projection)} FROM {relation} LIMIT ? OFFSET ?"
+            rows = con.execute(query, [PAGE_SIZE + 1, offset]).fetchall()
+            preview = [list(row) for row in rows[:PAGE_SIZE]]
+            for row in preview:
+                for index in blob_indices:
+                    if row[index] is not None:
+                        row[index] = f"[{row[index]} bytes]"
             return dict(result, tables=tables, table=table, columns=cols, more=len(rows) > PAGE_SIZE,
-                        rows=[[f"[{len(v)} bytes]" if isinstance(v, bytes) else v for v in row]
-                              for row in rows[:PAGE_SIZE]])
+                        rows=preview)
 
     def deliveries(self, run):
         latest = read_events(self.journal, limit=30)
@@ -96,6 +113,7 @@ class Lab:
         if run and not events:
             events = read_events(self.journal, run=run)
             runs.extend(summaries(events))
+        reconcile_publication(self.database, runs)
         return dict(runs=runs, run=active, events=events)
 
     def builds(self):
@@ -162,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/builds":
                 self.send_json(self.lab.builds())
             elif url.path in {"/", "/repo-explorer.html", "/assets/markdown-it/markdown-it.umd.min.js",
-                              "/assets/lab.js", "/assets/lab.css"}:
+                              "/assets/lab.js", "/assets/work-plan.js", "/assets/lab.css"}:
                 asset = ROOT / (url.path.lstrip("/") or "repo-explorer.html")
                 self.send_content(asset.read_bytes(), mimetypes.guess_type(asset.name)[0] or "text/plain")
             else:

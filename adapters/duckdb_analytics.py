@@ -205,22 +205,32 @@ class DuckDBSession:
 
 
 def reconcile_publication(database, runs):
-    """A process may commit DuckDB and die before emitting the final trace event."""
-    unresolved = [run for run in runs if run["publication"] == "unconfirmed"]
-    if not unresolved or not database.is_file():
+    """Reconcile journal claims with a single read-only snapshot of the target."""
+    if not runs:
         return
     try:
-        with duckdb.connect(str(database), read_only=True) as reader:
+        with duckdb.connect(str(database), read_only=True, config={"enable_external_access": "false"}) as reader:
+            reader.begin()
             exists = scalar(reader, "SELECT count(*) FROM information_schema.tables "
                                     "WHERE table_schema='main' AND table_name='pipeline_publications'")
-            for run in unresolved:
-                marker = exists and reader.execute(
-                    "SELECT count(*) FROM pipeline_publications WHERE run_id=?", [run["run"]]
-                ).fetchone()[0]
-                if marker:
-                    run.update(publication="committed", evidence="DuckDB transaction marker")
-                else:
-                    run["evidence"] = "No committed publication marker observed"
+            markers = {}
+            if exists:
+                markers = dict(reader.execute(
+                    "SELECT run_id::VARCHAR, pipeline_id FROM main.pipeline_publications "
+                    "WHERE run_id IN (SELECT TRY_CAST(unnest(?) AS UUID))",
+                    [[run["run"] for run in runs]],
+                ).fetchall())
     except duckdb.Error:
-        for run in unresolved:
-            run["evidence"] = "Publication marker unavailable"
+        for run in runs:
+            run.update(publication="unconfirmed", evidence="Publication marker unavailable")
+        return
+
+    for run in runs:
+        run_id = run["run"]
+        if run_id in markers and (run["pipeline"] is None or run["pipeline"] == markers[run_id]):
+            run.update(publication="committed", evidence="DuckDB transaction marker")
+        elif run["last_event"] == "failed" and run["publication"] == "not_committed":
+            run["evidence"] = "Delivery failed without a committed publication marker"
+        else:
+            # The delivery could still be in progress at the time of this snapshot.
+            run.update(publication="unconfirmed", evidence="No committed publication marker observed")

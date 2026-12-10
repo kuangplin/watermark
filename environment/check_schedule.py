@@ -4,26 +4,16 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
-import time
 from urllib.request import HTTPCookieProcessor, build_opener
 
 import duckdb
-from airflow_state import recent
+from airflow_state import wait_for_scheduled
 
 
 def verify():
     home = Path(os.environ["AIRFLOW_HOME"])
     data = Path(os.environ["LAB_DATA"])
-    deadline = time.monotonic() + 150
-    while True:
-        run = next((r for r in recent(home) if r["run_type"] == "scheduled"), None)
-        if run and run["state"] == "failed":
-            raise ValueError(f"Scheduled DAG failed: {run['run_id']}")
-        if run and run["state"] == run["task_state"] == "success":
-            break
-        if time.monotonic() >= deadline:
-            raise ValueError("No successful scheduled run yet. Inspect Airflow run history and ./lab logs.")
-        time.sleep(2)
+    run = wait_for_scheduled(home)
     # Exercise the same automatic session that a new visitor gets in the local UI.
     browser = build_opener(HTTPCookieProcessor())
     local_api = "http://127.0.0.1:8080"

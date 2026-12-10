@@ -1,41 +1,39 @@
-"""Prepare and independently verify the opt-in scheduler demonstration."""
-import hashlib
+"""Prepare the optional equipment workspace and activate its verified scheduled release."""
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA = Path(os.environ["LAB_DATA"])
-CLI = [sys.executable, str(ROOT / "cli.py"), "--workspace", str(DATA / "workspace")]
+from cli import register
+from controller.jobs import atomic
+from environment.release import ROOT, capture, digest, publish
 
 
-def freeze(path, contents):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        if path.read_bytes() != contents:
-            raise ValueError(f"Existing lab release differs at {path}. Preserve it and choose a new lab instance.")
-        return
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(contents)
-    tmp.replace(path)
+def prepare(data, example):
+    manifest, source = capture(example / "contract.json", example, example / "input.csv")
+    package = json.loads(manifest)
+    name = package["pipeline"]
+    workspace = data / "workspace"
+    legacy = data / "release.json"
+    if legacy.exists():
+        # Upgrade the original demo only if its recorded input still matches.
+        input_hash = digest(source)
+        old = json.loads(legacy.read_text())
+        if old != {"pipeline": name, "input": input_hash + ".csv", "sha256": input_hash}:
+            raise ValueError("Existing lab release differs from the demo; preserve it and use a new lab instance")
+        if digest((data / "inputs" / old["input"]).read_bytes()) != input_hash:
+            raise ValueError("Existing lab input differs from the recorded release")
 
+    register(workspace, name, example / "contract.json")
+    for relative, content in package["files"].items():
+        model = workspace / relative
+        if relative.startswith("pipelines/") and not model.exists():
+            model.parent.mkdir(parents=True, exist_ok=True)
+            atomic(model, content)
 
-def main():
-    example = ROOT / "examples/golden/equipment"
-    subprocess.run([*CLI, "create", "equipment", "--contract", str(example / "contract.json")], check=True)
-    for model in sorted(example.glob("pipelines/*/*.sql")):
-        freeze(DATA / "workspace" / model.relative_to(example), model.read_bytes())
-    result = subprocess.run([*CLI, "verify", "equipment", "--seed", "42"], check=True, capture_output=True)
-    receipt = json.loads(result.stdout)
-    source = (example / "input.csv").read_bytes()
-    digest = hashlib.sha256(source).hexdigest()
-    freeze(DATA / "inputs" / (digest + ".csv"), source)
-    freeze(DATA / "release.json", json.dumps({"pipeline": "equipment", "input": digest + ".csv",
-                                              "sha256": digest}, sort_keys=True).encode())
-    print(f"Verified equipment release with {len(receipt['checks'])} checks.", flush=True)
+    release_id = publish(data, "pipeline_delivery", manifest, source)
+    print(f"Verified scheduled {name} release {release_id}.", flush=True)
+    return release_id
 
 
 if __name__ == "__main__":
-    main()
+    prepare(Path(os.environ["LAB_DATA"]), ROOT / "examples/golden/equipment")

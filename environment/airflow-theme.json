@@ -1,0 +1,38 @@
+{
+  "tokens": {
+    "colors": {
+      "brand": {
+        "50":  { "value": "oklch(0.9808 0.0142 169.26)" },
+        "100": { "value": "oklch(0.9442 0.0367 168.37)" },
+        "200": { "value": "oklch(0.8967 0.0583 168.61)" },
+        "300": { "value": "oklch(0.8564 0.1047 165.92)" },
+        "400": { "value": "oklch(0.8162 0.1281 164.89)" },
+        "500": { "value": "oklch(0.6544 0.1258 162.97)" },
+        "600": { "value": "oklch(0.5319 0.1054 163.48)" },
+        "700": { "value": "oklch(0.4470 0.0851 164.48)" },
+        "800": { "value": "oklch(0.3654 0.0565 166.70)" },
+        "900": { "value": "oklch(0.3376 0.0390 174.74)" },
+        "950": { "value": "oklch(0.2722 0.0312 171.47)" }
+      },
+      "gray": {
+        "50":  { "value": "oklch(0.9773 0.0025 165.08)" },
+        "100": { "value": "oklch(0.9292 0.0066 185.26)" },
+        "200": { "value": "oklch(0.8452 0.0088 196.99)" },
+        "300": { "value": "oklch(0.7675 0.0137 208.76)" },
+        "400": { "value": "oklch(0.7053 0.0165 212.02)" },
+        "500": { "value": "oklch(0.5999 0.0176 216.77)" },
+        "600": { "value": "oklch(0.4739 0.0151 221.64)" },
+        "700": { "value": "oklch(0.3503 0.0128 229.28)" },
+        "800": { "value": "oklch(0.3032 0.0132 229.40)" },
+        "900": { "value": "oklch(0.2644 0.0114 237.10)" },
+        "950": { "value": "oklch(0.2279 0.0084 240.26)" }
+      },
+      "black": { "value": "oklch(0.1843 0.0063 236.95)" },
+      "white": { "value": "oklch(0.9863 0.0025 165.08)" }
+    }
+  },
+  "globalCss": {
+    "body": { "fontFamily": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
+    "pre, code": { "fontFamily": "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" }
+  }
+}

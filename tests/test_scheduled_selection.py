@@ -1,0 +1,60 @@
+"""A scheduled proof follows a single DAG run independent of viewer history."""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from environment.airflow_state import recent, wait_for_scheduled
+
+
+class ScheduledSelectionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.db = sqlite3.connect(self.home / "airflow.db")
+        self.addCleanup(self.db.close)
+        self.db.executescript("""
+            CREATE TABLE dag_run(
+                id INTEGER PRIMARY KEY, dag_id TEXT, run_id TEXT, run_type TEXT,
+                state TEXT, start_date TEXT, end_date TEXT
+            );
+            CREATE TABLE task_instance(
+                dag_id TEXT, run_id TEXT, task_id TEXT, state TEXT, try_number INTEGER
+            );
+        """)
+
+    def insert(self, run, kind="scheduled", state="success"):
+        with self.db:
+            self.db.execute("INSERT INTO dag_run (dag_id,run_id,run_type,state) VALUES ('pipeline_delivery',?,?,?)",
+                            (run, kind, state))
+            self.db.execute("INSERT INTO task_instance VALUES ('pipeline_delivery',?,'ingest',?,1)", (run, state))
+
+    def test_manual_traffic_cannot_hide_scheduled_proof(self):
+        self.insert("scheduled_A")
+        for n in range(20):
+            self.insert(f"manual_{n}", kind="manual")
+        history = recent(self.home)
+        self.assertEqual(len(history), 20)
+        self.assertTrue(all(run["run_type"] == "manual" for run in history))
+        self.assertEqual(wait_for_scheduled(self.home, timeout=0)["run_id"], "scheduled_A")
+
+    def test_latest_failed_schedule_cannot_fall_back_to_an_older_success(self):
+        self.insert("scheduled_A")
+        self.insert("scheduled_B", state="failed")
+        with self.assertRaisesRegex(ValueError, "Scheduled DAG failed: scheduled_B"):
+            wait_for_scheduled(self.home, timeout=0)
+
+    def test_newer_schedule_during_wait_cannot_replace_the_selected_run(self):
+        self.insert("scheduled_A", state="running")
+
+        def scheduler_update(_):
+            self.insert("scheduled_B")
+            with self.db:
+                self.db.execute("UPDATE dag_run SET state='failed' WHERE run_id='scheduled_A'")
+
+        with patch("environment.airflow_state.time.sleep", side_effect=scheduler_update) as sleep:
+            with self.assertRaisesRegex(ValueError, "Scheduled DAG failed: scheduled_A"):
+                wait_for_scheduled(self.home)
+        sleep.assert_called_once()

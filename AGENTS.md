@@ -2,6 +2,8 @@
 
 For a fresh checkout, start with the [lab setup skill](.agents/skills/lab-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
+For multi-step repository changes, write the intended steps and acceptance checks in [the work plan](docs/PLAN.md) before editing. Update that file when work starts, a blocker appears, or a check supplies evidence. Watermark reads it directly. Step markers are `[ ]` planned, `[~]` active, `[!]` blocked, and `[x]` verified. Indent a short evidence or next-action line beneath each step.
+
 | Task | Start here |
 |---|---|
 | Onboard, start or verify the scheduled lab | [Lab setup skill](.agents/skills/lab-setup/SKILL.md). Start here on a fresh checkout before using host-only commands. |

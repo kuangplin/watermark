@@ -1,0 +1,121 @@
+"""Database-backed status has the same meaning in the CLI and Watermark."""
+import json
+import os
+import subprocess
+import sys
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from cli import main
+from harness.contracts import read_contract
+from harness.pipeline import connect, run_delivery
+from harness.telemetry import DeliveryTrace, journal_for, read_events
+from viewer import Lab
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples/golden/equipment"
+
+# Exit the real ingestion process at the chosen side of the DuckDB COMMIT.
+# Neither interruption has an opportunity to write a terminal journal event.
+CRASH_AT_COMMIT = """
+import os
+import sys
+from pathlib import Path
+from adapters.duckdb_analytics import DuckDBSession
+from harness.contracts import read_contract
+from harness.pipeline import run_delivery
+
+db, source, example = map(Path, sys.argv[1:4])
+commit = DuckDBSession.commit_publication
+def interrupt(session):
+    if sys.argv[4] == 'after':
+        commit(session)
+    os._exit(73)
+DuckDBSession.commit_publication = interrupt
+run_delivery(db, source, example, read_contract(example / 'contract.json'))
+"""
+
+
+class PublicationStatusTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.work = Path(temp.name)
+        self.db = self.work / "warehouse.duckdb"
+        self.source = self.work / "readings.csv"
+        self.source.write_text("reading_id,site,temperature\nr4,west,24\n")
+        journal = self.work / "trace.sqlite"
+        env = patch.dict(os.environ, PIPE_STATE_DIR=str(self.work / "jobs"), PIPE_TRACE_DB=str(journal))
+        env.start()
+        self.addCleanup(env.stop)
+        self.contract = read_contract(EXAMPLE / "contract.json")
+        self.first = run_delivery(self.db, EXAMPLE / "input.csv", EXAMPLE, self.contract)
+        self.viewer = Lab(self.work, self.db)
+
+    def assert_status(self, run, publication, evidence):
+        args = ["pipe", "--workspace", str(self.work), "runs", "equipment",
+                "--database", str(self.db), "--run", run]
+        output = StringIO()
+        with patch.object(sys, "argv", args), redirect_stdout(output):
+            self.assertEqual(main(), 0)
+        cli = json.loads(output.getvalue())[0]
+        viewer = next(row for row in self.viewer.deliveries(run)["runs"] if row["run"] == run)
+        self.assertEqual(viewer, cli)
+        self.assertEqual((cli["publication"], cli["evidence"]), (publication, evidence))
+
+    def interrupted(self, side):
+        process = subprocess.run([sys.executable, "-c", CRASH_AT_COMMIT, str(self.db), str(self.source),
+                                  str(EXAMPLE), side], cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(process.returncode, 73, process.stderr)
+        events = read_events(journal_for(self.db), limit=1)
+        self.assertEqual((events[-1]["stage"], events[-1]["event"]), ("publish", "stage_started"))
+        return events[-1]["run"]
+
+    def test_crash_before_commit_does_not_confirm_publication(self):
+        run = self.interrupted("before")
+        self.assert_status(run, "unconfirmed", "No committed publication marker observed")
+        with connect(self.db) as reader:
+            self.assertEqual(reader.execute("SELECT count(*) FROM published_equipment WHERE site='west'").fetchone(), (0,))
+
+    def test_crash_after_commit_confirms_publication(self):
+        run = self.interrupted("after")
+        self.assert_status(run, "committed", "DuckDB transaction marker")
+        with connect(self.db) as reader:
+            self.assertEqual(reader.execute("SELECT peak_temp FROM published_equipment WHERE site='west'").fetchone(), (24,))
+
+    def test_terminal_rejection_keeps_failed_outcome(self):
+        self.source.write_text("reading_id,site,temperature\nr1,north,99\n")
+        with self.assertRaises(ValueError) as result:
+            run_delivery(self.db, self.source, EXAMPLE, self.contract)
+        self.assert_status(result.exception.pipeline_run, "not_committed", "Delivery failed without a committed publication marker")
+
+    def test_unavailable_database_cannot_confirm_journal_claim(self):
+        self.db.rename(self.work / "offline.duckdb")
+        self.assert_status(self.first, "unconfirmed", "Publication marker unavailable")
+        self.assertFalse(self.db.exists())
+        self.db.write_bytes(b"unreadable DuckDB")
+        self.assert_status(self.first, "unconfirmed", "Publication marker unavailable")
+
+    def test_journal_claim_alone_cannot_confirm_missing_marker(self):
+        with connect(self.db) as db:
+            db.execute("DELETE FROM pipeline_publications WHERE run_id=?", [self.first])
+        self.assert_status(self.first, "unconfirmed", "No committed publication marker observed")
+
+    def test_selected_delivery_outside_latest_page_uses_marker(self):
+        run = self.interrupted("after")
+        for _ in range(30):
+            DeliveryTrace(self.db, self.source, "equipment")
+        self.assert_status(run, "committed", "DuckDB transaction marker")
+
+    def test_failure_before_any_marker_table_is_still_a_rejection(self):
+        self.db = self.work / "fresh.duckdb"
+        self.viewer = Lab(self.work, self.db)
+        self.source.write_text("reading_id,site,temperature\nbad,west,invalid\n")
+        with self.assertRaises(ValueError) as result:
+            run_delivery(self.db, self.source, EXAMPLE, self.contract)
+        self.assert_status(result.exception.pipeline_run, "not_committed", "Delivery failed without a committed publication marker")

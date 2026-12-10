@@ -112,6 +112,8 @@ Suppose two deliveries each contain the same three equipment readings. On the se
 
 A failed raw validation leaves the captured payload available if landing succeeded. Correct the input and submit a new delivery. If the rule is `key_conflict`, both typed versions already exist in raw history. Retrying the same input keeps the conflict present and holds later publications for that pipeline. Establish the authoritative facts with the owner, preserve the affected database, and validate a replay of the approved input history into a fresh target. Changing the immutable-key rule requires a revised contract. For output-schema, trusted-identity or publication-identity failures, use the observed stage and candidate revision to reproduce the defect and verify the revised SQL.
 
+The viewer and the database-backed CLI consult the same transaction markers. A matching marker confirms a commit even when the process died before its final log event. An explicit failed delivery with no marker can be reported as `not_committed`; an interrupted delivery with no observed marker is `unconfirmed`. If the database is unreadable, its status is `unconfirmed` even if a journal entry claimed a commit. Journal-only commands display recorded evidence.
+
 On an interrupted trace, an open `publish` stage alone leaves the outcome uncertain. Supply the original database for reconciliation. If it is inaccessible, report what the last event shows and mark publication unconfirmed. A warning about an unavailable trace journal can coexist with a successful data commit. Where needed, inspect the database from a read-only connection and look up the delivery UUID in `pipeline_publications`.
 
 ## 6. Recover a build

@@ -1,13 +1,9 @@
 """One scheduled delivery uses the same CLI, transaction and telemetry as local ingestion."""
 from datetime import timedelta
-import hashlib
-import json
-import os
-from pathlib import Path
 import subprocess
 
 import pendulum
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.interval import CronDataIntervalTimetable
 
 
@@ -17,14 +13,9 @@ from airflow.timetables.interval import CronDataIntervalTimetable
 def pipeline_delivery():
     @task(retries=2, retry_delay=timedelta(seconds=20))
     def ingest():
-        data = Path(os.environ["LAB_DATA"])
-        release = json.loads((data / "release.json").read_text())
-        source = data / "inputs" / release["input"]
-        if hashlib.sha256(source.read_bytes()).hexdigest() != release["sha256"]:
-            raise ValueError("Scheduled input differs from its verified release")
-        subprocess.run(["/home/airflow/factory-venv/bin/python", "/opt/factory/cli.py",
-                        "--workspace", str(data / "workspace"), "ingest", release["pipeline"],
-                        str(source), str(data / "warehouse.duckdb")], check=True)
+        context = get_current_context()
+        subprocess.run(["/home/airflow/factory-venv/bin/python", "-m", "environment.release",
+                        context["dag"].dag_id, context["run_id"], str(context["ti"].try_number)], cwd="/opt/factory", check=True)
 
     ingest()
 
