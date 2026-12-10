@@ -1,107 +1,230 @@
+"""Local pipeline factory entry point for operators and coding agents."""
 import argparse
 import json
 import os
-from uuid import uuid4
-import subprocess
 import sys
+import time
 from pathlib import Path
+from uuid import uuid4
 
 from controller import jobs, runner
-from harness.acceptance import verify
+from harness import contracts
 from harness.telemetry import journal_for, read_events, summaries
-from harness.pipeline import ROOT, load_queries, reconcile_publication, run_delivery
+
+APP = Path(__file__).resolve().parent
+
+
+def emit(data):
+    print(json.dumps(data, indent=2, default=str), flush=True)
+
+
+def names(root):
+    return sorted(p.parent.name for p in (root / "contracts").glob("*/contract.json"))
+
+
+def worker_command(value):
+    try:
+        command = json.loads(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Expected a JSON array of command arguments") from exc
+    if not isinstance(command, list) or not command or not all(
+        isinstance(arg, str) and "\0" not in arg for arg in command
+    ) or not command[0]:
+        raise argparse.ArgumentTypeError("Expected an executable and its arguments as a JSON array")
+    return command
+
+
+def register(root, name, source):
+    data = contracts.read_contract(source)
+    if data["id"] != name:
+        raise ValueError("Requested name differs from the approved contract ID")
+    dest = contracts.contract_path(root, name)
+    with jobs.workspace_lock(root, exclusive=True):
+        if any(p.is_symlink() for p in [dest, dest.parent, dest.parent.parent]):
+            raise ValueError("Contract registration requires a regular workspace path")
+        content = json.dumps(data, indent=2) + "\n"
+        if dest.exists():
+            # Column order defines the positional rows in the approved fixtures.
+            prior = contracts.load_contract(root, name)
+            if (prior != data or list(prior["columns"]) != list(data["columns"]) or
+                    list(prior["output"]["columns"]) != list(data["output"]["columns"])):
+                raise ValueError("Different contract already registered. Review and version the change explicitly.")
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            jobs.atomic(dest, content)
+    return dest
+
+
+def parser():
+    p = argparse.ArgumentParser(description="Create and verify local data pipelines")
+    p.add_argument("--workspace", type=Path, default=APP)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    for command in ("create", "build", "run", "verify", "ingest", "check"):
+        cmd = sub.add_parser(command)
+        if command == "check":
+            cmd.add_argument("name", nargs="?")
+        else:
+            cmd.add_argument("name")
+        if command in ("create", "build"):
+            cmd.add_argument("--contract", required=True, type=Path)
+        if command in ("build", "run"):
+            cmd.add_argument("--budget", type=int, choices=range(1, 6), default=3)
+            cmd.add_argument("--request", default="approved-contract")
+            cmd.add_argument("--worker-command", type=worker_command, metavar="JSON_ARGV",
+                             help="Run this local coding worker instead of the default Codex adapter")
+        if command == "verify":
+            cmd.add_argument("--seed", type=int)
+        if command == "ingest":
+            cmd.add_argument("input", type=Path)
+            cmd.add_argument("database", type=Path)
+    for command in ("status", "apply", "resume"):
+        cmd = sub.add_parser(command)
+        cmd.add_argument("job")
+        if command == "resume":
+            cmd.add_argument("--answer")
+    for command in ("logs", "runs"):
+        cmd = sub.add_parser(command)
+        cmd.add_argument("name")
+        group = cmd.add_mutually_exclusive_group(required=True)
+        group.add_argument("--database", type=Path)
+        group.add_argument("--journal", type=Path)
+        group.add_argument("--job")
+        cmd.add_argument("--attempt", type=int)
+        cmd.add_argument("--run")
+    return p
+
+
+def investigate(root, args):
+    from harness.pipeline import reconcile_publication
+    if args.attempt is not None and (not args.job or args.attempt < 0):
+        raise ValueError("--attempt requires --job and a nonnegative number")
+    if args.job:
+        state = jobs.directory(root)
+        row = jobs.read(state, args.job)
+        if row["pipeline"] != args.name:
+            raise ValueError("Job belongs to a different pipeline")
+        job = state / args.job
+        if args.attempt is None:
+            available = [int(p.stem.split("-")[-1]) for p in job.glob("pipeline-*.sqlite")
+                         if p.stem.split("-")[-1].isdigit()]
+            if not available:
+                raise ValueError("No delivery journal for this job yet. Inspect its status and receipt.")
+            attempt = max(available)
+        else:
+            attempt = args.attempt
+        journal = job / f"pipeline-{attempt}.sqlite"
+    else:
+        journal = args.journal or journal_for(args.database.resolve())
+    if not journal.is_file():
+        raise ValueError(f"No pipeline journal at {journal}")
+    records = read_events(journal, args.run, pipeline=args.name)
+    if args.run and not records:
+        raise ValueError("Unknown pipeline delivery in this journal")
+    if args.cmd == "runs":
+        records = summaries(records)
+        if args.database:
+            reconcile_publication(args.database, records)
+    emit(records)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Local sales pipeline and agent controller")
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "verify", "run", "demo", "ingest"):
-        p = sub.add_parser(name)
-        p.add_argument("pipeline", choices=["sales"])
-        if name in ("run", "demo"):
-            p.add_argument("--budget", type=int, choices=range(1, 6), default=2)
-            p.add_argument("--request", default="approved-sales-v1")
-        if name == "verify":
-            p.add_argument("--seed", type=int)
-        if name == "ingest":
-            p.add_argument("csv", type=Path)
-            p.add_argument("database", type=Path)
-    for name in ("runs", "logs"):
-        p = sub.add_parser(name)
-        p.add_argument("pipeline", choices=["sales"])
-        group = p.add_mutually_exclusive_group(required=True)
-        group.add_argument("--database", type=Path, help="DuckDB file used by ingest")
-        group.add_argument("--journal", type=Path, help="Explicit trace database")
-        group.add_argument("--job", help="Verification job")
-        p.add_argument("--attempt", type=int, help="Verification attempt, starting at zero")
-        p.add_argument("--run", help="Filter to a specific delivery ID")
-    for name in ("status", "resume"):
-        p = sub.add_parser(name)
-        p.add_argument("job")
-        if name == "resume":
-            p.add_argument("--answer")
-    args = parser.parse_args()
-    if args.cmd == "check":
-        load_queries(ROOT)
-        return subprocess.call([sys.executable, "-m", "ruff", "check", "."], cwd=ROOT)
-    if args.cmd == "verify":
-        directory = jobs.directory(ROOT)
-        os.environ.setdefault("PIPE_TRACE_DB", str(directory / f"verify-{uuid4().hex}.sqlite"))
-        report = verify(ROOT, args.seed)
-        report["journal"] = os.environ["PIPE_TRACE_DB"]
-        print(json.dumps(report, indent=2))
-        return int(not report["passed"])
-    if args.cmd == "ingest":
+    from harness.acceptance import verify
+    from harness.pipeline import load_queries, run_delivery
+    from harness.standards import python_check, sql_check
+    args = parser().parse_args()
+    root = args.workspace.expanduser().resolve()
+    if getattr(args, "name", None):
+        contracts.identifier(args.name)
+    if args.cmd in ("runs", "logs"):
+        investigate(root, args)
+        return 0
+    if args.cmd == "list":
+        emit({"pipelines": names(root)})
+        return 0
+    if args.cmd in ("build", "create"):
+        dest = register(root, args.name, args.contract)
+        if args.cmd == "create":
+            emit({"pipeline": args.name, "contract": str(dest), "next": "run"})
+            return 0
+    state = jobs.directory(root)
+    if args.cmd in ("run", "build"):
+        issues = python_check(APP)
+        if issues:
+            emit({"passed": False, "gate": "python_standards", "diagnostics": issues})
+            return 1
+        job = runner.start(root, state, args.name, args.budget, args.request,
+                           worker_command=args.worker_command)
+        runner.spawn(state, job)
+        if args.cmd == "build":
+            print(f"Local job {job}", file=sys.stderr, flush=True)
+            next_health_check = time.monotonic() + 5
+            restarts = 0
+            while True:
+                info = jobs.read(state, job)
+                if info["status"] in ("needs_input", "blocked", "accepted"):
+                    break
+                if time.monotonic() >= next_health_check:
+                    next_health_check = time.monotonic() + 5
+                    try:
+                        with jobs.lock(state / job / "worker.lock", wait=False):
+                            pass
+                    except BlockingIOError:
+                        pass
+                    else:
+                        if restarts >= 3:
+                            raise RuntimeError(f"Controller stopped repeatedly. Inspect status and resume job {job}.")
+                        runner.spawn(state, job)
+                        restarts += 1
+                time.sleep(0.5)
+            if info["status"] == "accepted":
+                emit(runner.apply(root, state, job))
+                return 0
+            emit(info)
+            return 1
+        emit(jobs.read(state, job))
+        return 0
+    if args.cmd in ("apply", "resume", "status"):
+        if args.cmd == "apply":
+            emit(runner.apply(root, state, args.job))
+        else:
+            if args.cmd == "resume":
+                runner.resume(state, args.job, args.answer)
+            emit(jobs.read(state, args.job))
+        return 0
+    with jobs.workspace_lock(root):
+        if args.cmd == "check":
+            issues = python_check(APP)
+            selected = [args.name] if args.name else names(root)
+            for name in selected:
+                contract = contracts.load_contract(root, name)
+                issues.extend(sql_check(root, contract))
+                try:
+                    load_queries(root, contract)
+                except (FileNotFoundError, ValueError) as exc:
+                    issues.append({"tool": "dependency_check", "pipeline": name, "message": str(exc)})
+            emit({"passed": not issues, "pipelines": selected, "diagnostics": issues})
+            return int(bool(issues))
+        contract = contracts.load_contract(root, args.name)
+        if args.cmd == "verify":
+            os.environ.setdefault("PIPE_TRACE_DB", str(state / f"verify-{uuid4().hex}.sqlite"))
+            report = verify(root, contract, args.seed)
+            report["journal"] = os.environ["PIPE_TRACE_DB"]
+            emit(report)
+            return int(not report["passed"])
         journal = journal_for(args.database.resolve())
         try:
-            run_id = run_delivery(args.database, args.csv, ROOT)
+            run = run_delivery(args.database, args.input, root, contract)
         except Exception as exc:
-            print(json.dumps({"error": str(exc), "run": getattr(exc, "pipeline_run", None),
-                              "journal": str(journal)}), file=sys.stderr)
+            emit({"error": str(exc), "run": getattr(exc, "pipeline_run", None), "journal": str(journal)})
             return 1
-        print(json.dumps({"run": run_id, "journal": str(journal)}))
+        emit({"pipeline": args.name, "run": run, "journal": str(journal)})
         return 0
-    if args.cmd in ("runs", "logs"):
-        if args.attempt is not None and not args.job:
-            parser.error("--attempt requires --job")
-        if args.job:
-            state = jobs.directory(ROOT)
-            row = jobs.read(state, args.job)
-            attempt = row["attempts"] if args.attempt is None else args.attempt
-            journal = state / args.job / f"pipeline-{attempt}.sqlite"
-        else:
-            journal = args.journal or journal_for(args.database.resolve())
-        if not journal.is_file():
-            parser.error(f"No recorded pipeline journal at {journal}")
-        records = read_events(journal, args.run)
-        if args.run and not records:
-            parser.error("Unknown pipeline run in this journal")
-        if args.cmd == "runs":
-            records = summaries(records)
-            if args.database:
-                reconcile_publication(args.database, records)
-        print(json.dumps(records, indent=2))
-        return 0
-    state = jobs.directory(ROOT)
-    if args.cmd in ("run", "demo"):
-        job = runner.start(ROOT, state, args.cmd == "demo", args.budget, args.request)
-        runner.spawn(state, job)
-    else:
-        job = args.job
-        row = jobs.read(state, job)
-        if args.cmd == "resume":
-            if row["status"] == "needs_input":
-                if not args.answer:
-                    parser.error("This job requires --answer")
-                jobs.update(state, job, status="editing", answer=args.answer)
-            elif args.answer:
-                parser.error("Supply an answer only for a pending question")
-            if row["status"] == "blocked":
-                parser.error("Blocked job is terminal. Start a new --request after fixing the cause.")
-            runner.spawn(state, job)
-    print(json.dumps(jobs.read(state, job), indent=2))
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, RuntimeError) as error:
+        print(json.dumps({"error": str(error)}), file=sys.stderr)
+        sys.exit(1)

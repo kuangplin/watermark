@@ -11,3 +11,17 @@ def capture(source, spec):
 def rows(payload, contract):
     reader = {"csv": csv_file, "sqlite": sqlite_snapshot, "pubsub": pubsub}[contract["source"]["kind"]]
     return reader.rows(payload, contract["columns"])
+
+
+class LocalDelivery:
+    """Bind an approved source and its input contract to the execution port."""
+    def __init__(self, path, contract):
+        self.path = path
+        self.contract = contract
+        self.name = path.name
+
+    def capture(self):
+        return capture(self.path, self.contract["source"])
+
+    def rows(self, payload):
+        return rows(payload, self.contract)

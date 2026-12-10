@@ -69,17 +69,25 @@ def fingerprint(queries):
     return hashlib.sha256(json.dumps(queries, sort_keys=True).encode()).hexdigest()
 
 
-def read_events(path, run=None, limit=20):
+def read_events(path, run=None, limit=20, pipeline=None):
     if not path.is_file():
         return []
     db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     try:
+        predicates, params = [], []
+        if pipeline is not None:
+            predicates.append("run IN (SELECT run FROM events WHERE event='started' "
+                              "AND json_extract(facts,'$.pipeline')=?)")
+            params.append(pipeline)
         if run:
-            rows = db.execute("SELECT run,at,stage,event,facts FROM events WHERE run=? ORDER BY seq", (run,))
-        else:
-            rows = db.execute("""SELECT run,at,stage,event,facts FROM events WHERE run IN
-                (SELECT run FROM events GROUP BY run ORDER BY max(seq) DESC LIMIT ?)
-                ORDER BY seq""", (limit,))
+            predicates.append("run=?")
+            params.append(run)
+        where = " WHERE " + " AND ".join(predicates) if predicates else ""
+        rows = db.execute(
+            "SELECT run,at,stage,event,facts FROM events WHERE run IN ("
+            "SELECT run FROM events" + where + " GROUP BY run ORDER BY max(seq) DESC LIMIT ?)"
+            " ORDER BY seq", [*params, limit]
+        )
         return [dict(run=r, at=t, stage=s, event=e, **json.loads(f)) for r,t,s,e,f in rows]
     finally:
         db.close()

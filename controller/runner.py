@@ -4,8 +4,11 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from threading import Thread
+from typing import Optional
 
-from controller import agent, jobs
+from adapters import codex_worker, command_worker
+from controller import agent, jobs, verifier
 from harness.contracts import load_contract, modules
 from harness.telemetry import read_events, summaries
 
@@ -19,20 +22,26 @@ def file_at(root, name):
     return path
 
 
+def source_text(path):
+    return path.read_bytes().decode("utf-8")
+
+
 def bundle(root, name):
     """Pin executable implementation from this installation and one approved contract."""
     contract = f"contracts/{name}/contract.json"
-    files = {contract: file_at(root, contract).read_text(),
-             agent.PROCEDURE: (APP / agent.PROCEDURE).read_text()}
-    for folder in ("adapters", "harness", "controller"):
+    files = {contract: source_text(file_at(root, contract)),
+             agent.PROCEDURE: source_text(APP / agent.PROCEDURE)}
+    for name in (".sqlfluff", "requirements.txt"):
+        files[name] = source_text(APP / name)
+    for folder in ("adapters", "harness", "controller", "factory_core"):
         for path in (APP / folder).rglob("*.py"):
-            files[str(path.relative_to(APP))] = path.read_text()
+            files[str(path.relative_to(APP))] = source_text(path)
     return files
 
 
 def check_bundle(job, row):
     approved = job / "approved"
-    contents = {str(path.relative_to(approved)): path.read_text()
+    contents = {str(path.relative_to(approved)): source_text(path)
                 for path in approved.rglob("*") if path.is_file() and "__pycache__" not in path.parts}
     if jobs.digest(contents) != row["trusted_hash"]:
         raise ValueError("Approved local bundle changed")
@@ -43,7 +52,7 @@ def candidate_files(root, contract):
     for name in modules(contract).values():
         path = file_at(root, name)
         if path.exists():
-            contents[name] = path.read_text()
+            contents[name] = source_text(path)
     return contents
 
 
@@ -55,7 +64,9 @@ def save_files(root, files):
         jobs.atomic(path, content)
 
 
-def start(root, directory, name, budget, request):
+def start(root, directory, name, budget, request, worker_command=None):
+    if worker_command is not None:
+        worker_command = command_worker.resolve(worker_command)
     if budget < 1:
         raise ValueError("Budget must allow at least one model turn")
     with jobs.workspace_lock(root), jobs.lock(directory / "launch.lock"), jobs.database(directory) as con:
@@ -63,7 +74,7 @@ def start(root, directory, name, budget, request):
         trusted, candidate = bundle(root, name), candidate_files(root, contract)
         trust_hash, code_hash = jobs.digest(trusted), jobs.digest(candidate)
         key = jobs.digest({"pipeline": name, "workspace": str(root.resolve()), "request": request,
-                           "trusted": trust_hash, "code": code_hash, "budget": budget})
+                           "trusted": trust_hash, "code": code_hash, "budget": budget, "worker_command": worker_command})
         existing = con.execute("SELECT id FROM jobs WHERE launch_key=?", (key,)).fetchone()
         if existing:
             return existing["id"]
@@ -74,9 +85,10 @@ def start(root, directory, name, budget, request):
         save_files(job / "snapshots" / code_hash, candidate)
         con.execute("""INSERT INTO jobs
             (id, launch_key, status, detail, attempts, budget, answer, candidate_hash,
-             trusted_hash, pipeline, baseline_hash, workspace)
-            VALUES (?,?,'verifying','',0,?,'',?,?,?,?,?)""",
-                    (job_id, key, budget, code_hash, trust_hash, name, code_hash, str(root.resolve())))
+             trusted_hash, pipeline, baseline_hash, workspace, worker_command)
+            VALUES (?,?,'verifying','',0,?,'',?,?,?,?,?,?)""",
+                    (job_id, key, budget, code_hash, trust_hash, name, code_hash, str(root.resolve()),
+                     json.dumps(worker_command) if worker_command else None))
     return job_id
 
 
@@ -87,9 +99,10 @@ def spawn(directory, job_id):
     job = directory / job_id
     check_bundle(job, row)
     with (job / "controller.log").open("ab") as log:
-        subprocess.Popen([sys.executable, "-B", "-m", "controller.runner", str(directory.resolve()), job_id],
-                         cwd=job / "approved", stdin=subprocess.DEVNULL,
-                         stdout=log, stderr=log, start_new_session=True)
+        worker = subprocess.Popen(
+            [sys.executable, "-B", "-m", "controller.runner", str(directory.resolve()), job_id],
+            cwd=job / "approved", stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    Thread(target=worker.wait, daemon=True).start()
 
 
 def resume(directory, job_id, answer=None):
@@ -110,15 +123,13 @@ def snapshot_files(job, revision, contract):
     return candidate
 
 
-def verify(job, row, contract, candidate):
+def verify(job, row, contract, candidate, verify_candidate):
     revision = row["candidate_hash"]
     snapshot = job / "snapshots" / revision
     journal = job / f"pipeline-{row['attempts']}.sqlite"
     env = dict(os.environ, PIPE_TRACE_DB=str(journal), PIPE_TRACE_JOB=row["id"],
                PIPE_TRACE_ATTEMPT=str(row["attempts"]), PYTHONDONTWRITEBYTECODE="1")
-    proc = subprocess.run([sys.executable, "-B", "-m", "harness.acceptance", row["pipeline"],
-                           str(snapshot)], cwd=job / "approved", env=env, timeout=120,
-                          capture_output=True, text=True)
+    proc = verify_candidate(job / "approved", row["pipeline"], snapshot, env)
     if proc.returncode not in (0, 1) or not proc.stdout.strip():
         raise RuntimeError(proc.stderr[-1000:] or "Verifier terminated")
     report = json.loads(proc.stdout)
@@ -150,21 +161,20 @@ def failure_for(job, row):
     raise ValueError("No verifier failure for this candidate")
 
 
-def edit(directory, job, row, contract, candidate):
+def edit(directory, job, row, contract, candidate, generate):
     failure = failure_for(job, row)
     if row["attempts"] >= row["budget"]:
         jobs.update(directory, row["id"], status="blocked",
                     detail="Model turn budget exhausted. " + json.dumps(failure))
         return
-    response = agent.turn(job, contract, candidate, failure, row["answer"])
+    # Reserve the turn before invoking the worker so interruption cannot bypass its budget.
+    jobs.update(directory, row["id"], attempts=row["attempts"] + 1)
+    context = agent.generation_request(job, contract, candidate, failure, row["answer"])
+    response = agent.validate_response(generate(job, context))
     action = response["action"]
     if action in {"needs_input", "blocked"}:
-        if not response["message"].strip():
-            raise ValueError("Codex returned an empty question or blocker")
         jobs.update(directory, row["id"], status=action, detail=response["message"])
         return
-    if action != "repair" or not response["edits"]:
-        raise ValueError("Codex returned no SQL edits")
     allowed = modules(contract)
     edits = {}
     for change in response["edits"]:
@@ -175,11 +185,10 @@ def edit(directory, job, row, contract, candidate):
     candidate.update(edits)
     revision = jobs.digest(candidate)
     save_files(job / "snapshots" / revision, candidate)
-    jobs.update(directory, row["id"], status="verifying", attempts=row["attempts"] + 1,
-                candidate_hash=revision)
+    jobs.update(directory, row["id"], status="verifying", candidate_hash=revision)
 
 
-def run(directory, job_id):
+def run(directory, job_id, *, generate: Optional[agent.Generator] = None, verify_candidate=verifier.check):
     job = (directory / job_id).resolve()
     with jobs.lock(job / "worker.lock", wait=False):
         while True:
@@ -192,9 +201,13 @@ def run(directory, job_id):
                 contract = load_contract(job / "approved", row["pipeline"])
                 candidate = snapshot_files(job, row["candidate_hash"], contract)
                 if state == "editing":
-                    edit(directory, job, row, contract, candidate)
+                    worker = generate
+                    if worker is None:
+                        command = row["worker_command"]
+                        worker = command_worker.CommandWorker(command) if command is not None else codex_worker.propose
+                    edit(directory, job, row, contract, candidate, worker)
                 elif state == "verifying":
-                    passed, receipt = verify(job, row, contract, candidate)
+                    passed, receipt = verify(job, row, contract, candidate, verify_candidate)
                     jobs.update(directory, job_id, status="accepted" if passed else "editing", detail=receipt)
                 else:
                     raise ValueError(f"Unknown job state {state}")
@@ -214,9 +227,8 @@ def apply(root, directory, job_id):
     job = directory / job_id
     name = row["pipeline"]
     with jobs.workspace_lock(root, exclusive=True, applying=job_id) as marker:
+        row = jobs.read(directory, job_id)
         check_bundle(job, row)
-        if jobs.digest(bundle(root, name)) != row["trusted_hash"]:
-            raise ValueError("Approved contract or application changed. Start a new job.")
         contract = load_contract(job / "approved", name)
         revision = row["candidate_hash"]
         accepted = snapshot_files(job, revision, contract)
@@ -230,11 +242,25 @@ def apply(root, directory, job_id):
                 any(report.get(k) != value for k, value in expected.items())):
             raise ValueError("Acceptance receipt does not match the job and candidate")
         baseline = snapshot_files(job, row["baseline_hash"], contract)
-        current = candidate_files(root, contract)
         if marker.exists():
-            if any(current.get(k) not in (baseline.get(k), v) for k, v in accepted.items()):
-                raise ValueError("Workspace SQL changed during interrupted installation")
-        elif row["installed"]:
+            # Return a partial write to its original baseline. Preserve any external edits
+            # and release the marker even if a newer contract or application now owns the workspace.
+            if not row["installed"]:
+                for path, sql in accepted.items():
+                    try:
+                        target = file_at(root, path)
+                    except ValueError:
+                        continue  # A newly introduced symlink is an external edit.
+                    if target.is_file() and target.read_bytes() == sql.encode() and baseline.get(path) != sql:
+                        if path in baseline:
+                            jobs.atomic(target, baseline[path])
+                        else:
+                            target.unlink()
+            marker.unlink()
+        if jobs.digest(bundle(root, name)) != row["trusted_hash"]:
+            raise ValueError("Approved contract or application changed. Start a new job.")
+        current = candidate_files(root, contract)
+        if row["installed"]:
             if current != accepted:
                 raise ValueError("Installed SQL changed. Start a new job.")
         elif current != baseline:

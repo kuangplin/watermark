@@ -1,5 +1,0 @@
-{
-  "trusted_sales": {"module":"pipelines/trusted/sales.sql","reads":["raw_sales"]},
-  "candidate_daily_sales": {"module":"pipelines/refined/daily_sales.sql","reads":["trusted_sales"]},
-  "daily_store_sales": {"module":"pipelines/publish/daily_sales.sql","reads":["candidate_daily_sales"]}
-}

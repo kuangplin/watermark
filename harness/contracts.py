@@ -1,0 +1,128 @@
+"""Version-one contracts and their stable workspace layout."""
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
+TYPES = {"VARCHAR", "BIGINT", "DATE", "BOOLEAN"}
+LAYERS = {"trusted": "trusted", "refined": "refined", "publish": "published"}
+
+
+def identifier(value):
+    if not isinstance(value, str) or len(value) > 63 or not IDENTIFIER.fullmatch(value):
+        raise ValueError(f"Expected a lowercase SQL identifier, got {value!r}")
+    return value
+
+
+def mapping(value, required, label, optional=()):
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be an object")
+    missing = set(required) - value.keys()
+    unknown = value.keys() - set(required) - set(optional)
+    if missing or unknown:
+        raise ValueError(f"{label}: missing {sorted(missing)}, unknown {sorted(unknown)}")
+
+
+def fields(columns, key, label):
+    if not isinstance(columns, dict) or not columns:
+        raise ValueError(f"{label} requires an ordered object of column names and types")
+    for column, dtype in columns.items():
+        identifier(column)
+        if not isinstance(dtype, str) or dtype not in TYPES:
+            raise ValueError(f"{label}.{column}: unsupported type {dtype!r}")
+    if not isinstance(key, list) or not key or not all(isinstance(c, str) and c in columns for c in key):
+        raise ValueError(f"{label}: key must be a nonempty list of declared columns")
+    if len(set(key)) != len(key):
+        raise ValueError(f"{label}: repeated key column")
+
+
+def cell_ok(value, dtype):
+    if dtype == "DATE":
+        try:
+            return type(value) is str and date.fromisoformat(value).isoformat() == value
+        except ValueError:
+            return False
+    if dtype == "BIGINT":
+        return type(value) is int and -(2**63) <= value < 2**63
+    return type(value) is (str if dtype == "VARCHAR" else bool)
+
+
+def rows_ok(rows, columns, label):
+    if not isinstance(rows, list):
+        raise ValueError(f"{label}: expected a list of rows")
+    for i, row in enumerate(rows):
+        if not isinstance(row, list) or len(row) != len(columns):
+            raise ValueError(f"{label} row {i+1}: expected {len(columns)} cells")
+        for (column, dtype), value in zip(columns.items(), row):
+            if not cell_ok(value, dtype):
+                raise ValueError(f"{label} row {i+1}: {column} must be {dtype}")
+
+
+def validate(c):
+    mapping(c, ["version", "id", "intent", "source", "columns", "key", "output", "cases"], "contract")
+    if type(c["version"]) is not int or c["version"] != 1:
+        raise ValueError("Supported contract version is 1")
+    identifier(c["id"])
+    if not isinstance(c["intent"], str) or not c["intent"].strip():
+        raise ValueError("Describe the desired output in intent")
+    mapping(c["source"], ["kind"], "source", ["table"])
+    kind = c["source"]["kind"]
+    if kind not in ("csv", "sqlite", "pubsub"):
+        raise ValueError("source.kind must be csv, sqlite, or pubsub")
+    if kind == "sqlite":
+        identifier(c["source"].get("table"))
+    elif "table" in c["source"]:
+        raise ValueError("source.table applies only to sqlite")
+    fields(c["columns"], c["key"], "input")
+    output = c["output"]
+    mapping(output, ["columns", "key"], "output")
+    fields(output["columns"], output["key"], "output")
+    if not isinstance(c["cases"], list) or not c["cases"]:
+        raise ValueError("Supply at least one independently agreed acceptance case")
+    names = set()
+    for case in c["cases"]:
+        mapping(case, ["name", "deliveries", "expected"], "case")
+        name = case["name"]
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError("Cases require distinct, nonempty names")
+        names.add(name)
+        if not isinstance(case["deliveries"], list) or not case["deliveries"]:
+            raise ValueError(f"{name}: supply at least one delivery")
+        for batch in case["deliveries"]:
+            rows_ok(batch, c["columns"], name)
+        rows_ok(case["expected"], output["columns"], name)
+        positions = [list(output["columns"]).index(k) for k in output["key"]]
+        keys = [tuple(row[i] for i in positions) for row in case["expected"]]
+        if len(keys) != len(set(keys)):
+            raise ValueError(f"{name}: expected rows violate declared output key")
+    return c
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def read_contract(path):
+    return validate(json.loads(Path(path).read_text(), object_pairs_hook=_unique))
+
+
+def contract_path(root, name):
+    return Path(root) / "contracts" / identifier(name) / "contract.json"
+
+
+def load_contract(root, name):
+    c = read_contract(contract_path(root, name))
+    if c["id"] != name:
+        raise ValueError(f"Contract ID does not match requested pipeline {name}")
+    return c
+
+
+def modules(contract):
+    name = identifier(contract["id"])
+    return {f"{table}_{name}": f"pipelines/{layer}/{name}.sql" for layer, table in LAYERS.items()}

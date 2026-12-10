@@ -55,7 +55,7 @@ def database(directory):
                 answer TEXT NOT NULL, candidate_hash TEXT NOT NULL, trusted_hash TEXT NOT NULL)""")
             # Existing jobs keep their original pinned worker and receipts.
             additions = {"pipeline": "TEXT", "baseline_hash": "TEXT", "workspace": "TEXT",
-                         "installed": "INTEGER NOT NULL DEFAULT 0"}
+                         "installed": "INTEGER NOT NULL DEFAULT 0", "worker_command": "TEXT"}
             missing = additions.keys() - {r["name"] for r in con.execute("PRAGMA table_info(jobs)")}
             if missing:
                 con.execute("BEGIN IMMEDIATE")
@@ -75,6 +75,8 @@ def read(directory, job_id):
     if row is None:
         raise ValueError("Unknown job")
     result = dict(row)
+    if result["worker_command"] is not None:
+        result["worker_command"] = json.loads(result["worker_command"])
     if result["pipeline"] is None:
         contracts = list((directory / job_id / "approved/contracts").glob("*/contract.json"))
         if len(contracts) == 1:

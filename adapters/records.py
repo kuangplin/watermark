@@ -15,7 +15,7 @@ def check_header(header, columns):
 
 
 def typed_value(value, kind):
-    if kind == "VARCHAR" and isinstance(value, str) and value != "":
+    if kind == "VARCHAR" and isinstance(value, str):
         return value
     if kind == "BIGINT":
         if type(value) is int or (isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value)):

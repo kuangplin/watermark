@@ -16,6 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from harness.pipeline import connect, run_delivery
+from harness.standards import sql_check
 
 
 CRASH_EXIT = 73
@@ -119,10 +120,10 @@ class Trial:
             reference = by_key(dict.fromkeys(self.raw), contract["columns"], contract["key"], "input")
             compare(by_key(trusted, contract["columns"], contract["key"], "trusted"), reference,
                     "trusted rows")
-            published = table_rows(reader, f"published_{name}", output["columns"])
-            compare(by_key(published, output["columns"], output["key"], "published"),
-                    by_key(case["expected"], output["columns"], output["key"], "approved output"),
-                    "published rows")
+            expected = by_key(case["expected"], output["columns"], output["key"], "approved output")
+            for layer in ("refined", "published"):
+                rows = table_rows(reader, f"{layer}_{name}", output["columns"])
+                compare(by_key(rows, output["columns"], output["key"], layer), expected, f"{layer} rows")
 
     def publication(self):
         with connect(self.db) as reader:
@@ -134,7 +135,7 @@ class Trial:
             ).fetchall()
             return Counter(rows), markers
 
-    def reject(self, source, rules):
+    def reject(self, source, rules, extra_raw=()):
         previous = self.publication()
         try:
             self.run_id = run_delivery(self.db, source, self.candidate, self.contract)
@@ -152,6 +153,9 @@ class Trial:
                 f"SELECT payload FROM {landed} WHERE delivery_id=? AND source_name=?",
                 [self.run_id, source.name],
             ).fetchall()
+            raw = table_rows(reader, f"raw_{self.contract['id']}", self.contract["columns"])
+            compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)),
+                    "raw rows after rejection")
         compare(len(retained), 1, "retained rejected delivery")
         if self.contract["source"]["kind"] != "sqlite":
             compare(retained[0][0], source.read_bytes(), "retained rejected bytes")
@@ -159,39 +163,63 @@ class Trial:
             raise AssertionError("rejected SQLite snapshot is empty")
 
     def crash_and_recover(self, contract_path, case):
-        deliveries = case["deliveries"]
-        # Use an observed prior publication for rollback and the owner's final rows for recovery.
-        # A one-delivery example tests a crash during replay, including its transaction marker.
-        for rows in deliveries[:-1] or deliveries:
+        # Withhold a distinct approved fact when available, so the pending batch
+        # can change the analyst's result. The final expectation stays owner-supplied.
+        records = list(dict.fromkeys(tuple(row) for rows in case["deliveries"] for row in rows))
+        if len(records) > 1:
+            self.deliver(records[:-1])
+            rows = records[-1:]
+        else:
+            rows = records
             self.deliver(rows)
         previous = self.publication()
-        rows = deliveries[-1]
+        previous_rows, previous_markers = previous
+        rows_published = sum(previous_rows.values())
+        if not any(str(run) == self.run_id and count == rows_published for run, count in previous_markers):
+            raise AssertionError("Previous publication has no matching commit marker")
+
         source = self.source(rows)
+        self.run_id = None
         child = subprocess.run(
             [sys.executable, "-m", "harness.acceptance", "--crash-worker", str(contract_path),
              str(self.db), str(source), str(self.candidate)], cwd=ROOT,
             capture_output=True, text=True, timeout=30,
         )
         if child.returncode != CRASH_EXIT:
+            if child.stdout.strip():
+                failure = json.loads(child.stdout)
+                self.run_id = failure.get("failed_delivery")
+                raise AssertionError(f"crash worker failed: {failure.get('error')}")
             raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: "
                                  f"{child.stderr[-600:]}")
+        with connect(self.db) as reader:
+            landed = quoted(f"landed_{self.contract['id']}")
+            retained = reader.execute(f"SELECT delivery_id FROM {landed} WHERE source_name=?",
+                                      [source.name]).fetchone()
+            if retained is None:
+                raise AssertionError("No retained delivery from crash worker")
+            self.run_id = str(retained[0])
         self.raw.extend(map(tuple, rows))  # landing and raw precede the publish transaction
         compare(self.publication(), previous, "last committed publication after process death")
         self.deliver(rows, source)
         self.check_result(case)
+        _, recovered_markers = self.publication()
+        compare({(str(run), count) for run, count in recovered_markers},
+                {(str(run), count) for run, count in previous_markers}
+                | {(self.run_id, len(case["expected"]))}, "commit markers after recovery")
 
 
 def malformed_source(trial, record):
     columns = trial.contract["columns"]
-    row = list(record)
-    for index, kind in enumerate(columns.values()):
-        if kind != "VARCHAR":
-            row[index] = "invalid-value"
-            return trial.source([row]), {"input_type"}
-    extra = "__unexpected"
-    while extra in columns:
-        extra += "_"
-    return trial.source([row + ["extra"]], [*columns, extra]), {"input_columns", "input_shape"}
+    if record is not None:
+        for index, kind in enumerate(columns.values()):
+            if kind != "VARCHAR":
+                row = list(record)
+                row[index] = "invalid-value"
+                return trial.source([row]), {"input_type"}
+    # An extra field also works for all-string schemas and empty approved inputs.
+    extra_columns = [*columns, "__unexpected"]
+    return trial.source([["bad"] * len(extra_columns)], extra_columns), {"input_columns", "input_shape"}
 
 
 def conflicting_row(contract, record):
@@ -216,9 +244,15 @@ def verify(candidate, contract, seed=None):
     seed = secrets.randbits(32) if seed is None else seed
     rng = random.Random(seed)
     passed = []
-    stage = "approved examples"
+    stage = "SQL standards"
     trial = None
+    diagnostics = []
     try:
+        diagnostics = sql_check(candidate, contract)
+        if diagnostics:
+            raise ValueError(f"{len(diagnostics)} SQL standards diagnostic(s): {diagnostics[0]}")
+        passed.append(stage)
+        stage = "approved examples"
         with TemporaryDirectory() as temp:
             work = Path(temp)
             candidate = Path(candidate).resolve()
@@ -233,17 +267,17 @@ def verify(candidate, contract, seed=None):
                 trial.check_result(case)
                 passed.append(stage)
 
-                stage = f"{case['name']} / reordered deliveries and replay"
+                deliveries = [shuffle_variant(rows, rng) for rows in shuffle_variant(case["deliveries"], rng)]
+                variant = "reordered input and replay" if deliveries != case["deliveries"] else "delivery replay"
+                stage = f"{case['name']} / {variant}"
                 trial = Trial(work, f"replay-{index + 1}", contract, candidate)
-                deliveries = shuffle_variant(case["deliveries"], rng)
                 for rows in deliveries:
-                    trial.deliver(shuffle_variant(rows, rng))
+                    trial.deliver(rows)
                 trial.deliver(rng.choice([rows for rows in deliveries if rows] or deliveries))
                 trial.check_result(case)
                 passed.append(stage)
 
-            # Prefer a case that exercises different deliveries on either side of the crash.
-            case = max(cases, key=lambda c: (len(c["deliveries"]) > 1, sum(map(len, c["deliveries"]))))
+            case = max(cases, key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}))
             stage = f"{case['name']} / publication process kill, restart and recovery"
             trial = Trial(work, "recovery", contract, candidate)
             pinned = work / "approved-contract.json"
@@ -251,35 +285,24 @@ def verify(candidate, contract, seed=None):
             trial.crash_and_recover(pinned, case)
             passed.append(stage)
 
-            source_case = next((c for c in cases if any(c["deliveries"])), None)
-            if source_case is not None:
-                stage = f"{source_case['name']} / malformed input retains publication"
-                trial = Trial(work, "rejections", contract, candidate)
-                for rows in source_case["deliveries"]:
-                    trial.deliver(rows)
-                record = next(row for delivery in source_case["deliveries"] for row in delivery)
-                bad_source, rules = malformed_source(trial, record)
-                trial.reject(bad_source, rules)
-                trial.check_result(source_case)
-                passed.append(stage)
+            stage = f"{case['name']} / malformed input retains publication"
+            record = next((row for delivery in case["deliveries"] for row in delivery), None)
+            bad_source, rules = malformed_source(trial, record)
+            trial.reject(bad_source, rules)
+            trial.check_result(case)
+            passed.append(stage)
 
-                conflict = conflicting_row(contract, record)
-                if conflict is not None:
-                    stage = f"{source_case['name']} / conflicting key retains publication"
-                    trial.reject(trial.source([conflict]), {"key_conflict"})
-                    passed.append(stage)
-            else:
-                # Even an approved empty result can check malformed fields at the source boundary.
-                stage = f"{case['name']} / malformed input retains publication"
-                trial.reject(trial.source([["unexpected"]], ["__unexpected_column"]),
-                             {"input_columns", "input_shape"})
+            conflict = conflicting_row(contract, record) if record is not None else None
+            if conflict is not None:
+                stage = f"{case['name']} / conflicting key retains publication"
+                trial.reject(trial.source([conflict]), {"key_conflict"}, [conflict])
                 passed.append(stage)
     except Exception as exc:
         return {"passed": False, "seed": seed, "checks": passed, "failed": stage,
-                "error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)
+                "diagnostics": diagnostics, "error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)
                 or (trial.run_id if trial is not None else None)}
     return {"passed": True, "seed": seed, "checks": passed, "failed": None,
-            "error": None, "failed_delivery": None}
+            "diagnostics": diagnostics, "error": None, "failed_delivery": None}
 
 
 def main():
@@ -291,7 +314,11 @@ def main():
     if args.crash_worker:
         contract_path, db, source, candidate = map(Path, args.crash_worker)
         contract = json.loads(contract_path.read_text(encoding="utf-8"))
-        run_delivery(db, source, candidate, contract, before_commit=lambda: os._exit(CRASH_EXIT))
+        try:
+            run_delivery(db, source, candidate, contract, before_commit=lambda: os._exit(CRASH_EXIT))
+        except Exception as exc:
+            print(json.dumps({"error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)}))
+            return 1
         raise RuntimeError("Crash hook was never reached")
     if not args.pipeline or args.snapshot is None:
         parser.error("provide PIPELINE SNAPSHOT")

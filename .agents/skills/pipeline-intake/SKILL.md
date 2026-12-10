@@ -1,31 +1,22 @@
 ---
 name: pipeline-intake
-description: Turn a source sample and a reporting question into a pipeline contract with executable examples. Use when introducing a source or changing what an existing pipeline means.
+description: Turn a local source sample and reporting question into an approved, executable pipeline contract. Use for a new pipeline or a change in business meaning.
 ---
 
 # Pipeline intake
 
-Your deliverable is an agreement the verifier can decide from recorded inputs and expected outputs. The owner supplies business meaning. Derive the engineering obligations yourself.
+Start with the owner's question and a few representative input rows. Identify one source record, the fields that identify it across deliveries, and what a reader should learn from one output row. A sample with unique values can suggest a key. The owner or source specification establishes its scope.
 
-## Find the next question
+Ask one question at a time about the unresolved decision most likely to change an output. Use two plausible outcomes and the actual rows when possible. For example, if two machines report a reading with the same sequence number, ask whether each machine starts its own sequence. If a stable key returns with a different value, establish how the owner expects it handled. Use existing decisions directly.
 
-Inspect the supplied sample and the requested analyst output. For the existing sales pipeline, compare them with `contracts/sales/contract.json` and `examples/sales/csv_replay/sales.csv`. Name what a source row appears to represent and what one published row should represent. Treat uniqueness in a small sample as an observation, not a promise from the source system.
+## Draft and approve
 
-Ask one question at a time. Choose the unresolved answer that would most change the published result. Use concrete rows when two interpretations fit. Skip questions already answered by the owner or an applicable approved contract.
+Read the [contract format](../../../docs/contracts.md) for the input types, key rules, supported adapter options and example structure. Choose the adapter that matches the actual delivery. The local SQLite adapter snapshots an ordinary table. The local Pub/Sub adapter reads a captured NDJSON envelope per line. Use a golden example from `examples/golden/` only if it clarifies a field.
 
-| Clue in the source or request | Decision to elicit | Verification obligation it creates |
-|---|---|---|
-| Two rows share a receipt number | Could they be different stores, line items on one receipt, or the same sale delivered twice? Use the plausible alternatives for this sample. | Test both a true replay and two distinct records that resemble each other. |
-| An existing key returns with a changed amount | Is this a correction, a conflict to hold for review, or a distinct event? If it is a correction, what establishes ordering? | Deliver the original, the changed record, and an old replay. Check the agreed winner or hold behavior. |
-| A daily report accepts late events | Which business date owns a sale received the next day? | Cross the date boundary and verify exactly which store-day row changes. |
-| The source resumes from messages or a database cursor | Establish what can be redelivered and which source fields are stable across restart. | Simulate interruption at the acknowledgment or cursor boundary. State which input must survive. |
+Write the input columns and key, transformation in plain language, output columns and key, and hand-calculated example outputs into the draft. An example should discriminate between plausible implementations. For a per-machine peak, give one machine two different readings, then give another machine a reading that changes the fleet-wide peak. Record the expected result for each machine. Show the owner the grain, units, duplicate and conflict behavior, and example outputs. Identify any capability the requested behavior would require beyond the current contract format.
 
-For example, two ten-dollar receipts alone cannot tell you whether one was delivered twice. If the owner establishes that IDs are store-scoped, derive both tests: replay one receipt and expect ten dollars; submit two stores' receipts with the same number and expect ten dollars for each store.
+## Build the approved agreement
 
-## Present the agreement and hand off
+When a build is authorized, run `./pipe --workspace DIR build NAME --contract FILE` and retain the job ID. `NAME` is the pipeline ID in the contract. The command registers the contract, runs the bounded coding and verification loop, and applies the accepted SQL to the workspace. For a requested background workflow, use `create NAME --contract FILE`, then `run NAME`, `status JOB`, and `apply JOB` after acceptance, all in the same workspace.
 
-Show the input identity and grain, output grain and units, applicable failure behavior, and the exact expected rows for each revealing example. Identify any assumption still requiring a decision. For a new rule, make sure a case could fail if an implementation violates it; merely adding a sentence to the contract does not enforce it.
-
-The implemented launcher supports the existing CSV sales contract. Check proposed behavior against the adapter, manifest and acceptance cases before describing it as supported. For a new adapter or changed semantics, present the missing implementation and verification work for approval. Keep an intake discussion at the design stage until the user authorizes building.
-
-Once the supported contract is approved for a build, launch `./pipe run sales` on the user's behalf and retain the returned job ID. For a progress or failure question, use [Pipeline Diagnostics](../pipeline-diagnostics/SKILL.md).
+Report the receipt and application state. Where ingestion is requested, run `ingest NAME INPUT DB` and inspect the returned delivery in that database. For a paused build or delivery discrepancy, use [Pipeline diagnostics](../pipeline-diagnostics/SKILL.md).
