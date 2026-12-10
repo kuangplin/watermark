@@ -153,3 +153,8 @@ main.airflow-expanded #airflow-viewport{--airflow-scale:1}
 #work-plan[style*="width:"]{max-width:calc(100vw - 16px)}
 #work-plan .plan-content{padding-bottom:24px;scrollbar-gutter:stable}
 #work-plan #plan-resize{position:absolute;right:0;bottom:0;width:20px;height:20px;padding:0;border:0;background:var(--pane);color:var(--muted);cursor:nwse-resize;touch-action:none}
+
+/* Keep the filename fixed while the document scrolls on either axis. */
+#repository > section{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden}
+#repository .editor{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#repository .tab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
