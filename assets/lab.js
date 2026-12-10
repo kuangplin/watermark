@@ -144,12 +144,15 @@
 
   function showAirflow(expanded, url) {
     const frame = byId('airflow-frame');
-    if (expanded && (url || !frame.hasAttribute('src'))) {
+    const view = byId('airflow-view');
+    const native = !expand.disabled && (expanded || view.value === 'native');
+    view.hidden = expanded;
+    if (native && (url || !frame.hasAttribute('src'))) {
       frame.src = url || byId('airflow-link').href;
     }
     document.querySelector('main').classList.toggle('airflow-expanded', expanded);
-    byId('airflow-viewport').hidden = !expanded;
-    runList.hidden = expanded;
+    byId('airflow-viewport').hidden = !native;
+    runList.hidden = native;
     expand.setAttribute('aria-expanded', String(expanded));
     expand.textContent = expanded ? 'Restore panes' : 'Expand';
   }
@@ -159,6 +162,8 @@
     expand.disabled = !data.url;
     link.hidden = !data.url;
     if (data.url) link.href = data.url + '/dags/pipeline_delivery/runs';
+    byId('airflow-view').disabled = !data.url;
+    showAirflow(expand.getAttribute('aria-expanded') === 'true');
     if (!changed('dag-runs', data)) return;
     if (!data.url || !data.runs.length) {
       runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start the scheduled lab with ./lab up.';
@@ -251,6 +256,7 @@
   });
   byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
   byId('next').onclick = () => { offset += 40; refresh(true); };
+  byId('airflow-view').onchange = () => showAirflow(false);
   expand.onclick = () => showAirflow(expand.getAttribute('aria-expanded') !== 'true');
   byId('route').onchange = () => refresh(true);
   byId('runs').onchange = e => {
