@@ -11,6 +11,7 @@ from airflow_state import wait_for_scheduled
 
 
 def verify():
+    """Trace the latest scheduled demo through its task receipt, journal, commit marker and analyst rows."""
     home = Path(os.environ["AIRFLOW_HOME"])
     data = Path(os.environ["WATERMARK_DATA"])
     run = wait_for_scheduled(home)

@@ -9,6 +9,7 @@ from environment.release import ROOT, capture, digest, publish
 
 
 def prepare(data, example):
+    """Seed missing example files and activate the verified release, preserving workspace edits."""
     manifest, source = capture(example / "contract.json", example, example / "input.csv")
     package = json.loads(manifest)
     name = package["pipeline"]

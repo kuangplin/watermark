@@ -10,6 +10,8 @@ import mimetypes
 import os
 from pathlib import Path
 import sqlite3
+from http.client import HTTPException
+from urllib.request import urlopen
 from urllib.parse import parse_qs, urlsplit
 
 import duckdb
@@ -19,10 +21,11 @@ from environment.airflow_state import recent
 from harness.pipeline import reconcile_publication
 from harness.telemetry import journal_for, read_events, summaries
 
-ROOT = Path(__file__).resolve().parent
+CONSOLE = Path(__file__).resolve().parent
+ROOT = CONSOLE.parent
 DIRECTORIES = {".agents", "adapters", "contracts", "controller", "docs", "examples",
-               "factory_core", "harness", "pipelines", "tests", "environment", "scripts"}
-ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff", "watermark"}
+               "watermark_console", "factory_core", "harness", "pipelines", "tests", "environment", "scripts"}
+ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "pipe", "requirements.txt", ".sqlfluff", "watermark"}
 SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
 PAGE_SIZE = 40
 
@@ -30,8 +33,17 @@ PAGE_SIZE = 40
 def viewer_revision():
     digest = hashlib.sha256()
     for path in ("watermark.html", "assets/work-plan.js", "assets/watermark.js", "assets/watermark.css"):
-        digest.update((ROOT / path).read_bytes())
+        digest.update((CONSOLE / path).read_bytes())
     return digest.hexdigest()
+
+
+def airflow_ready():
+    """Probe the native web service inside the standalone container before embedding it."""
+    try:
+        with urlopen("http://127.0.0.1:8080/api/v2/monitor/health", timeout=1) as response:
+            return response.status == 200
+    except (OSError, HTTPException):
+        return False
 
 
 class Watermark:
@@ -58,7 +70,8 @@ class Watermark:
             raise ValueError("Repository path is unavailable")
         if path.is_file() and name not in ROOT_FILES and path.suffix not in SUFFIXES and not (
                 parts[0] == "environment" and (path.suffix in {".sh", ".env"} or path.name == "Dockerfile")
-                or name == "scripts/install-runtime"):
+                or parts[0] == "watermark_console" and path.suffix in {".html", ".js", ".css"}
+                or name == "environment/Dockerfile.dockerignore" or name == "scripts/install-runtime"):
             raise ValueError("Unsupported source file")
         return path
 
@@ -179,8 +192,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"airflow": self.watermark.airflow_url, "database": self.watermark.database.name})
             elif url.path == "/api/airflow":
                 address = self.watermark.airflow_url
-                runs = recent(os.environ["AIRFLOW_HOME"]) if address else []
-                self.send_json({"url": address, "runs": runs})
+                ready = bool(address) and airflow_ready()
+                runs = recent(os.environ["AIRFLOW_HOME"]) if ready else []
+                self.send_json({"url": address, "ready": ready, "runs": runs})
             elif url.path == "/api/tree":
                 self.send_json(self.watermark.tree(path))
             elif url.path == "/api/source":
@@ -198,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
             elif url.path in {"/watermark", "/assets/markdown-it/markdown-it.umd.min.js",
                               "/assets/watermark.js", "/assets/work-plan.js", "/assets/watermark.css"}:
-                asset = ROOT / ("watermark.html" if url.path == "/watermark" else url.path.lstrip("/"))
+                asset = CONSOLE / ("watermark.html" if url.path == "/watermark" else url.path.lstrip("/"))
                 content = asset.read_bytes()
                 if asset.name == "watermark.html":
                     content = content.replace(b"__WATERMARK_VIEWER_REVISION__", viewer_revision().encode())

@@ -1,3 +1,4 @@
+# Build the pipeline Python environment on the Airflow image pinned in versions.env.
 ARG AIRFLOW_IMAGE
 FROM ${AIRFLOW_IMAGE}
 USER airflow

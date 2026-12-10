@@ -1,2 +1,3 @@
+# For repository-context builds, include only the dependency pins in the image build context.
 **
 !requirements.txt

@@ -159,12 +159,17 @@
 
   function renderAirflow(data) {
     const link = byId('airflow-link');
-    expand.disabled = !data.url;
+    expand.disabled = !data.ready;
+    if (!data.ready) byId('airflow-frame').removeAttribute('src');
     link.hidden = !data.url;
     if (data.url) link.href = data.url + '/dags/pipeline_delivery/runs';
-    byId('airflow-view').disabled = !data.url;
+    byId('airflow-view').disabled = !data.ready;
     showAirflow(expand.getAttribute('aria-expanded') === 'true');
     if (!changed('dag-runs', data)) return;
+    if (data.url && !data.ready) {
+      runList.textContent = 'Waiting for the Airflow web server…';
+      return;
+    }
     if (!data.url || !data.runs.length) {
       runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start Watermark with ./watermark up.';
       return;
@@ -215,6 +220,7 @@
         if (ticket === generation) render(result);
       } catch (err) {
         if (ticket === generation) {
+          if (pane === 'dag-runs') renderAirflow({url: null, ready: false, runs: []});
           signatures.delete(pane);
           byId(pane).textContent = err.message + ' · Retrying on refresh.';
         }

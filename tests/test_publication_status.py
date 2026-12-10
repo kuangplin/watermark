@@ -14,7 +14,7 @@ from cli import main
 from harness.contracts import read_contract
 from harness.pipeline import connect, run_delivery
 from harness.telemetry import DeliveryTrace, journal_for, read_events
-from viewer import Watermark
+from watermark_console.server import Watermark
 
 
 ROOT = Path(__file__).resolve().parents[1]

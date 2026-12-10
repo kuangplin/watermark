@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Start the local Airflow service and Watermark Console against the same persistent workspace.
 set -euo pipefail
 factory_python=/home/airflow/factory-venv/bin/python
 # Older containers have immutable LAB_* settings; recreated containers may mount their original volume.
@@ -21,12 +22,12 @@ if [[ ${1:-} == verify ]]; then
     exec "$factory_python" /opt/factory/environment/check_schedule.py
 fi
 (cd /opt/factory && "$factory_python" -m environment.prepare)
-"$factory_python" /opt/factory/viewer.py --bind 0.0.0.0 --port 58175 \
-    --workspace "$WATERMARK_DATA/workspace" --database "$WATERMARK_DATA/warehouse.duckdb" &
-viewer=$!
+(cd /opt/factory && exec "$factory_python" -m watermark_console --bind 0.0.0.0 --port 58175 \
+    --workspace "$WATERMARK_DATA/workspace" --database "$WATERMARK_DATA/warehouse.duckdb") &
+console_pid=$!
 theme=$(</opt/factory/environment/airflow-theme.json)
 AIRFLOW__API__THEME="$theme" airflow standalone &
 scheduler=$!
-trap 'kill "$viewer" "$scheduler" 2>/dev/null || true; wait || true' EXIT
+trap 'kill "$console_pid" "$scheduler" 2>/dev/null || true; wait || true' EXIT
 trap 'exit 0' TERM INT
-wait -n "$viewer" "$scheduler"
+wait -n "$console_pid" "$scheduler"

@@ -11,7 +11,7 @@ from unittest.mock import patch
 import duckdb
 
 from harness.telemetry import DeliveryTrace
-from viewer import Handler, Watermark, viewer_revision
+from watermark_console.server import Handler, Watermark, viewer_revision
 
 
 class WatermarkTests(unittest.TestCase):

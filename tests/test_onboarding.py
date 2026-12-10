@@ -1,4 +1,5 @@
 """Keep the agent and operator setup paths connected to the executable entry points."""
+import ast
 from pathlib import Path
 import re
 import subprocess
@@ -19,3 +20,18 @@ class OnboardingTests(unittest.TestCase):
             for command in re.findall(r'\./watermark ([a-z]+)\b', source):
                 self.assertIn(command, help_text, path)
         self.assertTrue((ROOT / "scripts/install-runtime").stat().st_mode & 0o111)
+
+    def test_environment_map_and_function_documentation(self):
+        environment = ROOT / "environment"
+        guide = (environment / "README.md").read_text()
+        targets = set(re.findall(r'\[[^\]]*\]\(([^)#]+)\)', guide))
+        for path in environment.rglob("*"):
+            if not path.is_file() or "__pycache__" in path.parts or path.name in {"README.md", ".DS_Store"}:
+                continue
+            self.assertIn(path.relative_to(environment).as_posix(), targets)
+            if path.suffix == ".py":
+                module = ast.parse(path.read_text())
+                self.assertTrue(ast.get_docstring(module), path)
+                for fn in ast.walk(module):
+                    if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        self.assertTrue(ast.get_docstring(fn), f"{path.name}: {fn.name}")

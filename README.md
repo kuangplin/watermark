@@ -41,14 +41,14 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 │   ├── versions.env          Pinned runtime versions
 │   └── …                     Startup and scheduled-delivery checks
 ├── scripts/                  Mac runtime installer
-├── viewer.py                 Local HTTP service
-├── watermark.html            Workspace page
-├── assets/                   Browser code, styles, and Markdown renderer
+├── watermark_console/        Watermark Console HTTP server, page and browser assets
 ├── tests/                    Factory regression tests
 ├── docs/                     Architecture, runbooks, and file formats
 ├── requirements.txt          Python dependencies
 └── .sqlfluff                 SQL style rules
 ```
+
+The [environment file map](environment/README.md) explains each container, scheduling and verification file.
 
 ### What a build creates
 
@@ -149,10 +149,10 @@ Codex is the default adapter. Both `build` and `run` also accept a local executa
 
 ## Browse the source
 
-Start the read-only Watermark viewer from the checkout with the workspace and DuckDB file used for ingestion.
+Start the read-only Watermark Console from the checkout with the workspace and DuckDB file used for ingestion.
 
 ```sh
-.venv/bin/python viewer.py --workspace "$work" --database "$db"
+.venv/bin/python -m watermark_console --workspace "$work" --database "$db"
 ```
 
 Open the printed localhost address. The left pane browses the current factory source and the chosen workspace's contracts and installed SQL. Markdown opens as a formatted document. Select a table in the upper-right DuckDB pane to page through its rows. The lower-right activity pane follows deliveries or coding jobs. Select a specific run to hold that selection while new events arrive. Data and activity refresh every four seconds while the tab is visible. Use Refresh to reload the source tree and selected file too.

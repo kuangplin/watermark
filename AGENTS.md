@@ -11,6 +11,7 @@ For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Start a 
 | Build an approved contract | `./pipe --workspace DIR build NAME --contract FILE`. Retain the job ID and follow through to a receipt and application. The [runbook](docs/operations.md) covers background jobs and recovery. |
 | Explain a failed check, rejected delivery or unknown publication | Follow [Pipeline diagnostics](.agents/skills/pipeline-diagnostics/SKILL.md) for the original route. Use [verification](docs/verification.md) for receipt interpretation. |
 | Change a source, warehouse, execution rule or worker | Read the corresponding boundary in [architecture](docs/architecture.md) or the [worker protocol](docs/worker.md). |
+| Change Watermark Console or its Airflow pane | [Console package](watermark_console/server.py) and [local environment guide](environment/README.md). |
 | Install, test or walk through the equipment example | [README](README.md) |
 
 Keep approved contracts in `contracts/NAME/contract.json`. Start at the generated `pipelines/manifests/NAME.json` for the DAG, DDL, checks and models. The factory owns raw capture and typed rows. Group the three editable queries under `pipelines/{trusted,refined,publish}/NAME.sql`. Each reads its immediate predecessor.

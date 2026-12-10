@@ -18,6 +18,7 @@ CATALOG = "scheduled-releases.sqlite"
 
 
 def digest(contents):
+    """Fingerprint exact bytes for catalog identity and retry integrity checks."""
     return hashlib.sha256(contents).hexdigest()
 
 

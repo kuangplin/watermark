@@ -6,6 +6,7 @@ import time
 
 
 def _runs(home, conditions, parameters, limit):
+    """Read delivery and ingest-task status from local metadata, filtering before limiting."""
     db = Path(home) / "airflow.db"
     if not db.is_file():
         return []
@@ -22,6 +23,7 @@ def _runs(home, conditions, parameters, limit):
 
 
 def recent(home):
+    """Return the twenty newest delivery runs for the console history."""
     return _runs(home, "", (), 20)
 
 

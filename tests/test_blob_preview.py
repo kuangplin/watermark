@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import duckdb
 
-from viewer import Watermark
+from watermark_console.server import Watermark
 
 
 class BlobPreviewTests(unittest.TestCase):
