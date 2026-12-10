@@ -128,10 +128,10 @@
     native.disabled = !data.url;
     link.hidden = !data.url;
     if (data.url) link.href = data.url + '/dags/pipeline_delivery/runs';
-    frame.hidden = !data.url || native.value !== 'ui';
-    history.hidden = !frame.hidden;
-    if (!frame.hidden && frame.src !== link.href) frame.src = link.href;
-    byId('dag-name').textContent = data.url ? 'pipeline_delivery · 00:00 UTC' : '';
+    const viewport = byId('airflow-viewport');
+    viewport.hidden = !data.url || native.value !== 'ui';
+    history.hidden = !viewport.hidden;
+    if (!viewport.hidden && frame.src !== link.href) frame.src = link.href;
     if (!changed('dag-runs', data)) return;
     if (!data.url) { history.textContent = 'Start the scheduled lab with ./lab up.'; return; }
     if (!data.runs.length) { history.textContent = 'Waiting for the first scheduled DAG run…'; return; }
@@ -175,6 +175,12 @@
   byId('tables').onchange = e => { table = e.target.value; offset = 0; refresh(true); };
   byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
   byId('next').onclick = () => { offset += 40; refresh(true); };
+  const expand = byId('airflow-expand');
+  expand.onclick = () => {
+    const expanded = document.querySelector('main').classList.toggle('airflow-expanded');
+    expand.setAttribute('aria-expanded', String(expanded));
+    expand.textContent = expanded ? 'Restore panes' : 'Expand';
+  };
   byId('airflow-view').onchange = () => refresh(true);
   byId('route').onchange = () => refresh(true);
   byId('runs').onchange = e => {

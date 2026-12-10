@@ -55,7 +55,15 @@ main{grid-template-rows:repeat(2,minmax(0,1fr))}
 #repository{grid-row:1;grid-column:1}
 #orchestration{grid-row:2;grid-column:1}
 #observations{grid-row:1/3;grid-column:2}
-#airflow-frame{flex:1;width:100%;min-height:0;background:white;border:0}
+#orchestration{container-type:inline-size}
+.airflow-toolbar{min-height:40px;height:auto;flex-wrap:wrap;justify-content:flex-start;padding:5px 12px}
+#airflow-viewport{flex:1;min-height:0;position:relative;overflow:hidden}
+#airflow-frame{position:absolute;inset:0;width:calc(100% / var(--airflow-scale,1));height:calc(100% / var(--airflow-scale,1));transform:scale(var(--airflow-scale,1));transform-origin:top left;border:0}
+@container (min-width:600px) and (max-width:1120px){#airflow-viewport{--airflow-scale:.88}}
+main.airflow-expanded{height:calc(100dvh - 76px);grid-template: minmax(0,1fr) / minmax(0,1fr)}
+main.airflow-expanded #orchestration{grid-area:1/1}
+main.airflow-expanded #repository,main.airflow-expanded #observations{display:none}
+main.airflow-expanded #airflow-viewport{--airflow-scale:1}
 #airflow-link{color:var(--mint);margin-left:auto;font:12px var(--mono);text-decoration:none}
 #dag-runs{font:12px var(--mono)}#dag-runs:not(:has(.entry)){padding:12px}
-@media(max-width:760px){main{height:auto;grid-template-columns:1fr;grid-template-rows:58vh 40vh auto}#orchestration{grid-row:2}#observations{grid-column:1;grid-row:3}}
+@media(max-width:760px){main{height:auto;grid-template-columns:1fr;grid-template-rows:58vh max(460px,70vh) auto}#orchestration{grid-row:2}#observations{grid-column:1;grid-row:3}}
