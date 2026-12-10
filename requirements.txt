@@ -3,3 +3,4 @@ sqlglot==26.33.0
 ruff==0.12.2
 sqlfluff==3.4.2
 PyYAML==6.0.3
+croniter==6.0.0

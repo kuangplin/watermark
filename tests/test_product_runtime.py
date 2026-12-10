@@ -1,6 +1,7 @@
 """Cross-process layer handoffs, immutable batches and transactional visibility."""
 
 import json
+import select
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,48 @@ run_stage(work, json.loads(sys.argv[2]), work/'warehouse.duckdb', sys.argv[3], '
 class ProductRuntimeTests(unittest.TestCase):
     """Exercise sensor layer isolation, replay and transaction boundaries."""
 
+    def test_reader_writer_process_orderings(self):
+        """Readers and writers wait until the conflicting connection closes in either order."""
+        from watermark_console.server import Watermark
+
+        child = """
+import sys
+from pathlib import Path
+from adapters.duckdb_analytics import connect
+from watermark_console.server import Watermark
+db = Path(sys.argv[1])
+print("ready", flush=True)
+if sys.argv[2] == "writer":
+    with connect(db) as con:
+        con.execute("INSERT INTO refined_sample VALUES (2)")
+else:
+    assert Watermark(db.parent, db).tables("refined_sample", 0)["rows"] == [[1]]
+print("done", flush=True)
+"""
+        with connect(self.db) as con:
+            con.execute("CREATE TABLE refined_sample AS SELECT 1 AS id")
+        for mode in ("reader", "writer"):
+            with self.subTest(contender=mode):
+                holder = connect(self.db, read_only=mode == "writer")
+                with subprocess.Popen(
+                    [sys.executable, "-c", child, str(self.db), mode],
+                    cwd=ROOT,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ) as process:
+                    try:
+                        with holder:
+                            self.assertTrue(select.select([process.stdout], [], [], 10)[0])
+                            self.assertEqual(process.stdout.readline().strip(), "ready")
+                            self.assertFalse(select.select([process.stdout], [], [], 0.5)[0], "contender did not wait")
+                        output, errors = process.communicate(timeout=10)
+                        self.assertEqual(process.returncode, 0, errors)
+                        self.assertEqual(output.strip(), "done")
+                    finally:
+                        process.kill()
+        self.assertEqual(Watermark(self.work, self.db).tables("refined_sample", 0)["rows"], [[1], [2]])
+
     def setUp(self):
         """Create a sensor CSV and install all three layer definitions."""
         temp = TemporaryDirectory()
@@ -44,7 +87,7 @@ class ProductRuntimeTests(unittest.TestCase):
             key=["device"],
             output=dict(columns=output, key=["device"]),
         )
-        for stage, source, select in (
+        for stage, source, projection in (
             ("raw", "incoming", "*"),
             ("trusted", "raw", "DISTINCT *"),
             ("refined", "trusted", "device, reading AS peak"),
@@ -53,7 +96,7 @@ class ProductRuntimeTests(unittest.TestCase):
             cols = output if stage == "refined" else columns
             definitions = ", ".join(f'"{c}" {t} NOT NULL' for c, t in cols.items())
             self.write(stage, "ddl", f'CREATE TABLE IF NOT EXISTS "{destination}" ({definitions});')
-            self.write(stage, "transform", f'SELECT {select} FROM "{source}_sensors";')
+            self.write(stage, "transform", f'SELECT {projection} FROM "{source}_sensors";')
             self.write(stage, "checks", f'SELECT * FROM "{destination}" WHERE false;')
 
     def write(self, stage, file, sql):

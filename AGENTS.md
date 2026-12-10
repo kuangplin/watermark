@@ -25,3 +25,7 @@ Only a matching independent verifier receipt establishes acceptance. Surface a `
 Before handing off a code change, run `./scripts/format-code` and the relevant product checks. Add purposeful docstrings to Python modules, classes and functions, and a leading comment explaining the intent of each SQL file. Keep these explanations with generated files and proposed worker queries. After formatting, rerun the focused behavior tests.
 
 Keep dependency direction explicit when adding shared modules. Put product-independent rules behind the boundaries in [architecture](docs/architecture.md). Supply infrastructure dependencies at the application entry point. Use `./scripts/format-code` to check the import rules alongside formatting and documentation.
+
+When adding, moving or removing a source file, update the directory README’s linked file map in the same change. Product-layer maps refresh at registration and verified model installation; keep author notes outside the managed block.
+
+After each change, review the instructions, examples and reference material used by the people affected. Update the relevant guide, skill, runbook or product README in the same change when behavior, ownership, setup, diagnostics or recovery differs. Check existing narrative claims even for edits to existing files. Record the reviewed paths and the result in the task plan. For governed interface changes, refresh the reference sections and rerun the working-tree and staged checks described in [verification](docs/verification.md#documentation-impact).

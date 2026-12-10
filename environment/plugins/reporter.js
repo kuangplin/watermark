@@ -12,6 +12,22 @@ if (window.parent !== window) {
     window.location.ancestorOrigins?.[0] ||
     (document.referrer && new URL(document.referrer).origin);
   if (origins.has(parentOrigin)) {
+    // Airflow's native components use the root theme class. Scope this to the console embed.
+    const root = document.documentElement;
+    const matchConsole = () => {
+      root.classList.remove("light");
+      if (!root.classList.contains("dark")) root.classList.add("dark");
+      if (root.style.colorScheme !== "dark") root.style.colorScheme = "dark";
+    };
+    matchConsole();
+    new MutationObserver(() => {
+      if (
+        !root.classList.contains("dark") ||
+        root.classList.contains("light") ||
+        root.style.colorScheme !== "dark"
+      )
+        matchConsole();
+    }).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
     let selected;
     const report = () => {
       const match = window.location.pathname.match(

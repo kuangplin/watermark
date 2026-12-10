@@ -178,6 +178,7 @@ select {
   --ground: #101315;
   --pane: #141719;
   --rail: #191d20;
+  --panel-heading: #171b1e;
   --control: #20262a;
   --line: #343c40;
   --hair: #283034;
@@ -247,7 +248,7 @@ main {
 .repo-title,
 .panelhead {
   height: 40px;
-  background: #171b1e;
+  background: var(--panel-heading);
   border-bottom: 1px solid var(--line);
   padding: 0 14px;
 }
@@ -642,7 +643,13 @@ main.airflow-expanded #airflow-viewport {
 
 #repository {
   grid-template-columns:
-    min(var(--tree-width, clamp(124px, 15vw, 225px)), 65%)
+    min(
+      var(
+        --tree-width,
+        var(--onboarding-tree-default, clamp(124px, 15vw, 225px))
+      ),
+      65%
+    )
     6px minmax(0, 1fr);
 }
 #repository.tree-closed {
@@ -707,7 +714,8 @@ main.airflow-expanded #airflow-viewport {
   border-radius: 4px;
   box-shadow: 0 5px 16px #0006;
 }
-.controls .inspector-options button {
+.controls .inspector-options button,
+#file-outline nav button {
   display: block;
   width: 100%;
   padding: 6px 10px;
@@ -1144,4 +1152,90 @@ header #refresh {
   main[data-resizing] iframe {
     pointer-events: none;
   }
+}
+
+.source-heading {
+  background: var(--panel-heading);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+}
+.source-heading .tab {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  flex: 1;
+  min-width: 0;
+}
+#file-outline {
+  margin-inline: 6px;
+  font: inherit;
+}
+#file-outline summary {
+  position: relative;
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+  background: var(--control);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 22px 4px 8px;
+  font: 12px var(--mono);
+}
+#file-outline summary::-webkit-details-marker {
+  display: none;
+}
+#file-outline nav {
+  position: absolute;
+  z-index: 5;
+  right: 4px;
+  top: 100%;
+  max-width: 94%;
+  max-height: min(12rem, 22vh);
+}
+#file-outline nav button {
+  font: 12px var(--mono);
+  color: var(--ink);
+}
+#file-outline nav button:is(:hover, :focus-visible) {
+  background: #244036;
+  color: #bdf4dc;
+}
+
+#sla-controls .controls {
+  flex-wrap: wrap;
+}
+
+#sla-product {
+  font: 12px var(--mono);
+  color: var(--ink);
+  background: var(--control);
+  border: 1px solid #424c51;
+  padding: 4px 7px;
+  border-radius: 4px;
+}
+
+/* The onboarding walkthrough uses the available document pane at every split. */
+#repository .markdown.onboarding {
+  max-width: none;
+  margin: 0;
+  padding-inline: clamp(4px, 0.5vw, 10px);
+}
+#repository:has(.onboarding):not(.tree-hidden) {
+  --onboarding-tree-default: clamp(110px, 11vw, 180px);
+}
+.markdown-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.markdown .markdown-table-scroll table {
+  display: table;
+  width: 100%;
+}
+.markdown .markdown-table-scroll :is(th, td) {
+  min-width: 10ch;
+  overflow-wrap: normal;
 }

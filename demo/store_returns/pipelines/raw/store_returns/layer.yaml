@@ -6,7 +6,7 @@ input: incoming_store_returns
 dag_id: store_returns_raw
 schedule:
   cron: 0 * * * *
-  timezone: UTC
+  timezone: America/New_York
 schema:
   store:
     type: VARCHAR

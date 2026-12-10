@@ -6,6 +6,8 @@
     offset = 0,
     run = initial.get("run") || "",
     build = "",
+    slaCursors = [""],
+    slaNext = "",
     pending = false,
     generation = 0;
   let airflowOrigin = "",
@@ -643,6 +645,54 @@
     }
   }
 
+  function renderSla({ rows: items, next_cursor }) {
+    slaNext = next_cursor;
+    byId("sla-prev").disabled = slaCursors.length === 1;
+    byId("sla-next").disabled = !slaNext;
+    if (!changed("activity", ["sla", items, byId("sla-state").value])) return;
+    const pane = byId("activity");
+    if (!items.length) {
+      pane.textContent =
+        byId("sla-state").value === "open"
+          ? "No open incidents match these filters."
+          : "No monitored intervals match these filters.";
+      return;
+    }
+    const scopes = { file: "File arrival", product: "Product" };
+    const outcomes = {
+      pending: "Pending",
+      on_time: "On time",
+      late: "Late",
+      recovered: "Recovered",
+      failed: "Failed",
+    };
+    pane.replaceChildren(
+      ...items.map((row) => {
+        const detail = [
+          "Interval end " + row.interval_end,
+          row.deadline ? "Deadline " + row.deadline : "Awaiting deadline",
+          row.completed_at && "Completed " + row.completed_at,
+          row.detail,
+        ].filter(Boolean);
+        return entry(
+          null,
+          [
+            row.product,
+            scopes[row.scope] || row.scope,
+            outcomes[row.state] || row.state,
+          ].join(" · "),
+          detail.join(" · "),
+          {
+            late: "error",
+            failed: "error",
+            recovered: "success",
+            on_time: "success",
+          }[row.state],
+        );
+      }),
+    );
+  }
+
   function renderBuilds(items) {
     dropdown(
       "runs",
@@ -794,8 +844,14 @@
     if (pending && !force) return;
     const ticket = ++generation;
     pending = true;
-    const delivery = byId("route").value === "deliveries";
-    byId("run-label").textContent = delivery ? "Delivery" : "Job";
+    const mode = byId("route").value;
+    byId("sla-controls").hidden = mode !== "sla";
+    byId("runs").parentElement.style.display = mode === "sla" ? "none" : "";
+    byId("run-label").textContent = {
+      deliveries: "Delivery",
+      sla: "Product",
+      builds: "Job",
+    }[mode];
     async function update(endpoint, params, render, pane) {
       try {
         const result = await query(endpoint, params);
@@ -818,14 +874,26 @@
       ),
       update("database", { table, offset }, renderDatabase, "data"),
       update("airflow", {}, renderAirflow, "dag-runs"),
-      delivery
+      mode === "deliveries"
         ? update(
             "deliveries",
             run ? { run } : selectedDag || {},
             renderDeliveries,
             "activity",
           )
-        : update("builds", {}, renderBuilds, "activity"),
+        : mode === "sla"
+          ? update(
+              "sla",
+              {
+                product: byId("sla-product").value.trim(),
+                state: byId("sla-state").value,
+                scope: byId("sla-scope").value,
+                cursor: slaCursors.at(-1),
+              },
+              renderSla,
+              "activity",
+            )
+          : update("builds", {}, renderBuilds, "activity"),
     ]);
     if (ticket === generation) {
       pending = false;
@@ -860,6 +928,26 @@
       selectedDag = null;
       pinDelivery(e.target.value);
     } else build = e.target.value;
+    refresh(true);
+  };
+  for (const id of ["sla-product", "sla-state", "sla-scope"]) {
+    byId(id).oninput = () => {
+      slaCursors = [""];
+      byId("sla-next").disabled = true;
+      byId("sla-prev").disabled = true;
+      refresh(true);
+    };
+  }
+  byId("sla-next").onclick = () => {
+    if (!slaNext) return;
+    slaCursors.push(slaNext);
+    byId("sla-next").disabled = true;
+    refresh(true);
+  };
+  byId("sla-prev").onclick = () => {
+    if (slaCursors.length > 1) slaCursors.pop();
+    byId("sla-next").disabled = true;
+    byId("sla-prev").disabled = slaCursors.length === 1;
     refresh(true);
   };
   const workspace = document.querySelector("main");

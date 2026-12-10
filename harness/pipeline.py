@@ -12,7 +12,7 @@ __all__ = ["ROOT", "connect", "load_queries", "model_guidance", "reconcile_publi
 
 
 def load_queries(candidate, contract):
-    """Check declared layer files and compile transformations against approved predecessors."""
+    """Return the compiled downstream models for callers of the public harness API."""
     from pipelines.common.product_layout import STAGES, read_files
     from pipelines.common.product_runtime import compile_stage_sql
 

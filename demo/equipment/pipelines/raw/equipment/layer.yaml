@@ -6,7 +6,7 @@ input: incoming_equipment
 dag_id: equipment_raw
 schedule:
   cron: 0 0 * * *
-  timezone: UTC
+  timezone: America/New_York
 schema:
   reading_id:
     type: VARCHAR

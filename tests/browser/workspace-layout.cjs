@@ -129,3 +129,41 @@ test("shared dividers move all four edges and survive navigation and resizing", 
     await browser.close();
   }
 });
+
+test("the source header and definition picker share a flush panel rail", async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH,
+  });
+  try {
+    const page = await browser.newPage();
+    const url = new URL(
+      process.env.WATERMARK_BROWSER_TEST_URL ||
+        "http://127.0.0.1:58175/watermark",
+    );
+    url.searchParams.set("file", "cli.py");
+    await page.goto(url.toString(), { waitUntil: "domcontentloaded" });
+    const picker = page.getByText("Jump to definition", { exact: true });
+    await picker.waitFor();
+    const dimensions = await page
+      .locator(".source-heading")
+      .evaluate((heading) => ({
+        background: getComputedStyle(heading).backgroundColor,
+        panelBackground: getComputedStyle(
+          document.querySelector("#source-inspector .panelhead"),
+        ).backgroundColor,
+        width: heading.getBoundingClientRect().width,
+        paneWidth: heading.parentElement.clientWidth,
+        fileShadow: getComputedStyle(heading.querySelector(".tab")).boxShadow,
+      }));
+    assert.equal(dimensions.background, dimensions.panelBackground);
+    assert.equal(dimensions.width, dimensions.paneWidth);
+    assert.equal(dimensions.fileShadow, "none");
+    await picker.click();
+    await page.getByRole("button", { name: "main", exact: true }).click();
+    assert.ok(
+      await page.locator(".editor").evaluate((editor) => editor.scrollTop > 0),
+    );
+  } finally {
+    await browser.close();
+  }
+});

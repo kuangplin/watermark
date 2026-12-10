@@ -30,7 +30,9 @@ class WatermarkTests(unittest.TestCase):
         with patch.dict("os.environ", PIPE_STATE_DIR=str(root / "state")):
             self.viewer = Watermark(root, root / "sample.duckdb")
 
-    def test_watermark_redirect_preserves_file_and_plan_and_serves_current_revision(self):
+    def test_watermark_redirect_preserves_file_and_plan_and_serves_current_revision(
+        self,
+    ):
         """Carry file and plan selections across the redirect and serve assets for the current revision."""
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, watermark=self.viewer)) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
@@ -53,12 +55,38 @@ class WatermarkTests(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
+    def test_discovers_new_checkout_files(self):
+        """List new uncommitted files and remove disappeared entries on the next poll."""
+        import subprocess
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch("watermark_console.server.ROOT", Path(temp).resolve()),
+        ):
+            root = Path(temp).resolve()
+            subprocess.run(["git", "init", "-q", temp], check=True)
+            (root / ".gitignore").write_text("local.cache\n")
+            (root / "local.cache").touch()
+            self.assertEqual(self.viewer.tree("")[0]["path"], "pipelines")
+            (root / "new-tool").mkdir()
+            source = root / "new-tool" / "extension.xyz"
+            source.write_text("new source")
+            self.assertIn({"path": "new-tool", "folder": True}, self.viewer.tree(""))
+            self.assertEqual(self.viewer.source("new-tool/extension.xyz").read_text(), "new source")
+            with self.assertRaises(ValueError):
+                self.viewer.source("local.cache")
+            source.unlink()
+            self.assertNotIn("new-tool", [entry["path"] for entry in self.viewer.tree("")])
+
     def test_projection_and_read_only_table_pages(self):
         """Page warehouse rows without creating a database and restrict browsing to visible paths."""
         self.assertFalse(self.viewer.tables("", 0)["tables"])
         self.assertFalse(self.viewer.database.exists())
         self.assertIn({"path": "pipelines", "folder": True}, self.viewer.tree(""))
-        self.assertEqual(self.viewer.source("pipelines/refined/sample/transform.sql").read_text(), "SELECT 1")
+        self.assertEqual(
+            self.viewer.source("pipelines/refined/sample/transform.sql").read_text(),
+            "SELECT 1",
+        )
         with self.assertRaises(ValueError):
             self.viewer.source("pipelines/../README.md")
         with duckdb.connect(str(self.viewer.database)) as con:
@@ -87,7 +115,19 @@ class WatermarkTests(unittest.TestCase):
         trace = DeliveryTrace(self.viewer.database, Path("input.sqlite"), "returns")
         trace.mark("finished", publication="committed")
         with patch(
-            "pipelines.common.incremental.incremental_status", return_value={"checkpoint": 7, "status": "empty"}
+            "pipelines.common.incremental.incremental_status",
+            return_value={"checkpoint": 7, "status": "empty"},
         ) as read:
             self.assertEqual(self.viewer.deliveries(trace.id)["feed"]["checkpoint"], 7)
             read.assert_called_once_with(self.viewer.database, "returns")
+
+
+class OutlineTests(unittest.TestCase):
+    """Protect source navigation for methods and nested declarations."""
+
+    def test_nested_symbols(self):
+        """Map real declarations to their source lines while ignoring quoted Python."""
+        from watermark_console.server import source_outline
+
+        source = 'class Store:\n    async def poll(self):\n        """def pretend(): pass"""\n'
+        self.assertEqual(source_outline(source), [("Store", 1, 0), ("poll", 2, 1)])

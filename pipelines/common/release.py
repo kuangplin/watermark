@@ -11,8 +11,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from harness.contracts import identifier, modules, parse_contract, read_contract
+from harness.metadata import parse_yaml
 from controller.jobs import atomic
-from pipelines.common.product_layout import STAGES, custom_check_paths, generated_files, read_files, workspace_file
+from pipelines.common.file_watch import FileCutoff, FilePending, observe_file, utc
+from pipelines.common.product_layout import (
+    STAGES,
+    custom_check_paths,
+    dag_source,
+    layer_retry,
+    generated_files,
+    read_files,
+    workspace_file,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,15 +39,20 @@ def capture(contract_file, model_root, source):
     contract_text = contract_file.read_bytes().decode()
     contract = parse_contract(contract_text, contract_file.suffix)
     pipeline = identifier(contract["id"])
-    if contract["version"] != 2:
-        raise ValueError("Airflow scheduling requires a version 2 product contract")
     declared = f"contracts/{pipeline}/contract.yaml"
     files = read_files(model_root, contract)
     files[declared] = (model_root / declared).read_bytes().decode()
     for model in modules(contract).values():
         files[model] = (model_root / model).read_bytes().decode()
     package = {"version": 4, "pipeline": pipeline, "files": files}
-    if source is None:
+    watch = parse_yaml(files[f"pipelines/raw/{pipeline}/layer.yaml"]).get("file_watch")
+    if watch:
+        contents = b""
+        package.update(
+            input_mode="watched_file",
+            input_name=pipeline + (".csv" if contract["source"]["kind"] == "csv" else ".jsonl"),
+        )
+    elif source is None:
         if contract["source"]["kind"] != "sqlite":
             raise ValueError("This scheduled source requires an input file")
         # The verified package pins the feed location. Raw pins each batch in the warehouse.
@@ -61,14 +76,26 @@ def materialize(workspace, manifest):
     if not isinstance(files, dict) or relative not in files or not all(isinstance(v, str) for v in files.values()):
         raise ValueError("Invalid scheduled product files")
     contract = parse_contract(files[relative], ".yaml")
-    if contract["version"] != 2 or contract["id"] != name:
+    if contract["id"] != name:
         raise ValueError("Scheduled product contract differs from its release")
-    if "input_mode" in manifest and (
-        manifest["input_mode"] != "sqlite_outbox"
-        or contract["source"]["kind"] != "sqlite"
-        or manifest["input_name"] != name + ".sqlite"
-        or manifest["input_sha256"] != digest(b"")
-    ):
+    watch = parse_yaml(files.get(f"pipelines/raw/{name}/layer.yaml", "{}")).get("file_watch")
+    mode = manifest.get("input_mode")
+    if mode == "watched_file" or watch:
+        valid = (
+            mode == "watched_file"
+            and watch
+            and contract["source"]["kind"] in {"csv", "pubsub"}
+            and manifest["input_name"] == name + (".csv" if contract["source"]["kind"] == "csv" else ".jsonl")
+        )
+    elif mode is not None:
+        valid = (
+            mode == "sqlite_outbox"
+            and contract["source"]["kind"] == "sqlite"
+            and manifest["input_name"] == name + ".sqlite"
+        )
+    else:
+        valid = True
+    if not valid or mode and manifest["input_sha256"] != digest(b""):
         raise ValueError("Invalid scheduled input mode for this contract")
     expected = {relative, *modules(contract).values(), *generated_files(contract)}
     if not expected.issubset(files):
@@ -176,18 +203,24 @@ def install_product_dags(data, manifest):
         target = data / "airflow-dags" / f"{name}_{stage}.py"
         target.parent.mkdir(parents=True, exist_ok=True)
         content = manifest["files"][relative].replace(
-            "from environment.product_dags import make_dag", "from pipelines.common.product_dags import make_dag"
+            "from environment.product_dags import make_dag",
+            "from pipelines.common.product_dags import make_dag",
         )
         original = manifest["files"][relative]
         if original != content:
             authored = workspace_file(product_paths(data)[0].resolve(), relative)
             if authored.is_file() and authored.read_text() == original:
                 atomic(authored, content)
+        metadata = parse_yaml(manifest["files"][f"pipelines/{stage}/{name}/layer.yaml"])
+        retry = layer_retry(metadata)
+        watch = metadata.get("file_watch")
+        if retry or watch:
+            content = dag_source(name, stage, metadata["schedule"], retry, watch)
         if not target.exists() or target.read_text() != content:
             atomic(target, content)
 
 
-def current_releases(data):
+def current_releases(data, *, on_invalid=None):
     """Read the verified active packages without exposing the authoring workspace to Airflow."""
     catalog = data / CATALOG
     if not catalog.exists():
@@ -198,14 +231,19 @@ def current_releases(data):
         )
         result = {}
         for dag, release_id, manifest_bytes, receipt_text in rows:
-            receipt = json.loads(receipt_text)
-            if (
-                digest(manifest_bytes) != release_id
-                or receipt.get("release_id") != release_id
-                or not receipt.get("passed")
-            ):
-                raise ValueError("Active scheduled package has no matching verification receipt")
-            result[dag] = json.loads(manifest_bytes)
+            try:
+                receipt = json.loads(receipt_text)
+                if (
+                    digest(manifest_bytes) != release_id
+                    or receipt.get("release_id") != release_id
+                    or not receipt.get("passed")
+                ):
+                    raise ValueError("Active scheduled package has no matching verification receipt")
+                result[dag] = json.loads(manifest_bytes)
+            except (ValueError, TypeError, AttributeError) as exc:
+                if on_invalid is None:
+                    raise
+                on_invalid(dag, exc)
         return result
 
 
@@ -274,7 +312,24 @@ def product_token(raw_dag, raw_run, release_id):
     return {"raw_run": raw_run, "delivery": delivery, "release_id": release_id}
 
 
-def run_product(data, name, stage, run, attempt, upstream=None):
+def run_interval(data, dag, run, proposed=None):
+    """Bind the scheduler interval to the raw run and recover it for downstream tasks."""
+    with closing(sqlite3.connect(data / CATALOG, timeout=30)) as con, con:
+        con.execute("""CREATE TABLE IF NOT EXISTS run_intervals(
+            dag TEXT,run TEXT,interval_end TEXT NOT NULL,PRIMARY KEY(dag,run))""")
+        if proposed is not None:
+            proposed = utc(proposed).isoformat()
+            con.execute(
+                "INSERT OR IGNORE INTO run_intervals VALUES(?,?,?)",
+                (dag, run, proposed),
+            )
+        row = con.execute("SELECT interval_end FROM run_intervals WHERE dag=? AND run=?", (dag, run)).fetchone()
+        if proposed is not None and row[0] != proposed:
+            raise ValueError("Scheduled interval differs from original raw run")
+        return row[0] if row else None
+
+
+def run_product(data, name, stage, run, attempt, upstream=None, *, interval_end=None):
     """Reopen the raw run's verified package and execute precisely one product transaction."""
     from pipelines.common.product_runtime import run_stage
 
@@ -288,9 +343,19 @@ def run_product(data, name, stage, run, attempt, upstream=None):
     else:
         raise ValueError("Product stage requires the upstream raw run binding")
     manifest, release_id, source_bytes = bound_release(data, raw_dag, raw_run, attempt, bind=stage == "raw")
+    interval = run_interval(data, raw_dag, raw_run, interval_end if stage == "raw" else None)
     token = product_token(raw_dag, raw_run, release_id)
+    if interval:
+        token["interval_end"] = interval
     if stage != "raw" and (upstream != token or run != "watermark__" + token["delivery"]):
         raise ValueError("Triggered product run differs from the upstream delivery binding")
+    if stage == "raw" and manifest.get("input_mode") == "watched_file":
+        if not interval:
+            raise ValueError("Watched inputs require a scheduled interval end")
+        watch = parse_yaml(manifest["files"][f"pipelines/raw/{name}/layer.yaml"])["file_watch"]
+        source_bytes = observe_file(data, name, interval, watch)
+        if source_bytes is None:
+            raise FilePending()
     with TemporaryDirectory() as temp:
         workspace = Path(temp) / "workspace"
         materialize(workspace, manifest)
@@ -302,23 +367,57 @@ def run_product(data, name, stage, run, attempt, upstream=None):
             from pipelines.common.incremental import run_incremental_raw
 
             source = data / "sources" / manifest["input_name"]
-            run_incremental_raw(workspace, contract, database, token["delivery"], release_id, source, airflow=airflow)
+            receipt = run_incremental_raw(
+                workspace,
+                contract,
+                database,
+                token["delivery"],
+                release_id,
+                source,
+                airflow=airflow,
+            )
         else:
             source = None
             if stage == "raw":
                 source = Path(temp) / "input" / manifest["input_name"]
                 source.parent.mkdir()
                 source.write_bytes(source_bytes)
-            run_stage(
-                workspace, contract, database, stage, token["delivery"], release_id, source=source, airflow=airflow
+            receipt = run_stage(
+                workspace,
+                contract,
+                database,
+                stage,
+                token["delivery"],
+                release_id,
+                source=source,
+                airflow=airflow,
             )
+    if interval:
+        from pipelines.common.completion import mark_complete
+
+        # Pre-upgrade receipts have no commit clock. Their first replay supplies the observation.
+        committed = receipt.get("committed_at")
+        mark_complete(data, name, utc(interval), stage, now=utc(committed) if committed else None)
     return token
 
 
 if __name__ == "__main__":
     data = Path(os.environ["WATERMARK_DATA"])
-    if len(sys.argv) != 7 or sys.argv[1] != "product":
+    if len(sys.argv) not in (7, 8) or sys.argv[1] != "product":
         sys.exit("Expected product NAME STAGE RUN ATTEMPT UPSTREAM")
-    _, _, name, stage, run, attempt, conf = sys.argv
-    result = run_product(data, name, stage, run, int(attempt), json.loads(conf))
+    _, _, name, stage, run, attempt, conf = sys.argv[:7]
+    try:
+        result = run_product(
+            data,
+            name,
+            stage,
+            run,
+            int(attempt),
+            json.loads(conf),
+            interval_end=sys.argv[7] if len(sys.argv) == 8 else None,
+        )
+    except FilePending:
+        result = {"file_pending": True}
+    except FileCutoff as exc:
+        result = {"file_cutoff": str(exc)}
     print(json.dumps(result), flush=True)

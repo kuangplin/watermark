@@ -7,6 +7,6 @@ dag = make_dag(
     "raw",
     {
         "cron": "0 0 * * *",
-        "timezone": "UTC",
+        "timezone": "America/New_York",
     },
 )

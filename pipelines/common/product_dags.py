@@ -5,13 +5,15 @@ import json
 import subprocess
 
 import pendulum
+from airflow.sdk.exceptions import AirflowFailException, AirflowRescheduleException
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import DAG, get_current_context, task
 from airflow.timetables.interval import CronDataIntervalTimetable
 
 
-def make_dag(name, stage, settings):
+def make_dag(name, stage, settings, *, retry=None, file_watch=None):
     """Run a single product stage and hand its original delivery to the immediate successor."""
+    retry = retry or {}
     successor = {"raw": "trusted", "trusted": "refined", "refined": None}[stage]
     if stage == "raw":
         schedule = CronDataIntervalTimetable(settings["cron"], timezone=settings["timezone"])
@@ -26,7 +28,11 @@ def make_dag(name, stage, settings):
         start_date=pendulum.datetime(2025, 1, 1, tz="UTC"),
         catchup=False,
         max_active_runs=1,
-        default_args={"retries": 2, "retry_delay": timedelta(seconds=20)},
+        default_args={
+            "retries": retry.get("count", 2),
+            "retry_delay": timedelta(seconds=retry.get("delay_seconds", 20)),
+            "retry_exponential_backoff": retry.get("exponential_backoff", False),
+        },
         is_paused_upon_creation=False,
         tags=["watermark", name, stage],
     ) as dag:
@@ -36,6 +42,9 @@ def make_dag(name, stage, settings):
             """Use the isolated factory runtime, forwarding only the verified raw-run token."""
             context = get_current_context()
             upstream = (context["dag_run"].conf or {}).get("watermark")
+            end = context.get("data_interval_end") if stage == "raw" else None
+            if file_watch and end is None:
+                raise AirflowFailException("Watched inputs require a scheduled data interval end")
             completed = subprocess.run(
                 [
                     "/home/airflow/factory-venv/bin/python",
@@ -47,6 +56,7 @@ def make_dag(name, stage, settings):
                     context["run_id"],
                     str(context["ti"].try_number),
                     json.dumps(upstream),
+                    *([end.isoformat()] if end is not None else []),
                 ],
                 cwd="/opt/factory",
                 stdout=subprocess.PIPE,
@@ -54,6 +64,11 @@ def make_dag(name, stage, settings):
                 check=True,
             )
             token = json.loads(completed.stdout)
+            if token.get("file_pending"):
+                # Rescheduling frees the executor slot and preserves this raw attempt.
+                raise AirflowRescheduleException(pendulum.now("UTC") + timedelta(seconds=15))
+            if "file_cutoff" in token:
+                raise AirflowFailException(token["file_cutoff"])
             return {"token": token, "next_run": "watermark__" + token["delivery"]}
 
         output = execute()

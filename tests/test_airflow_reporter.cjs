@@ -24,7 +24,24 @@ function embedded(origin) {
     },
     location,
   };
-  vm.runInNewContext(source, { window, URL, document: { referrer: "" } });
+  const classes = new Set(["light"]);
+  const root = {
+    classList: {
+      add: (k) => classes.add(k),
+      remove: (k) => classes.delete(k),
+      contains: (k) => classes.has(k),
+    },
+    style: {},
+  };
+  vm.runInNewContext(source, {
+    window,
+    URL,
+    document: { referrer: "", documentElement: root },
+    MutationObserver: class {
+      observe() {}
+    },
+  });
+  assert.equal(classes.has("dark"), origin === "http://127.0.0.1:58175");
   return {
     messages,
     visit(pathname) {

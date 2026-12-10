@@ -70,3 +70,25 @@ A passing standalone run verifies the SQL currently visible in the workspace. A 
 Include examples for the conditions that change the answer. A source key that is only unique within a location needs examples with the same local ID in two locations. An average and a maximum can agree on a single reading, so include different values. For a filtered aggregate, include both qualifying and excluded records and define the outcome for a group with no qualifying records. Specify a separate empty-input case when the expected empty result matters.
 
 The suite establishes correctness for the supplied examples, selected variations and the exercised failure points. It does not establish exhaustive business correctness, a throughput target, event-time freshness, production broker delivery guarantees or independent adversarial isolation of processes running under the same user. Keep claims about those properties tied to their own requirements and measurements.
+
+For scheduling and retry tests specifically, run `.venv/bin/python -m unittest discover -s tests -p test_product_schedule.py -v`. The scheduling suite exercises the release installer. The test modules for file watching, SLA monitoring and alerts exercise arrivals, deadlines and delivery to notification channels.
+
+## Directory README standard
+
+Each maintained directory has a README with a `Directory map` or `File map` level-two heading and a Markdown table. Each direct file and directory gets a relative link and a short explanation of its responsibility. The README itself is implicit. Product-layer guides list individual custom check files in their layer's table. The upstream Markdown renderer and ephemeral work plans are indexed by their parent.
+
+Run `./scripts/format-code` while editing to check working files and maps together. The installed Git pre-commit hook runs the identical map rule against the exported index, including additions, deletions and renames. Stage the map alongside its source change. Human review checks whether the explanation accurately describes behavior.
+
+## Documentation impact
+
+After each change, walk the affected user workflow against its current guide. Compare the examples, expected output and recovery instructions with the new behavior. Update the relevant prose in the same change. When it remains accurate, record the reviewed paths and why in the local work plan.
+
+`./scripts/format-code` checks the following reference sections. `./scripts/check-staged` performs the same comparison using the source and Markdown blobs exported from Git's index.
+
+| Interface | Source | Guide |
+|---|---|---|
+| Pipe subcommands, argument names, required flags, types, choices, defaults and mutually exclusive options | The parser built by `cli.py` | [Operations](operations.md#pipe-command-reference) |
+| Contract mapping objects, required and optional field names, and supported column types | Literal `mapping` declarations and `TYPES` in `harness/contracts.py` | [Contracts](contracts.md#contract-field-reference) |
+| Launcher variables and defaults | Top-level shell assignments of the form `name=${WATERMARK_NAME:-default}` in `watermark` | [Setup](setup.md#launcher-environment-defaults) |
+
+For `DOC_INTERFACE_DRIFT`, run `.venv/bin/python -m harness.documentation_impact --write`, inspect the resulting tables, edit any affected instructions, then stage the guide alongside its source and rerun the gate. Refreshing changes only the marked sections. Reviewers assess business meaning, examples, UI behavior, conditional runtime configuration and operational consequences that these declarations cannot express.

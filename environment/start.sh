@@ -16,6 +16,7 @@ if [[ -z ${WATERMARK_DATA:-} ]]; then
     fi
 fi
 export WATERMARK_DATA
+export AIRFLOW__CORE__DEFAULT_TIMEZONE=America/New_York
 export PYTHONPATH="/opt/factory${PYTHONPATH:+:$PYTHONPATH}"
 export AIRFLOW__CORE__DAGS_FOLDER="$WATERMARK_DATA/airflow-dags"
 export AIRFLOW__CORE__PLUGINS_FOLDER=/opt/factory/environment/plugins
@@ -36,9 +37,11 @@ product_data="$WATERMARK_DATA/products"
 (cd /opt/factory && exec "$factory_python" -m watermark_console --bind 0.0.0.0 --port 58175 \
     --workspace "$product_data/workspace" --database "$product_data/warehouse.duckdb") &
 console_pid=$!
+(cd /opt/factory && exec "$factory_python" -m pipelines.common.sla_monitor) &
+monitor_pid=$!
 theme=$(</opt/factory/environment/airflow-theme.json)
 AIRFLOW__API__THEME="$theme" airflow standalone &
 scheduler=$!
-trap 'kill "$console_pid" "$scheduler" 2>/dev/null || true; wait || true' EXIT
+trap 'kill "$console_pid" "$scheduler" "$monitor_pid" 2>/dev/null || true; wait || true' EXIT
 trap 'exit 0' TERM INT
-wait -n "$console_pid" "$scheduler"
+wait -n "$console_pid" "$scheduler" "$monitor_pid"

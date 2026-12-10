@@ -34,6 +34,9 @@ class FactoryTests(unittest.TestCase):
         """Allow registering the same agreement twice and protect its declared column sequence."""
         self.assertEqual(names(self.workspace), [])
         register(self.workspace, "equipment", self.path)
+        installed = self.workspace / "contracts/equipment/contract.yaml"
+        self.assertEqual(read_contract(installed), self.contract)
+        self.assertFalse(installed.with_suffix(".json").exists())
         self.path.write_text(json.dumps(dict(reversed(list(self.contract.items())))))
         register(self.workspace, "equipment", self.path)
         self.assertEqual(names(self.workspace), ["equipment"])
@@ -42,6 +45,20 @@ class FactoryTests(unittest.TestCase):
         self.path.write_text(json.dumps(self.contract))
         with self.assertRaisesRegex(ValueError, "Different contract"):
             register(self.workspace, "equipment", self.path)
+
+    def test_registration_refreshes_managed_maps_without_overwriting_author_notes(self):
+        """Refresh directory and layer tables while keeping the text around each table."""
+        register(self.workspace, "equipment", self.path)
+        for folder in ("contracts/equipment", "pipelines/raw/equipment"):
+            guide = self.workspace / folder / "README.md"
+            guide.write_text("Author introduction.\n" + guide.read_text() + "Author conclusion.\n")
+            (guide.parent / "notes.txt").write_text("Notes")
+        register(self.workspace, "equipment", self.path)
+        for folder in ("contracts/equipment", "pipelines/raw/equipment"):
+            text = (self.workspace / folder / "README.md").read_text()
+            self.assertTrue(text.startswith("Author introduction.\n"))
+            self.assertTrue(text.endswith("Author conclusion.\n"))
+            self.assertEqual(text.count("[notes.txt](notes.txt)"), 1)
 
     def test_reject_duplicate_json_keys_and_mismatched_pipeline(self):
         """Leave the workspace empty after a duplicate field or mismatched product identifier."""

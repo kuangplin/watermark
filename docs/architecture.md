@@ -23,9 +23,11 @@ A version 2 contract describes one data product across three layers. Begin at th
 
 With the local CLI, one delivery calls the three stages in order. Airflow can invoke those same stages as independent DAGs. Raw captures the original delivery, records its verified release and materializes a typed snapshot. Trusted reads that delivery’s raw snapshot even if later raw runs have finished. Refined uses the corresponding trusted snapshot and commits its checked table and publication marker together. An older completion cannot replace newer analyst results. Stage receipts identify the product, delivery and release across restarts.
 
-Watermark keeps internal snapshots and delivery evidence for retries. This local demonstrator is designed for bounded inputs; the extra storage and its retention policy matter when introducing larger histories. DuckDB is the local analytical engine. Compatibility with another warehouse requires proving its own DDL, SQL dialect and commit semantics.
+Watermark keeps internal snapshots and delivery evidence for retries. This local demonstrator is designed for bounded inputs; the extra storage and its retention policy matter when introducing larger histories. DuckDB is the local analytical engine. Warehouse clients open file-backed databases through the DuckDB adapter. It holds a shared lock for a read-only connection or an exclusive lock for a writer on the adjacent `.product.lock` file until DuckDB closes. Multiple readers can inspect the warehouse concurrently. Keep the lock file in place while clients are running. Compatibility with another warehouse requires proving its own DDL, SQL dialect and commit semantics.
 
 ## BigQuery deployment target
+
+Scheduled releases write the timestamp from the durable stage receipt to the [completion journal](../pipelines/common/completion.py). The [deadline monitor](../pipelines/common/sla_monitor.py) reads that journal and enrolls active releases independently so that invalid historical metadata cannot block another product.
 
 Watermark currently executes on DuckDB. BigQuery is the intended deployment target. A local verification receipt covers the local engine. A BigQuery release gate still needs implementation and a development project.
 

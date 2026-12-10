@@ -152,7 +152,7 @@ class Trial:
         contract = self.contract
         name = contract["id"]
         output = contract["output"]
-        with connect(self.db) as reader:
+        with connect(self.db, read_only=True) as reader:
             raw = table_rows(reader, f"raw_{name}", contract["columns"])
             compare(Counter(raw), Counter(self.raw), "retained raw rows")
             trusted = table_rows(reader, f"trusted_{name}", contract["columns"])
@@ -164,7 +164,7 @@ class Trial:
 
     def publication(self):
         """Read the current published rows for rejection comparisons."""
-        with connect(self.db) as reader:
+        with connect(self.db, read_only=True) as reader:
             name = self.contract["id"]
             rows = table_rows(reader, f"refined_{name}", self.contract["output"]["columns"])
             markers = reader.execute(
@@ -189,7 +189,7 @@ class Trial:
         else:
             raise AssertionError(f"expected rejection {sorted(rules)}, delivery succeeded")
         compare(self.publication(), previous, "publication after rejection")
-        with connect(self.db) as reader:
+        with connect(self.db, read_only=True) as reader:
             raw = table_rows(reader, f"raw_{self.contract['id']}", self.contract["columns"])
             compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)), "raw rows after rejection")
         return rule

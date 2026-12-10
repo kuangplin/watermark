@@ -9,7 +9,8 @@ from pathlib import Path
 from tests.product_fixture import write_product
 from adapters.records import InputError
 from pipelines.common.errors import QualityError
-from harness.pipeline import connect, load_queries, run_delivery
+from pipelines.common.product_runtime import compile_stage_sql
+from harness.pipeline import connect, run_delivery
 from harness.telemetry import journal_for, read_events, summaries
 
 
@@ -155,7 +156,7 @@ class GenericRuntimeTests(unittest.TestCase):
             with self.subTest(sql=sql):
                 self.sql("trusted", sql)
                 with self.assertRaises(ValueError):
-                    load_queries(self.work, self.contract)
+                    compile_stage_sql(self.work, self.contract, "trusted")
 
     def test_sqlite_snapshot_replay_and_invalid_blob_retention(self):
         """Replay frozen SQLite rows and retain invalid blob input for diagnosis."""

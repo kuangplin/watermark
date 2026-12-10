@@ -2,7 +2,9 @@
 
 Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files.
 
-## Start the Watermark from a fresh clone
+New here? Start with the [human onboarding guide](ONBOARDING.md) to follow one delivery and learn where to make changes.
+
+## Start Watermark from a fresh clone
 
 From the checkout root on an Apple Silicon Mac:
 
@@ -14,41 +16,38 @@ From the checkout root on an Apple Silicon Mac:
 
 With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. The local Airflow UI opens with admin access and no sign-in. Verification follows a real scheduled task through its DuckDB commit. Use `./watermark sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md).
 
-## Repository layout
-
 The checkout contains the **factory**. The **workspace** selected with `./pipe --workspace DIR` contains the products you build. The explorer shows files from both, so an installed model can appear alongside the factory source even when it lives outside the checkout.
 
-### What you clone
+## Directory map
 
-```text
-<checkout>/
-├── README.md
-├── AGENTS.md                 Agent entry points for this repository
-├── .agents/skills/           Setup, intake, and diagnostics procedures
-├── pipe                      Shell entry point that starts cli.py with the checkout’s Python
-├── cli.py                    Parses pipeline commands and calls the controller or harness
-├── controller/               Build jobs, candidate snapshots, receipts, and installation
-├── adapters/                 Source readers, DuckDB implementation, and coding workers
-├── harness/                  Contract checks, acceptance cases, runtime wiring, and telemetry
-├── demo/equipment/           Worked product, source, setup and scheduled proof
-├── watermark                 Local Watermark launcher
-├── pipelines/common/         Shared layer definitions, execution and scheduling
-├── environment/
-│   ├── Dockerfile            Runtime image
-│   ├── plugins/              Connect the native Airflow pane to delivery logs
-│   ├── versions.env          Pinned runtime versions
-│   └── …                     Startup and scheduled-delivery checks
-├── scripts/                  Mac runtime installer
-├── watermark_console/        Watermark Console HTTP server, page and browser assets
-├── tests/                    Factory regression tests
-├── docs/                     Architecture, runbooks, and file formats
-├── requirements.txt          Python dependencies
-└── .sqlfluff                 SQL style rules
-```
+| Entry | Purpose |
+|---|---|
+| [.agents/](.agents/) | Procedures used by coding agents working in this repository. |
+| [.githooks/](.githooks/) | Git entry points for staged verification. |
+| [adapters/](adapters/) | Source readers, warehouse access and coding-worker integrations. |
+| [controller/](controller/) | Build jobs, candidate verification, repair and installation. |
+| [demo/](demo/) | Runnable data products, input fixtures and scheduled delivery proofs. |
+| [docs/](docs/) | Guides for authoring, operating and verifying Watermark. |
+| [environment/](environment/) | Local runtime installation, container startup and Airflow configuration. |
+| [harness/](harness/) | Contract validation, static checks, acceptance scenarios and run evidence. |
+| [pipelines/](pipelines/) | Layer definitions and shared code for running data products. |
+| [scripts/](scripts/) | Development checks, installation and formatting commands. |
+| [tests/](tests/) | Framework regression tests and browser interaction tests. |
+| [watermark_alerts/](watermark_alerts/) | Incident publication, persistent delivery and notification adapters. |
+| [watermark_console/](watermark_console/) | Source browsing, data inspection and delivery observability. |
+| [.gitignore](.gitignore) | Lists local environments, run artifacts and plans excluded from Git. |
+| [.sqlfluff](.sqlfluff) | Defines SQL dialect, lint rules and formatting conventions. |
+| [AGENTS.md](AGENTS.md) | Instructions for agents contributing to Watermark. |
+| [ONBOARDING.md](ONBOARDING.md) | A first delivery walkthrough and guide to extending Watermark. |
+| [cli.py](cli.py) | Local pipeline factory entry point for operators and coding agents. |
+| [package-lock.json](package-lock.json) | Locks the exact JavaScript tooling dependency graph. |
+| [package.json](package.json) | Declares the JavaScript development tools. |
+| [pipe](pipe) | Starts the pipeline CLI using the project interpreter. |
+| [requirements-format-assets.txt](requirements-format-assets.txt) | Pins additional Python development tools for formatting. |
+| [requirements.txt](requirements.txt) | Pins Python packages required for pipeline execution. |
+| [watermark](watermark) | Starts and manages the local Watermark environment. |
 
-The [environment file map](environment/README.md) explains each container, scheduling and verification file.
-
-### What a build creates
+## What a build creates
 
 For a pipeline named `meters`, the product files in the workspace look like this after acceptance and installation:
 
@@ -90,9 +89,9 @@ db="$work/equipment.duckdb"
 ./pipe --workspace "$work" ingest equipment demo/equipment/input.csv "$db"
 .venv/bin/python - "$db" <<'PY'
 import sys
-import duckdb
+from adapters.duckdb_analytics import connect
 
-with duckdb.connect(sys.argv[1], read_only=True) as db:
+with connect(sys.argv[1], read_only=True) as db:
     print(db.sql('SELECT * FROM refined_equipment ORDER BY site').fetchall())
 PY
 ./pipe --workspace "$work" runs equipment --database "$db"
@@ -119,11 +118,9 @@ Use `build NAME --contract FILE` for the complete flow. To run in the background
 
 The budget counts model turns. Apply after `status` reports `accepted`. A `needs_input` job shows the question to take to the owner. Use `resume JOB --answer 'agreed clarification'` for an answer within the existing contract. `resume JOB` restarts an interrupted worker. A change of business meaning calls for an updated contract, approval and a new job. Use `--workspace DIR` before the subcommand on every invocation for that workspace.
 
-## Source formatting and documentation
+## Checks and evidence
 
 Run `./scripts/format-code` to check authored code in your checkout, including new files. Run `./scripts/format-code --write` to apply mechanical formatting. Write the explanation yourself when a documentation check fails. The Git hook checks the index, so stage the corrected source before committing. See the [verification guide](docs/verification.md) for setup and scope.
-
-## Checks and evidence
 
 For agent and human contributors, activate the repository hook after installing the host dependencies:
 
@@ -165,7 +162,7 @@ Start the read-only Watermark Console from the checkout with the workspace and D
 .venv/bin/python -m watermark_console --workspace "$work" --database "$db"
 ```
 
-Open the printed localhost address. The left pane browses the current factory source and the chosen workspace's contracts and installed SQL. Markdown opens as a formatted document. Select a table in the upper-right DuckDB pane to page through its rows. The lower-right activity pane follows deliveries or coding jobs. Select a specific run to hold that selection while new events arrive. Data and activity refresh every four seconds while the tab is visible. Use Refresh to reload the source tree and selected file too.
+Open the printed localhost address. The left pane browses the current factory source and the chosen workspace's contracts and installed SQL. Markdown opens as a formatted document. Select a table in the upper-right DuckDB pane to page through its rows. The lower-right activity pane follows deliveries or coding jobs. Select a specific run to hold that selection while new events arrive. Data and activity refresh every four seconds while the tab is visible. The open file and expanded folders also refresh automatically. Editing the console HTML, JavaScript or CSS reloads the tab with the same selected file.
 
 Drag the center vertical divider to resize both columns or the horizontal divider to resize both rows. The four quadrants stay aligned, and the browser remembers each proportion on reload. Focus either divider and use its arrow keys to move it, or double-click to restore an even split. Narrow screens stack the panels.
 

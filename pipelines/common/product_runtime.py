@@ -1,7 +1,7 @@
 """Execute one product layer against a durable snapshot of its delivery's predecessor."""
 
-import fcntl
 import json
+from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -330,12 +330,13 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
                         "INSERT INTO pipeline_publications VALUES (?, current_timestamp, ?, ?)",
                         [run, result["row_count"], name],
                     )
+        if before_commit:
+            before_commit()
+        result["committed_at"] = datetime.now(timezone.utc).isoformat()
         con.execute(
             "INSERT INTO watermark_state.stages VALUES (?, ?, ?, ?, ?)",
             [run, stage, name, generation, json.dumps(result)],
         )
-        if before_commit:
-            before_commit()
         con.commit()
     return result
 
@@ -374,9 +375,8 @@ def run_stage(
         context=dict(execution_id=str(uuid4()), delivery=delivery, release_id=release_id, airflow=airflow),
     )
     try:
-        with open(str(database) + ".product.lock", "a+b") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            with trace.step(stage) as metrics, connect(database) as con:
+        with connect(database) as con:
+            with trace.step(stage) as metrics:
                 _initialize(con)
                 public = quote(scalar(con, "SELECT current_database()")) + ".main."
                 with trace.operation("Bind delivery to verified release"):

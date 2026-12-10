@@ -169,19 +169,13 @@
   async function update() {
     const seq = ++request;
     try {
-      const response = await fetch("/api/tree?path=docs/plans", {
+      const response = await fetch("/api/plans", {
         cache: "no-store",
       });
       if (!response.ok) throw Error("Plan directory unavailable");
-      const entries = await response.json();
+      const plans = await response.json();
       if (seq !== request) return;
-      const names = entries
-        .filter(
-          (entry) =>
-            !entry.folder &&
-            /^docs\/plans\/[a-z0-9][a-z0-9-]*\.md$/.test(entry.path),
-        )
-        .map((entry) => entry.path.split("/").pop().slice(0, -3));
+      const names = Object.keys(plans);
       const key = JSON.stringify(names);
       if (key !== optionsKey) {
         if (names.length) {
@@ -195,9 +189,9 @@
         optionsKey = key;
       }
       let selected = new URL(location.href).searchParams.get("plan");
-      if (!names.includes(selected) && names.length === 1) {
+      if (!names.includes(selected)) {
         if (selected) selectPlan(null);
-        selected = names[0];
+        selected = names.length === 1 ? names[0] : null;
       }
       const exists = names.includes(selected);
       choice.hidden = !names.length || (exists && names.length === 1);
@@ -213,7 +207,7 @@
         return;
       }
       const path = "docs/plans/" + selected + ".md";
-      const content = await getText(path);
+      const content = plans[selected];
       if (seq !== request) return;
       const current = selected + ":" + content;
       if (previous === current) return;
@@ -260,7 +254,10 @@
       place();
     } catch {
       if (seq !== request) return;
-      clear("Plan unavailable · retrying");
+      optionsKey = undefined;
+      choice.replaceChildren();
+      choice.hidden = true;
+      clear("Cannot load work plans · retrying");
       toggle.textContent = "Work plan · offline";
     }
   }

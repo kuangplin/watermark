@@ -20,6 +20,7 @@ Create a task-specific floating work plan at the start of intake using the [work
 Cover these topics in proportion to the product:
 - Source shape, sample records, delivery semantics, identity and output grain.
 - Per-layer DAGs, DDL, transformations, dependencies, handoffs and files to create or change.
+- For scheduled products, agree on the product and layer completion deadlines relative to interval end. For a watched file, confirm the UTC filename pattern, atomic landing procedure, observation deadline and whether a late file should keep waiting or fail. Review the expected alert and recovery with the owner.
 - Column requirements and any additional owner-defined quality rules. Record nullability in each layer’s schema and list any named custom SQL checks with their layer-local paths. For each consequential rule identify the stage, an example violation, expected disposition, and analyst-visible impact. For named rejection fixtures, choose a passing baseline case and an invalid delivery that reaches the intended check.
 - Replay, correction order, late arrivals, partial failure and recovery. Include hand-calculated acceptance cases and the evidence that will establish success.
 - Local and deployment-target verification, operational telemetry, assumptions, trade-offs, unsupported capabilities, and unanswered questions. Distinguish agreed decisions from proposals.

@@ -6,7 +6,10 @@ from pathlib import Path
 
 # New shared modules have the core role until their concrete responsibilities are reviewed.
 MODULE_ROLES = {
+    "demo.equipment.check_schedule": "schedule verification",
+    "demo.store_returns.check_schedule": "schedule verification",
     "harness.acceptance": "acceptance",
+    "harness.documentation_impact": "interface documentation",
     "harness.asset_style": "format adapter",
     "harness.pipeline": "delivery",
     "harness.repository_style": "format composition",
@@ -17,6 +20,12 @@ MODULE_ROLES = {
     "controller.jobs": "journal",
     "controller.runner": "build",
     "controller.verifier": "verification subprocess",
+    "watermark_alerts.ports": "core",
+    "watermark_alerts.outbox": "journal",
+    "watermark_alerts.adapters": "notification adapter",
+    "pipelines.common.completion": "journal",
+    "pipelines.common.file_watch": "journal",
+    "pipelines.common.sla_monitor": "deadline monitor",
     "pipelines.common.airflow_state": "journal",
     "pipelines.common.incremental": "incremental",
     "pipelines.common.product_dags": "scheduler",
@@ -28,6 +37,10 @@ MODULE_ROLES = {
 
 # Every role can use core. Concrete imports require a declared edge.
 EDGES = {
+    "schedule verification": {"adapter", "database", "journal", "scheduled release"},
+    "alert composition": {"notification adapter", "journal"},
+    "notification adapter": {"journal", "network notification"},
+    "deadline monitor": {"scheduled release", "journal", "database", "alert composition"},
     "adapter": {"adapter", "database", "process"},
     "journal": {"database"},
     "verification subprocess": {"process"},
@@ -40,16 +53,29 @@ EDGES = {
     "product entry": {"scheduler"},
     "format adapter": {"process"},
     "product checks": {"warehouse runtime", "process"},
-    "format composition": {"format adapter", "product checks", "process"},
+    "interface documentation": {"operator"},
+    "format composition": {"interface documentation", "format adapter", "product checks", "process"},
     "acceptance": {"journal", "delivery", "product checks", "database", "warehouse runtime", "process"},
     "build": {"adapter", "worker request", "verification subprocess", "journal", "delivery", "process"},
-    "console": {"console", "adapter", "journal", "delivery", "incremental", "scheduled release", "database", "process"},
+    "console": {
+        "deadline monitor",
+        "console",
+        "adapter",
+        "journal",
+        "delivery",
+        "incremental",
+        "scheduled release",
+        "database",
+        "process",
+    },
     "operator": {"build", "journal", "delivery", "acceptance", "product checks", "incremental", "process"},
     "example": {"operator", "journal", "scheduled release", "database", "process", "example"},
-    "tool entry": {"format composition", "product checks", "process"},
+    "tool entry": {"interface documentation", "format composition", "product checks", "process"},
 }
 
 PACKAGE_ROLES = {
+    "watermark_alerts": "alert composition",
+    "smtplib": "network notification",
     "adapters": "adapter",
     "airflow": "airflow",
     "duckdb": "database",

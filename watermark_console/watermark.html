@@ -306,7 +306,16 @@
         aria-controls="project-tree"
       ></div>
       <section>
-        <div class="tab"></div>
+        <div class="source-heading">
+          <div class="tab"></div>
+          <details id="file-outline" hidden>
+            <summary class="inspector-choice">Jump to definition</summary>
+            <nav
+              class="inspector-options"
+              aria-label="Python definitions"
+            ></nav>
+          </details>
+        </div>
         <div
           class="editor"
           role="region"
@@ -438,6 +447,7 @@
           <label
             ><select id="route" aria-label="Log source">
               <option value="deliveries">Pipeline deliveries</option>
+              <option value="sla">SLAs and file waits</option>
               <option value="builds">Coding jobs</option>
             </select></label
           >
@@ -446,6 +456,39 @@
           <label id="run-label" for="runs">Delivery</label
           ><select id="runs"></select
           ><span id="log-state"></span>
+        </div>
+        <div id="sla-controls" hidden>
+          <div class="controls">
+            <label
+              >Product
+              <input
+                id="sla-product"
+                type="search"
+                placeholder="All products"
+                size="14"
+            /></label>
+            <select id="sla-state" aria-label="Deadline state">
+              <option value="open">Open incidents</option>
+              <option value="recent">Recent intervals</option>
+              <option value="pending">Pending</option>
+              <option value="late">Late</option>
+              <option value="failed">Failed</option>
+              <option value="recovered">Recovered</option>
+              <option value="on_time">On time</option>
+            </select>
+            <select id="sla-scope" aria-label="Deadline scope">
+              <option value="">All scopes</option>
+              <option value="file">File arrival</option>
+              <option value="product">Product</option>
+              <option value="raw">Raw</option>
+              <option value="trusted">Trusted</option>
+              <option value="refined">Refined</option>
+            </select>
+            <button id="sla-prev" aria-label="Previous SLA page" disabled>
+              ‹
+            </button>
+            <button id="sla-next" aria-label="Next SLA page" disabled>›</button>
+          </div>
         </div>
         <div class="panelbody" id="activity"></div>
       </section>
@@ -484,29 +527,6 @@
   </section>
   <script src="assets/markdown-it/markdown-it.umd.min.js"></script>
   <script>
-    const rootFolders = new Set([
-      ".agents",
-      "adapters",
-      "contracts",
-      "controller",
-      "docs",
-      "demo",
-      "harness",
-      "pipelines",
-      "tests",
-      "environment",
-      "scripts",
-      "watermark_console",
-    ]);
-    const rootFiles = new Set([
-      "AGENTS.md",
-      "README.md",
-      "cli.py",
-      "pipe",
-      "watermark",
-      "requirements.txt",
-      ".sqlfluff",
-    ]);
     const element = (selector) => document.querySelector(selector);
     const entries = new Map();
     const folders = new Set([""]);
@@ -515,14 +535,21 @@
     let revision = 0;
     const leaf = (path) => path.split("/").pop() || "Watermark";
 
-    async function getText(path) {
+    let selectedTag = null;
+    async function getText(path, tag = null) {
       const response = await fetch(
-        "/api/source?" + new URLSearchParams({ path }),
-        { cache: "no-store" },
+        "/api/source?" + new URLSearchParams({ path, outline: "1" }),
+        { cache: "no-store", headers: tag ? { "If-None-Match": tag } : {} },
       );
+      if (response.status === 304) return null;
       if (!response.ok)
         throw Error("Unable to load " + path + " (" + response.status + ")");
-      return response.text();
+      const data = response.headers
+        .get("content-type")
+        ?.includes("application/json")
+        ? await response.json()
+        : { text: await response.text(), symbols: [] };
+      return { ...data, tag: response.headers.get("ETag") };
     }
 
     async function list(path, refresh = false) {
@@ -583,12 +610,106 @@
 
     const markdown = window.markdownit({ html: false });
     const baseURL = new URL("./", location.href);
+    let diagramLibrary;
+    async function renderDiagrams(article) {
+      const blocks = article.querySelectorAll("pre > code.language-mermaid");
+      if (!blocks.length) return;
+      diagramLibrary ??= new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/assets/mermaid/mermaid.min.js";
+        script.onload = () => {
+          mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: "sandbox",
+            theme: "base",
+            htmlLabels: false,
+            themeVariables: {
+              darkMode: true,
+              background: "#151b1d",
+              primaryColor: "#203b35",
+              primaryTextColor: "#e9f2ef",
+              primaryBorderColor: "#548478",
+              lineColor: "#82beaf",
+              textColor: "#e9f2ef",
+              actorBkg: "#203b35",
+              actorBorder: "#548478",
+              actorTextColor: "#e9f2ef",
+              signalColor: "#9dd3c4",
+              signalTextColor: "#e9f2ef",
+              fontFamily: "system-ui, sans-serif",
+              fontSize: "15px",
+            },
+            sequence: {
+              mirrorActors: false,
+              actorMargin: 20,
+              width: 95,
+              height: 36,
+              messageMargin: 25,
+            },
+            flowchart: { htmlLabels: false, rankSpacing: 22 },
+          });
+          resolve(mermaid);
+        };
+        script.onerror = reject;
+        document.head.append(script);
+      });
+      const library = await diagramLibrary;
+      for (const block of blocks) {
+        if (!block.isConnected) return;
+        const diagram = document.createElement("div");
+        diagram.textContent = block.textContent;
+        block.parentElement.replaceWith(diagram);
+        try {
+          await library.run({ nodes: [diagram] });
+          const frame = diagram.querySelector("iframe");
+          if (frame) {
+            // Keep Mermaid isolated and give its separate document the console palette.
+            const html = new TextDecoder().decode(
+              Uint8Array.from(atob(frame.src.split(",")[1]), (c) =>
+                c.charCodeAt(0),
+              ),
+            );
+            const svg = new DOMParser()
+              .parseFromString(html, "text/html")
+              .querySelector("svg");
+            const [, , width, height] = svg
+              .getAttribute("viewBox")
+              .split(/\s+/)
+              .map(Number);
+            // Decode the sandbox output before showing it so failed diagrams keep their source.
+            const graphic = new Image();
+            graphic.alt = "Watermark workflow diagram";
+            graphic.width = Math.ceil(width);
+            graphic.height = Math.ceil(height);
+            graphic.style.cssText = "display:block;max-width:none;margin:auto";
+            svg.setAttribute("width", width);
+            svg.setAttribute("height", height);
+            graphic.src =
+              "data:image/svg+xml;charset=utf-8," +
+              encodeURIComponent(new XMLSerializer().serializeToString(svg));
+            await graphic.decode();
+            frame.replaceWith(graphic);
+            diagram.style.cssText =
+              "overflow:auto;background:#151b1d;border:1px solid #344641;border-radius:5px;padding:12px 8px";
+          }
+        } catch {
+          diagram.replaceWith(block);
+        }
+      }
+    }
     function renderMarkdown(content, path) {
       const article = document.createElement("article");
-      article.className = "markdown";
+      article.className =
+        path === "ONBOARDING.md" ? "markdown onboarding" : "markdown";
       // Repo skills use YAML headers for discovery; their reading view starts at the title.
       const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
       article.innerHTML = markdown.render(body);
+      for (const table of article.querySelectorAll("table")) {
+        const viewport = document.createElement("div");
+        viewport.className = "markdown-table-scroll";
+        table.replaceWith(viewport);
+        viewport.append(table);
+      }
       const usedIds = new Set();
       for (const heading of article.querySelectorAll("h1,h2,h3,h4,h5,h6")) {
         const slug = heading.textContent
@@ -602,8 +723,18 @@
         heading.id = id;
       }
       const docURL = new URL(path, baseURL);
-      for (const image of article.querySelectorAll("img[src]"))
-        image.src = new URL(image.getAttribute("src"), docURL);
+      for (const image of article.querySelectorAll("img[src]")) {
+        const target = new URL(image.getAttribute("src"), docURL);
+        image.src =
+          target.origin === baseURL.origin && target.pathname.endsWith(".png")
+            ? "/api/source?" +
+              new URLSearchParams({
+                path: decodeURIComponent(
+                  target.pathname.slice(baseURL.pathname.length),
+                ),
+              })
+            : target.href;
+      }
       for (const link of article.querySelectorAll("a[href]")) {
         const target = new URL(link.getAttribute("href"), docURL);
         const relative = target.pathname.slice(baseURL.pathname.length);
@@ -611,7 +742,7 @@
         if (
           target.origin === baseURL.origin &&
           target.pathname.startsWith(baseURL.pathname) &&
-          (rootFolders.has(top) || rootFiles.has(top))
+          entries.get("")?.includes(decodeURIComponent(top))
         ) {
           const view = new URL(location.href);
           view.pathname = "/watermark";
@@ -625,26 +756,38 @@
       return article;
     }
 
-    async function openPath(path) {
+    async function openPath(path, updated = null) {
       const ticket = ++revision;
       selected = path;
       const editor = element(".editor");
       element(".tab").textContent = path || "Project";
       element("#source-status").textContent =
         "Watermark  ›  " + (path || "Project");
-      editor.textContent = "Loading…";
+      const outline = element("#file-outline");
+      outline.open = false;
+      outline.hidden = true;
+      const position = updated && [editor.scrollLeft, editor.scrollTop];
+      selectedTag = null;
+      if (!updated) editor.textContent = "Loading…";
       tree();
       try {
-        const content = folders.has(path)
-          ? (await list(path))
-              .map((p) => leaf(p) + (folders.has(p) ? "/" : ""))
-              .join("\n")
-          : await getText(path);
+        const documentData = folders.has(path)
+          ? {
+              symbols: [],
+              text: (await list(path))
+                .map((p) => leaf(p) + (folders.has(p) ? "/" : ""))
+                .join("\n"),
+            }
+          : updated || (await getText(path));
+        const content = documentData.text;
         if (ticket !== revision) return;
+        selectedTag = documentData.tag;
         if (path.toLowerCase().endsWith(".md")) {
-          editor.replaceChildren(renderMarkdown(content, path));
+          const article = renderMarkdown(content, path);
+          editor.replaceChildren(article);
+          renderDiagrams(article).catch(() => {});
           element("section").scrollTop = 0;
-          if (location.hash)
+          if (!updated && location.hash)
             document
               .getElementById(decodeURIComponent(location.hash.slice(1)))
               ?.scrollIntoView();
@@ -684,8 +827,27 @@
             lines.append(row);
           });
           editor.replaceChildren(lines);
+          const nav = outline.querySelector("nav");
+          nav.replaceChildren();
+          for (const [name, line, depth] of documentData.symbols) {
+            const button = document.createElement("button");
+            button.textContent = name;
+            button.title = name + " · line " + line;
+            button.style.paddingInlineStart = 8 + 12 * depth + "px";
+            button.onclick = () => {
+              outline.open = false;
+              editor.children[line - 1]?.scrollIntoView({
+                block: "start",
+                inline: "nearest",
+              });
+              editor.focus({ preventScroll: true });
+            };
+            nav.append(button);
+          }
+          outline.hidden = !nav.childElementCount;
           element("section").scrollTop = 0;
         }
+        if (position) editor.scrollTo(...position);
         const view = new URL(location.href);
         view.searchParams.set("file", path);
         history.replaceState(null, "", view);
@@ -738,12 +900,17 @@
             await start();
           else tree();
         }
+        if (before === revision && selectedTag && !folders.has(selected)) {
+          const data = await getText(selected, selectedTag);
+          if (data && before === revision) await openPath(selected, data);
+        }
       } catch {
         /* A subsequent poll retries while the local service restarts. */
       } finally {
         checkingTree = false;
       }
     }
+    document.addEventListener("visibilitychange", refreshBranches);
     setInterval(refreshBranches, 4000);
     start().catch((error) => {
       element(".editor").textContent = error.message;

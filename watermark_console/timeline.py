@@ -5,7 +5,7 @@ from contextlib import closing
 import re
 import sqlite3
 
-import duckdb
+from adapters.duckdb_analytics import connect
 
 from pipelines.common.release import product_token
 
@@ -63,7 +63,7 @@ def find_airflow_delivery(journal, database, dag_id, dag_run_id):
         delivery = dag_run_id[len("watermark__") :]
     else:
         return None
-    with duckdb.connect(str(database), read_only=True, config={"enable_external_access": "false"}) as con:
+    with connect(database, read_only=True) as con:
         if not con.execute(
             "SELECT 1 FROM information_schema.tables WHERE table_schema='watermark_state' AND table_name='deliveries'"
         ).fetchone():

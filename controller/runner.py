@@ -11,6 +11,7 @@ from typing import Optional
 
 from adapters import codex_worker, command_worker
 from controller import agent, jobs, verifier
+from pipelines.common.file_map import guides
 from harness.contracts import contract_path, load_contract, modules
 from pipelines.common.product_layout import read_files
 from harness.pipeline import model_guidance
@@ -353,6 +354,7 @@ def apply(root, directory, job_id):
             raise ValueError("Workspace SQL changed since job launch. Start a new job.")
         jobs.atomic(marker, job_id)
         save_files(root, {k: v for k, v in accepted.items() if current.get(k) != v})
+        save_files(root, guides(root, contract))
         if candidate_files(root, contract) != accepted:
             raise ValueError("Installed SQL differs from accepted candidate")
         jobs.update(directory, job_id, installed=1)

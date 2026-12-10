@@ -7,7 +7,7 @@ import sqlite3
 import sys
 from urllib.request import HTTPCookieProcessor, build_opener
 
-import duckdb
+from adapters.duckdb_analytics import connect
 from pipelines.common.airflow_state import wait_for_scheduled
 from pipelines.common.release import STAGES, bound_release, product_paths, product_token
 
@@ -35,7 +35,7 @@ def verify():
                 raise ValueError(f"Airflow session could not read {run['dag_id']}")
 
     _, database = product_paths(data)
-    with duckdb.connect(str(database), read_only=True) as con:
+    with connect(database, read_only=True) as con:
         receipts = con.execute(
             """SELECT s.stage, s.result FROM watermark_state.deliveries d
             JOIN watermark_state.stages s USING(run_id, product) WHERE d.product='equipment'

@@ -22,3 +22,14 @@ class RepositoryStyleTests(unittest.TestCase):
             self.assertFalse(python_format(root, [path], write=True))
             self.assertFalse(python_format(root, [path], write=False))
             self.assertIn("value = 3", source.read_text())
+
+    def test_readme_map_catches_missing_and_stale_entries(self):
+        """Require linked purposes for current files and reject deleted file entries."""
+        from harness.readme_maps import check_maps
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            readme = Path("README.md")
+            (root / readme).write_text("# Guide\n\n## Directory map\n\n| [old.py](old.py) | Old behavior. |\n")
+            codes = {item["code"] for item in check_maps(root, [readme, Path("new.py")])}
+            self.assertEqual(codes, {"README_MISSING_ENTRY", "README_STALE_ENTRY"})

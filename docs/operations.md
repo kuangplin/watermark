@@ -62,9 +62,9 @@ db="$work/equipment.duckdb"
 ./pipe --workspace "$work" ingest equipment demo/equipment/input.csv "$db"
 .venv/bin/python - "$db" <<'PY'
 import sys
-import duckdb
+from adapters.duckdb_analytics import connect
 
-with duckdb.connect(sys.argv[1], read_only=True) as con:
+with connect(sys.argv[1], read_only=True) as con:
     print(con.sql("SELECT site, reading_count, peak_temp FROM refined_equipment ORDER BY site").fetchall())
 PY
 ```
@@ -130,3 +130,24 @@ On an interrupted trace, an unfinished refined stage leaves the outcome uncertai
 ## Operating limits
 
 Watermark accepts bounded deliveries with an immutable-key policy or an ordered per-key correction policy. Each delivery is captured in memory and the derived tables are rebuilt from accumulated raw history. SQLite sources can use complete snapshots or a transactional outbox inspected with `./pipe feed-status NAME --database PATH`. Raw freezes each incremental batch before loading and acknowledges its cursor after the warehouse commit. An expired cursor stops capture for an explicit recovery decision. Simulated Pub/Sub uses local input files. Capacity planning for a particular history size, broker acknowledgment, multi-host scheduling and schema migrations require additional work. The [architecture](architecture.md) describes where each extension belongs. For the exact receipt checks and their coverage, read [verification](verification.md).
+
+<!-- watermark:interface:start -->
+## Pipe command reference
+
+| Command | Arguments |
+|---|---|
+| `(global)` | `--workspace` (default factory directory, Path) |
+| `apply` | `job` (required) |
+| `build` | `name` (required)<br>`--contract` (required, Path)<br>`--budget` (choices 1, 2, 3, 4, 5, default 3, int)<br>`--request` (default approved-contract)<br>`--worker-command` (JSON_ARGV) |
+| `check` | `name` |
+| `create` | `name` (required)<br>`--contract` (required, Path) |
+| `feed-status` | `name` (required)<br>`--database` (required, Path) |
+| `ingest` | `name` (required)<br>`input` (required, Path)<br>`database` (required, Path) |
+| `list` | None |
+| `logs` | `name` (required)<br>`--database` (Path)<br>`--journal` (Path)<br>`--job`<br>`--attempt` (int)<br>`--run`<br>Choose one of --database, --journal, --job |
+| `resume` | `job` (required)<br>`--answer` |
+| `run` | `name` (required)<br>`--budget` (choices 1, 2, 3, 4, 5, default 3, int)<br>`--request` (default approved-contract)<br>`--worker-command` (JSON_ARGV) |
+| `runs` | `name` (required)<br>`--database` (Path)<br>`--journal` (Path)<br>`--job`<br>`--attempt` (int)<br>`--run`<br>Choose one of --database, --journal, --job |
+| `status` | `job` (required) |
+| `verify` | `name` (required)<br>`--seed` (int) |
+<!-- watermark:interface:end -->

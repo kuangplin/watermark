@@ -25,6 +25,24 @@ class ProductScheduleTests(unittest.TestCase):
         copytree(ROOT / "demo/equipment", self.example)
         self.data = self.root / "data"
 
+    def test_raw_retry_override_is_installed_from_verified_metadata(self):
+        """Restore the packaged raw retry policy even after an author edits the workspace."""
+        from unittest.mock import Mock, patch
+        from pipelines.common.release import install_product_dags
+
+        layer = self.example / "pipelines/raw/equipment/layer.yaml"
+        original = layer.read_text()
+        layer.write_text(original + "retry:\n  count: 0\n  delay_seconds: 30\n  exponential_backoff: true\n")
+        manifest = json.loads(self.capture()[0])
+        layer.write_text(original)
+        install_product_dags(self.data, manifest)
+        factory = Mock()
+        with patch.dict("sys.modules", {"pipelines.common.product_dags": factory}):
+            for stage in ("raw", "trusted"):
+                exec((self.data / "airflow-dags" / f"equipment_{stage}.py").read_text(), {})
+                expected = {"count": 0, "delay_seconds": 30, "exponential_backoff": True}
+                self.assertEqual(factory.make_dag.call_args.kwargs, {"retry": expected} if stage == "raw" else {})
+
     def capture(self):
         """Capture the equipment release from the fixture workspace."""
         return capture(self.example / "contracts/equipment/contract.yaml", self.example, self.example / "input.csv")

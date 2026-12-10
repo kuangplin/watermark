@@ -72,7 +72,9 @@ class IncrementalFeedTests(unittest.TestCase):
             )
         first = self.pull("a")
         self.assertEqual((first["incremental"]["mode"], first["delivery_rows"]), ("bootstrap", 2))
-        self.assertEqual(self.pull("b")["incremental"]["status"], "empty")
+        empty = self.pull("b")
+        self.assertEqual(empty["incremental"]["status"], "empty")
+        self.assertEqual(self.pull("b")["committed_at"], empty["committed_at"])
         with closing(sqlite3.connect(self.source)) as db:
             db.executescript("UPDATE return_feed_state SET retention_floor=7; DELETE FROM return_changes;")
         with self.assertRaisesRegex(ValueError, "retention"):

@@ -1,9 +1,11 @@
 """Keep the agent and operator setup paths connected to the executable entry points."""
 
 import ast
+import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +18,12 @@ class OnboardingTests(unittest.TestCase):
         """Resolve setup documentation links and confirm the runtime installer is executable."""
         skill = ROOT / ".agents/skills/watermark-setup/SKILL.md"
         help_text = subprocess.check_output([ROOT / "watermark", "help"], text=True)
-        for path in (ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "docs/setup.md", skill):
+        for path in (
+            ROOT / "AGENTS.md",
+            ROOT / "README.md",
+            ROOT / "docs/setup.md",
+            skill,
+        ):
             source = path.read_text()
             for target in re.findall(r"\[[^\]]*\]\(([^)#]+)\)", source):
                 if "://" not in target:
@@ -24,6 +31,37 @@ class OnboardingTests(unittest.TestCase):
             for command in re.findall(r"\./watermark ([a-z]+)\b", source):
                 self.assertIn(command, help_text, path)
         self.assertTrue((ROOT / "scripts/install-runtime").stat().st_mode & 0o111)
+
+    def test_up_rejects_stale_container_before_starting(self):
+        """Require an explicit retained-volume upgrade for unknown runtime fingerprints."""
+        with tempfile.TemporaryDirectory() as scratch:
+            docker = Path(scratch) / "docker"
+            docker.write_text(
+                "#!/bin/sh\n"
+                'case "$*" in\n'
+                '  "info" | "inspect upgrade-test" | "container inspect upgrade-test") exit 0 ;;\n'
+                '  *watermark.checkout*) echo "$CHECKOUT" ;;\n'
+                "  *watermark.runtime*) echo legacy ;;\n"
+                '  *) echo "unexpected Docker command: $*" >&2; exit 1 ;;\n'
+                "esac\n"
+            )
+            docker.chmod(0o755)
+            result = subprocess.run(
+                [ROOT / "watermark", "up"],
+                capture_output=True,
+                text=True,
+                env={
+                    **os.environ,
+                    "HOME": scratch,
+                    "PATH": scratch + os.pathsep + os.environ["PATH"],
+                    "CHECKOUT": str(ROOT),
+                    "DOCKER_CONTEXT": "test",
+                    "WATERMARK_INSTANCE": "upgrade-test",
+                },
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("./watermark upgrade", result.stderr)
+            self.assertNotIn("unexpected Docker command", result.stderr)
 
     def test_environment_map_and_function_documentation(self):
         """Require the environment guide to index its files and every Python function to explain its role."""

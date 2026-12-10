@@ -3,6 +3,9 @@ id: equipment
 intent: Publish one row per site with reading_count (number of distinct readings) and peak_temp (maximum
   temperature in degrees Celsius). All columns are required. Source keys identify immutable readings.
   Identical deliveries may repeat.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
 source:
   kind: csv
 columns:

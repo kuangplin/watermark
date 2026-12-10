@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 
+from harness.documentation_impact import update_references
+from harness.readme_maps import check_maps
 from harness.standards import python_format
 
 
@@ -29,7 +31,10 @@ def check_files(root, paths, *, write=False, tool_root=None):
         if not (root / p).is_symlink()
         and (root / p).is_file()
         and root.resolve() in (root / p).resolve().parents
-        and not p.is_relative_to("watermark_console/assets/markdown-it")
+        and not (
+            p.is_relative_to("watermark_console/assets/markdown-it")
+            or p.is_relative_to("watermark_console/assets/mermaid")
+        )
     ]
     python = [p for p in files if p.suffix == ".py"]
     issues = python_format(root, python, write=write)
@@ -90,7 +95,10 @@ def main():
     parser.add_argument("--write", action="store_true", help="format source files before checking documentation")
     options = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    issues = check_files(root, working_paths(root), write=options.write)
+    paths = working_paths(root)
+    issues = check_files(root, paths, write=options.write)
+    issues.extend(check_maps(root, [p for p in paths if (root / p).is_file()]))
+    issues.extend(update_references(root))
     print(json.dumps({"diagnostics": issues}, indent=2))
     return int(bool(issues))
 

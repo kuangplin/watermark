@@ -8,7 +8,7 @@ intent: >
   observations count once. Conflicting payloads at an exact ordering tie hold
   publication. No observations yield no report rows.
 source: { kind: sqlite, table: return_changes }
-schedule: { cron: "0 * * * *", timezone: UTC }
+schedule: { cron: "0 * * * *", timezone: America/New_York }
 columns:
   store: VARCHAR
   return_id: BIGINT

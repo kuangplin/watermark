@@ -2,9 +2,11 @@
 
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from croniter import croniter
 
 from harness.metadata import parse_yaml, resolve_file
 
@@ -27,6 +29,19 @@ def mapping(value, required, label, optional=()):
     unknown = value.keys() - set(required) - set(optional)
     if missing or unknown:
         raise ValueError(f"{label}: missing {sorted(missing)}, unknown {sorted(unknown)}")
+
+
+def check_deadline(settings, label):
+    """Require a positive integer deadline offset in seconds."""
+    value = settings["deadline_seconds"]
+    if type(value) is not int or not 0 < value <= 315360000:
+        raise ValueError(f"{label}.deadline_seconds must be between one second and ten years")
+
+
+def validate_sla(settings):
+    """Validate an interval-relative product or layer completion objective."""
+    mapping(settings, ["deadline_seconds"], "sla")
+    check_deadline(settings, "sla")
 
 
 def fields(columns, key, label):
@@ -75,7 +90,7 @@ def validate(c):
         c,
         ["version", "id", "intent", "source", "columns", "key", "output", "cases"],
         "contract",
-        ["rejections", "corrections", "schedule"],
+        ["rejections", "corrections", "schedule", "sla"],
     )
     if type(c["version"]) is not int or c["version"] != 2:
         raise ValueError("Expected contract version 2")
@@ -91,12 +106,18 @@ def validate(c):
     elif "table" in c["source"]:
         raise ValueError("source.table applies only to sqlite")
     fields(c["columns"], c["key"], "input")
+    if "sla" in c:
+        validate_sla(c["sla"])
     if "schedule" in c:
         schedule = c["schedule"]
         mapping(schedule, ["cron", "timezone"], "schedule")
         cron = schedule["cron"]
         if not isinstance(cron, str) or len(cron.split()) != 5:
             raise ValueError("schedule.cron requires a five-field cron expression")
+        try:
+            croniter(cron, datetime(2000, 1, 1)).get_next(datetime)
+        except (ValueError, KeyError, OverflowError) as exc:
+            raise ValueError(f"schedule.cron cannot produce a scheduled interval: {cron}") from exc
         try:
             ZoneInfo(schedule["timezone"])
         except (TypeError, ValueError, ZoneInfoNotFoundError) as exc:

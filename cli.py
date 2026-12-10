@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from controller import jobs, runner
 from harness import contracts
+from pipelines.common.file_map import guides
 from pipelines.common import product_layout
 from harness.metadata import yaml_text
 from harness.telemetry import journal_for, read_events, summaries
@@ -60,10 +61,6 @@ def register(root, name, source):
         dest = contracts.contract_path(root, name)
         if any(p.is_symlink() for p in [dest, dest.parent, dest.parent.parent]):
             raise ValueError("Contract registration requires a regular workspace path")
-        if dest.suffix == ".json":
-            content = json.dumps(data, indent=2) + "\n"
-        else:
-            content = source_text if source.suffix.lower() in {".yaml", ".yml"} else yaml_text(data)
         if dest.exists():
             # Column order defines the positional rows in the approved fixtures.
             prior = contracts.load_contract(root, name)
@@ -74,10 +71,16 @@ def register(root, name, source):
             ):
                 raise ValueError("Different contract already registered. Review and version the change explicitly.")
         support = product_layout.read_files(root, data, initialize=True)
+        for stage in product_layout.STAGES:
+            marker = f"pipelines/{stage}/{name}/checks/.gitkeep"
+            product_layout.workspace_file(root.resolve(), marker)
+            support[marker] = ""
         if not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
+            content = source_text if source.suffix.lower() in {".yaml", ".yml"} else yaml_text(data)
             jobs.atomic(dest, content)
         runner.save_files(root, {k: v for k, v in support.items() if not (root / k).exists()})
+        runner.save_files(root, guides(root, data))
     return dest
 
 

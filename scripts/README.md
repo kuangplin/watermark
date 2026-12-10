@@ -1,0 +1,14 @@
+# scripts
+
+Development checks, installation and formatting commands.
+
+## Directory map
+
+| Entry | Purpose |
+|---|---|
+| [check-staged](check-staged) | Validates the Git index as an isolated candidate. |
+| [format-assets](format-assets) | Checks or formats web assets and configuration files. |
+| [format-code](format-code) | Runs the repository formatting and documentation checks. |
+| [git_gate.py](git_gate.py) | Run Watermark's fast checks against the content Git will commit. |
+| [install-git-hooks](install-git-hooks) | Installs the repository-managed Git hook. |
+| [install-runtime](install-runtime) | Installs pinned local container tooling on Apple Silicon. |

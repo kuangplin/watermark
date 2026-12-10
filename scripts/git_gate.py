@@ -16,6 +16,8 @@ def git(*args):
 
 def product(path):
     """Identify the workspace and pipeline owning a staged product path."""
+    if path.name == "README.md":
+        return None
     parts = path.parts
     workspace = Path(".")
     if parts[:1] == ("demo",) and len(parts) >= 3:
@@ -89,6 +91,7 @@ def selected_products(products, changed):
 def check_snapshot(root, products, changed, tool_root):
     # -I and a fresh interpreter keep working-tree modules out of staged checks.
     """Load the exported tree and run its static feedback gates."""
+    inventory = [p.relative_to(root) for p in root.rglob("*") if p.is_file()]
     sys.path.insert(0, str(root))
     from harness.standards import product_check, python_check
 
@@ -115,6 +118,11 @@ def check_snapshot(root, products, changed, tool_root):
     if any(str(path) in policy_files for path in paths):
         paths = sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file())
     issues = check_files(root, paths, tool_root=tool_root)
+    from harness.documentation_impact import update_references
+    from harness.readme_maps import check_maps
+
+    issues.extend(update_references(root))
+    issues.extend(check_maps(root, inventory))
     issues.extend(python_check(root))
     for workspace, name in products:
         for issue in product_check(root / workspace, name):
@@ -145,6 +153,7 @@ def main():
             [
                 sys.executable,
                 "-I",
+                "-B",
                 str(root / "scripts/git_gate.py"),
                 "--snapshot",
                 json.dumps(selected),

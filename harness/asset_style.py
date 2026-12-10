@@ -27,7 +27,14 @@ def format_files(paths, write, checkout):
     shell = []
     failed = False
     for path in paths:
-        if path.is_symlink() or not path.is_file() or path.is_relative_to("watermark_console/assets/markdown-it"):
+        if (
+            path.is_symlink()
+            or not path.is_file()
+            or (
+                path.is_relative_to("watermark_console/assets/markdown-it")
+                or path.is_relative_to("watermark_console/assets/mermaid")
+            )
+        ):
             continue
         if path.suffix.lower() in {".js", ".cjs", ".mjs", ".css", ".html", ".json"}:
             web.append(path)

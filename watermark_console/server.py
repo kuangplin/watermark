@@ -1,5 +1,6 @@
 """Serve the local source explorer, bounded DuckDB previews and run evidence."""
 
+import ast
 import argparse
 import hashlib
 from contextlib import closing
@@ -9,7 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import os
+import re
 from pathlib import Path
+import subprocess
 import sqlite3
 from http.client import HTTPException
 from urllib.request import urlopen
@@ -26,30 +29,36 @@ from watermark_console.timeline import find_airflow_delivery, stage_timeline
 
 CONSOLE = Path(__file__).resolve().parent
 ROOT = CONSOLE.parent
-DIRECTORIES = {
-    "demo",
-    ".agents",
-    "adapters",
-    "contracts",
-    "controller",
-    "docs",
-    "watermark_console",
-    "harness",
-    "pipelines",
-    "tests",
-    "environment",
-    "scripts",
-}
-ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "pipe", "requirements.txt", ".sqlfluff", "watermark"}
-SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
 PAGE_SIZE = 40
+
+
+def source_outline(source):
+    """Index Python classes and functions in lexical order without executing the file."""
+    try:
+        root = ast.parse(source)
+    except SyntaxError:
+        return []
+    symbols = []
+
+    def visit(node, depth):
+        """Keep nesting depth for declarations inside classes and functions."""
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            symbols.append((node.name, node.lineno, depth))
+            depth += 1
+        for child in ast.iter_child_nodes(node):
+            visit(child, depth)
+
+    visit(root, 0)
+    return symbols
 
 
 def viewer_revision():
     """Fingerprint the assets used by the running console."""
     digest = hashlib.sha256()
-    for path in ("watermark.html", "assets/work-plan.js", "assets/watermark.js", "assets/watermark.css"):
-        digest.update((CONSOLE / path).read_bytes())
+    for asset in [CONSOLE / "watermark.html", *sorted((CONSOLE / "assets").rglob("*"))]:
+        if asset.suffix in {".js", ".css", ".html"} and asset.is_file():
+            stat = asset.stat()
+            digest.update(f"{asset.relative_to(CONSOLE)}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}".encode())
     return digest.hexdigest()
 
 
@@ -76,52 +85,90 @@ class Watermark:
         # Existing containers retain the environment from their original launch.
         self.airflow_url = os.environ.get("WATERMARK_AIRFLOW_URL", os.environ.get("LAB_AIRFLOW_URL"))
 
+    def checkout_paths(self):
+        """Index tracked and nonignored working files, including local Markdown work plans."""
+        listing = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(ROOT),
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+            ],
+            check=True,
+            capture_output=True,
+        )
+        files = {Path(os.fsdecode(name)) for name in listing.stdout.split(b"\0") if name}
+        files.update(path.relative_to(ROOT) for path in (ROOT / "docs/plans").glob("*.md"))
+        return files | {parent for path in files for parent in path.parents}
+
+    def visible_paths(self, name, checkout):
+        """Resolve overlay and checkout entries without traversing links or private Git metadata."""
+        rel = Path(name)
+        if rel.is_absolute() or ".." in rel.parts or ".git" in rel.parts:
+            return []
+        roots = []
+        if rel.parts[:1] in {("contracts",), ("pipelines",)} and rel.parts[:2] != (
+            "pipelines",
+            "common",
+        ):
+            roots.append(self.workspace)
+        if rel in checkout:
+            roots.append(ROOT)
+        return [
+            root / rel
+            for root in roots
+            if (root / rel).resolve() == root / rel and ((root / rel).is_file() or (root / rel).is_dir())
+        ]
+
     def source(self, name):
-        """Resolve a browsable path within the permitted workspace tree."""
-        parts = Path(name).parts
-        if not parts or name.startswith("/") or ".." in parts:
-            raise ValueError("Unknown repository path")
-        if name not in ROOT_FILES and (
-            parts[0] not in DIRECTORIES or any(p.startswith(".") or p == "__pycache__" for p in parts[1:])
-        ):
-            raise ValueError("Unknown repository path")
-        workspace_path = parts[0] in {"contracts", "pipelines"} and parts[:2] != ("pipelines", "common")
-        base = self.workspace if workspace_path else ROOT
-        if name == "pipelines" and not (base / name).exists():
-            base = ROOT
-        path = base / name
-        if path.resolve() != path or not path.exists():
+        """Open the same visible file that the tree lists."""
+        paths = self.visible_paths(name, self.checkout_paths())
+        if not name or not paths:
             raise ValueError("Repository path is unavailable")
-        if (
-            path.is_file()
-            and name not in ROOT_FILES
-            and path.suffix not in SUFFIXES
-            and not (
-                parts[0] == "environment"
-                and (path.suffix in {".sh", ".env"} or path.name == "Dockerfile")
-                or parts[0] == "watermark_console"
-                and path.suffix in {".html", ".js", ".css"}
-                or name == "environment/Dockerfile.dockerignore"
-                or name == "scripts/install-runtime"
-            )
-        ):
-            raise ValueError("Unsupported source file")
-        return path
+        return paths[0]
 
     def tree(self, name):
-        """List visible workspace entries beneath the selected directory."""
-        candidates = sorted(p.name for p in self.source(name).iterdir()) if name else sorted(DIRECTORIES | ROOT_FILES)
-        if name == "pipelines" and "common" not in candidates:
-            candidates.append("common")
+        """Merge checkout entries with installed product files for the selected folder."""
+        checkout = self.checkout_paths()
+        parent = Path(name)
+        children = {path for path in checkout if path.parent == parent and path != parent}
+        if not name:
+            children.update([Path("contracts"), Path("pipelines")])
+        else:
+            paths = self.visible_paths(name, checkout)
+            if not paths or not paths[0].is_dir():
+                raise ValueError("Repository directory is unavailable")
+            if paths[0] == self.workspace / parent and self.workspace != ROOT:
+                children.update(
+                    parent / item.name
+                    for item in paths[0].iterdir()
+                    if not item.name.startswith(".") and item.name != "__pycache__"
+                )
         result = []
-        for item in candidates:
-            child = f"{name}/{item}" if name else item
-            try:
-                path = self.source(child)
-            except ValueError:
+        for child in children:
+            paths = self.visible_paths(str(child), checkout)
+            if paths:
+                result.append({"path": str(child), "folder": paths[0].is_dir()})
+        return sorted(result, key=lambda item: (not item["folder"], item["path"]))
+
+    def plans(self):
+        """Return the readable work plans and their text in one consistent picker snapshot."""
+        directory = ROOT / "docs/plans"
+        result = {}
+        if directory.resolve() != directory:
+            return result
+        for path in sorted(directory.glob("*.md")):
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", path.stem) or path.is_symlink() or not path.is_file():
                 continue
-            result.append({"path": child, "folder": path.is_dir()})
-        return sorted(result, key=lambda p: (not p["folder"], p["path"]))
+            try:
+                result[path.stem] = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                continue
+        return result
 
     def inputs(self, selected, table):
         """Preview an explicit source or the selected scheduled product's input."""
@@ -129,14 +176,21 @@ class Watermark:
 
     def tables(self, table, offset):
         """Read warehouse metadata and a bounded page of selected rows."""
-        from adapters.duckdb_analytics import quote
+        from adapters.duckdb_analytics import connect, quote
 
         if offset < 0 or offset > 2147483647:
             raise ValueError("Invalid row offset")
-        result = dict(database=self.database.name, tables=[], table=None, columns=[], rows=[], offset=offset)
+        result = dict(
+            database=self.database.name,
+            tables=[],
+            table=None,
+            columns=[],
+            rows=[],
+            offset=offset,
+        )
         if not self.database.is_file():
             return dict(result, message="Waiting for the first publication in this database.")
-        with duckdb.connect(str(self.database), read_only=True, config={"enable_external_access": "false"}) as con:
+        with connect(self.database, read_only=True) as con:
             con.begin()
             tables = [
                 r[0]
@@ -170,7 +224,14 @@ class Watermark:
                 for index in blob_indices:
                     if row[index] is not None:
                         row[index] = f"[{row[index]} bytes]"
-            return dict(result, tables=tables, table=table, columns=cols, more=len(rows) > PAGE_SIZE, rows=preview)
+            return dict(
+                result,
+                tables=tables,
+                table=table,
+                columns=cols,
+                more=len(rows) > PAGE_SIZE,
+                rows=preview,
+            )
 
     def deliveries(self, run="", *, dag_id="", dag_run_id=""):
         """Look up delivery evidence by run or Airflow task identity."""
@@ -206,7 +267,10 @@ class Watermark:
     def task_logs(self, run, execution, offset):
         """Page through Airflow task files belonging to this recorded stage execution."""
         events = read_events(self.journal, run=run) if run and execution else []
-        ref = next((e["airflow"] for e in events if e.get("execution_id") == execution and e.get("airflow")), None)
+        ref = next(
+            (e["airflow"] for e in events if e.get("execution_id") == execution and e.get("airflow")),
+            None,
+        )
         if not ref or offset < 0:
             raise ValueError("Unknown task execution or log offset")
         root = Path(os.environ["AIRFLOW_HOME"]) / "logs"
@@ -277,9 +341,11 @@ class Handler(BaseHTTPRequestHandler):
         self.watermark = watermark
         super().__init__(*args, **kwargs)
 
-    def send_content(self, content, mime, status=200):
+    def send_content(self, content, mime, status=200, etag=None):
         """Write the status, MIME type and bytes for one response."""
         self.send_response(status)
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
@@ -289,7 +355,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_json(self, value, status=200):
         """Encode a console result as JSON and return its HTTP status."""
-        self.send_content(json.dumps(value, default=str, allow_nan=False).encode(), "application/json", status)
+        self.send_content(
+            json.dumps(value, default=str, allow_nan=False).encode(),
+            "application/json",
+            status,
+        )
 
     def do_GET(self):
         """Dispatch local requests to assets or read-only inspection endpoints."""
@@ -303,16 +373,42 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/viewer-revision":
                 self.send_json(viewer_revision())
             elif url.path == "/api/watermark":
-                self.send_json({"airflow": self.watermark.airflow_url, "database": self.watermark.database.name})
+                self.send_json(
+                    {
+                        "airflow": self.watermark.airflow_url,
+                        "database": self.watermark.database.name,
+                    }
+                )
             elif url.path == "/api/airflow":
                 address = self.watermark.airflow_url
                 ready = bool(address) and airflow_ready()
                 runs = recent(os.environ["AIRFLOW_HOME"]) if ready else []
                 self.send_json({"url": address, "ready": ready, "runs": runs})
+            elif url.path == "/api/plans":
+                self.send_json(self.watermark.plans())
             elif url.path == "/api/tree":
                 self.send_json(self.watermark.tree(path))
             elif url.path == "/api/source":
-                self.send_content(self.watermark.source(path).read_bytes(), "text/plain; charset=utf-8")
+                with self.watermark.source(path).open("rb") as stream:
+                    stat = os.fstat(stream.fileno())
+                    etag = f'"{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"'
+                    if self.headers.get("If-None-Match") == etag:
+                        self.send_response(HTTPStatus.NOT_MODIFIED)
+                        self.send_header("ETag", etag)
+                        self.end_headers()
+                        return
+                    contents = stream.read()
+                if path.endswith(".png") and contents.startswith(b"\x89PNG\r\n\x1a\n"):
+                    self.send_content(contents, "image/png", etag=etag)
+                elif query.get("outline") == ["1"] and path.endswith(".py"):
+                    source = contents.decode("utf-8")
+                    self.send_content(
+                        json.dumps({"text": source, "symbols": source_outline(source)}).encode(),
+                        "application/json",
+                        etag=etag,
+                    )
+                else:
+                    self.send_content(contents, "text/plain; charset=utf-8", etag=etag)
             elif url.path == "/api/inputs":
                 self.send_json(self.watermark.inputs(query.get("source", [""])[0], query.get("table", [""])[0]))
             elif url.path == "/api/database":
@@ -325,10 +421,25 @@ class Handler(BaseHTTPRequestHandler):
                         dag_run_id=query.get("dag_run_id", [""])[0],
                     )
                 )
+            elif url.path == "/api/sla":
+                from pipelines.common.sla_monitor import status_page
+
+                self.send_json(
+                    status_page(
+                        self.watermark.source_data,
+                        product=query.get("product", [""])[0],
+                        state=query.get("state", ["open"])[0],
+                        scope=query.get("scope", [""])[0],
+                        cursor=query.get("cursor", [""])[0],
+                        limit=int(query.get("limit", ["40"])[0]),
+                    )
+                )
             elif url.path == "/api/task-logs":
                 self.send_json(
                     self.watermark.task_logs(
-                        query.get("run", [""])[0], query.get("execution", [""])[0], int(query.get("offset", ["0"])[0])
+                        query.get("run", [""])[0],
+                        query.get("execution", [""])[0],
+                        int(query.get("offset", ["0"])[0]),
                     )
                 )
             elif url.path == "/api/builds":
@@ -341,6 +452,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path in {
                 "/watermark",
                 "/assets/markdown-it/markdown-it.umd.min.js",
+                "/assets/mermaid/mermaid.min.js",
                 "/assets/watermark.js",
                 "/assets/work-plan.js",
                 "/assets/watermark.css",
@@ -365,7 +477,11 @@ def main():
     parser.add_argument("--workspace", default=ROOT, type=Path)
     parser.add_argument("--journal", type=Path)
     parser.add_argument(
-        "--source", action="append", type=Path, default=[], help="Repeat for each local source to inspect"
+        "--source",
+        action="append",
+        type=Path,
+        default=[],
+        help="Repeat for each local source to inspect",
     )
     parser.add_argument("--bind", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=58173)

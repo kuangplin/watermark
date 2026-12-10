@@ -13,7 +13,7 @@ An approved contract defines the meaning of a source row, what one result row re
 
 Author contracts and manifests in YAML. Each listed field is required. Use integer literals for BIGINT and true or false for BOOLEAN. Quote ISO dates, numeric-looking strings, and strings such as "yes" or "on" to preserve their text type. Comments are welcome. Duplicate mapping keys and YAML aliases fail validation. Existing JSON contracts and manifests remain readable. New registrations write YAML. A workspace must contain a single definition for each contract and manifest. Empty text is a value. Source headers must match the declared field names. CSV and SQLite map by column name. Each simulated Pub/Sub line contains a nonempty string `message_id` and a `data` object with the input fields. Transport message IDs can change across redeliveries, so identity comes from the contract key.
 
-The optional `corrections` mapping names the revision and update-time columns. Trusted chooses the highest revision per key and uses the latest source update time to break ties. Different payloads tied on both fields reject the delivery. The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) includes exact output examples and named rejection cases. Its optional `schedule` selects hourly UTC capture.
+The optional `corrections` mapping names the revision and update-time columns. Trusted chooses the highest revision per key and uses the latest source update time to break ties. Different payloads tied on both fields reject the delivery. The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) includes exact output examples and named rejection cases. Its optional `schedule` selects hourly Eastern capture. The contract checks that the five-field cron expression produces a scheduled interval and that the timezone names an IANA zone.
 
 ## Find and edit a version 2 product
 
@@ -88,3 +88,52 @@ rejections:
 ```
 
 The verifier establishes the baseline report first. It confirms the named failure using the delivery journal, then checks the refined rows and publication markers still match the baseline. An unexpected success or a different failure fails acceptance.
+
+### Airflow retries by layer
+
+Each product layer may declare a retry policy in its own `layer.yaml`. The release installer embeds the verified settings in that layer's Airflow DAG. For example:
+
+```yaml
+retry:
+  count: 3
+  delay_seconds: 30
+  exponential_backoff: true
+```
+
+Each field is optional. Defaults are two retries after the initial attempt, a 20-second delay and fixed spacing. Zero retries gives one attempt. Both execution and successor-trigger tasks inherit the layer policy. The successor still requires upstream success and receives the original delivery token.
+
+### File arrival and completion deadlines
+
+On a product contract or an individual layer, `sla: {deadline_seconds: 900}` sets a completion objective relative to the scheduled interval end. The product completes when refined commits. Missing the objective raises an incident, and subsequent completion records recovery.
+
+For a raw file source, declare an arrival deadline separately in its layer YAML:
+
+```yaml
+file_watch:
+  pattern: equipment-%Y%m%d.csv
+  deadline_seconds: 300
+  on_late: wait
+```
+
+A producer writes a temporary file and atomically renames it to the final basename in `$WATERMARK_DATA/inbox/<product>/`. The pattern uses the scheduled interval end in UTC. Choose enough date and time fields to distinguish each scheduled delivery. The default `wait` keeps the interval eligible after it is late. Set `fail` for a hard cutoff. The watcher can only attest to an arrival it observed. An immutable captured copy supplies subsequent retries. SQLite outbox sources use their checkpoint route.
+
+The monitor runs independently of DAG tasks. On first enrollment it watches the latest scheduled boundary, then tracks subsequent intervals across restarts. See [incident delivery](alerts.md) for local records, channel settings and delivery guarantees.
+
+Airflow runs one active interval per layer DAG. An indefinitely waiting raw interval can delay later raw runs for that product. The independent monitor still tracks their deadlines. Airflow uses catchup disabled, so review missed intervals explicitly when recovering an extended scheduling outage.
+
+<!-- watermark:interface:start -->
+## Contract field reference
+
+| Object | Required fields | Optional fields |
+|---|---|---|
+| `case` | `deliveries`, `expected`, `name` | None |
+| `contract` | `cases`, `columns`, `id`, `intent`, `key`, `output`, `source`, `version` | `corrections`, `rejections`, `schedule`, `sla` |
+| `corrections` | `revision`, `updated_at` | None |
+| `output` | `columns`, `key` | None |
+| `rejection` | `baseline`, `check`, `delivery`, `name`, `stage` | None |
+| `schedule` | `cron`, `timezone` | None |
+| `sla` | `deadline_seconds` | None |
+| `source` | `kind` | `table` |
+
+Column types are `BIGINT`, `BOOLEAN`, `DATE`, `VARCHAR`.
+<!-- watermark:interface:end -->

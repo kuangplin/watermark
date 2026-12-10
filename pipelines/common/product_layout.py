@@ -1,9 +1,10 @@
 """Version-two product bundles and their contract-derived, layer-local definitions."""
 
 import json
+import re
 from pathlib import Path
 
-from harness.contracts import identifier, mapping, modules, read_contract, validate
+from harness.contracts import check_deadline, validate_sla, identifier, mapping, modules, read_contract, validate
 from harness.metadata import equivalent, parse_yaml, resolve_file, yaml_text
 
 
@@ -112,11 +113,57 @@ def effective_layer_sql(contract, stage, metadata, ddl_text, checks_text):
     return effective
 
 
+def layer_retry(metadata):
+    """Validate optional task retry overrides before admitting a layer to a release."""
+    policy = metadata.get("retry", {})
+    if not isinstance(policy, dict) or set(policy) - {"count", "delay_seconds", "exponential_backoff"}:
+        raise ValueError("Invalid layer retry settings")
+    for key, minimum in (("count", 0), ("delay_seconds", 1)):
+        if key in policy and (type(policy[key]) is not int or policy[key] < minimum):
+            raise ValueError(f"retry.{key} must be an integer >= {minimum}")
+    if "exponential_backoff" in policy and type(policy["exponential_backoff"]) is not bool:
+        raise ValueError("retry.exponential_backoff must be boolean")
+    return policy
+
+
+def validate_expectations(contract, stage, metadata):
+    """Admit deadlines and interval-named file watches only on compatible input layers."""
+    if "sla" in metadata:
+        validate_sla(metadata["sla"])
+    if "file_watch" not in metadata:
+        return
+    if stage != "raw" or contract["source"]["kind"] == "sqlite":
+        raise ValueError("file_watch requires a raw file source")
+    watch = metadata["file_watch"]
+    mapping(watch, ["pattern", "deadline_seconds"], "file_watch", ["on_late"])
+    check_deadline(watch, "file_watch")
+    pattern = watch["pattern"]
+    if (
+        not isinstance(pattern, str)
+        or not re.fullmatch(r"(?:[a-zA-Z0-9_.-]|%[YmdHMSj])+", pattern)
+        or pattern in (".", "..")
+    ):
+        raise ValueError("file_watch.pattern must be a basename using supported UTC date fields")
+    if watch.get("on_late", "wait") not in ("wait", "fail"):
+        raise ValueError("file_watch.on_late must be wait or fail")
+
+
+def dag_source(name, stage, schedule, retry=None, file_watch=None):
+    """Render a standalone scheduler entry point from verified metadata."""
+    options = f"    retry={retry!r},\n" if retry else ""
+    if file_watch:
+        options += f"    file_watch={file_watch!r},\n"
+    arguments = "\n".join(f"        {json.dumps(key)}: {json.dumps(value)}," for key, value in schedule.items())
+    return (
+        f'"""Airflow DAG for the {stage}_{name} product."""\n\n'
+        "from pipelines.common.product_dags import make_dag\n\n"
+        f'dag = make_dag(\n    "{name}",\n    "{stage}",\n    {{\n{arguments}\n    }},\n{options})\n'
+    )
+
+
 def generated_files(contract, schemas=None):
     """Return the factory-owned definitions. Workers author the two downstream SELECTs."""
     validate(contract)
-    if contract["version"] != 2:
-        raise ValueError("Layer product definitions require a version 2 contract")
     name = contract["id"]
     index = {"version": 2, "pipeline": name, "contract": f"contracts/{name}/contract.yaml", "layers": {}}
     files = {}
@@ -141,12 +188,7 @@ def generated_files(contract, schemas=None):
             )
         else:
             schedule = {"upstream_dag": f"{name}_{previous}", "on": "success"}
-        arguments = "\n".join(f"        {json.dumps(key)}: {json.dumps(value)}," for key, value in schedule.items())
-        files[f"{folder}/dag.py"] = (
-            f'"""Airflow DAG for the {table} product."""\n\n'
-            "from pipelines.common.product_dags import make_dag\n\n"
-            f'dag = make_dag(\n    "{name}",\n    "{stage}",\n    {{\n{arguments}\n    }},\n)\n'
-        )
+        files[f"{folder}/dag.py"] = dag_source(name, stage, schedule)
         files[metadata] = yaml_text(
             {
                 "version": 2,
@@ -221,6 +263,11 @@ def read_files(root, contract, *, initialize=False, require_models=True):
             stage = defined["layer"]
             defined["schema"] = layer_schema(contract, stage, metadata)
             metadata.setdefault("schema", defined["schema"])
+            validate_expectations(contract, stage, metadata)
+            metadata.pop("sla", None)
+            metadata.pop("file_watch", None)
+            layer_retry(metadata)
+            metadata.pop("retry", None)
             layer_checks(metadata)
             metadata.pop("custom_checks", None)
             matches = equivalent(metadata, defined)

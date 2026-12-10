@@ -1,5 +1,10 @@
 """Compile model SQL and execute analytical warehouse operations in DuckDB."""
 
+from contextlib import contextmanager, ExitStack
+import fcntl
+import os
+from pathlib import Path
+
 import duckdb
 import sqlglot
 from sqlglot import exp
@@ -68,18 +73,28 @@ def checked_select(text, output, expected):
     return query.sql(dialect="duckdb", comments=False)
 
 
-def connect(db):
-    """Open a resource-limited DuckDB connection with external access disabled."""
-    return duckdb.connect(
-        str(db),
-        config={
-            "enable_external_access": "false",
-            "threads": "1",
-            "memory_limit": "256MB",
-            "allow_unsigned_extensions": "false",
-            "lock_configuration": "true",
-        },
-    )
+@contextmanager
+def connect(db, *, read_only=False):
+    """Hold the warehouse gate until the restricted DuckDB connection closes."""
+    with ExitStack() as stack:
+        if str(db) != ":memory:":
+            gate = Path(str(Path(db).resolve()) + ".product.lock")
+            descriptor = os.open(gate, os.O_RDONLY | os.O_CREAT, 0o666)
+            stack.callback(os.close, descriptor)
+            fcntl.flock(descriptor, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+        connection = duckdb.connect(
+            str(db),
+            read_only=read_only,
+            config={
+                "enable_external_access": "false",
+                "threads": "1",
+                "memory_limit": "256MB",
+                "allow_unsigned_extensions": "false",
+                "lock_configuration": "true",
+            },
+        )
+        stack.callback(connection.close)
+        yield connection
 
 
 def scalar(con, sql):
@@ -154,7 +169,7 @@ def reconcile_publication(database, runs):
     if not runs:
         return
     try:
-        with duckdb.connect(str(database), read_only=True, config={"enable_external_access": "false"}) as reader:
+        with connect(database, read_only=True) as reader:
             reader.begin()
             exists = scalar(
                 reader,
@@ -182,7 +197,7 @@ def reconcile_publication(database, runs):
                     [[run["run"] for run in runs]],
                 ).fetchall()
                 layers = {(run_id, product, stage): status for run_id, product, stage, status in records}
-    except duckdb.Error:
+    except (OSError, duckdb.Error):
         for run in runs:
             run.update(publication="unconfirmed", evidence="Publication marker unavailable")
         return

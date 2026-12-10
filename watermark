@@ -15,7 +15,7 @@ viewer_port=${WATERMARK_PORT:-58175}
 airflow_port=${WATERMARK_AIRFLOW_PORT:-8080}
 case "$command_name" in
     help | --help | -h)
-        echo "Usage: ./watermark [up|status|verify|logs|password|stop|sleep]. See docs/setup.md."
+        echo "Usage: ./watermark [up|upgrade|status|verify|logs|password|stop|sleep]. See docs/setup.md."
         exit 0
         ;;
 esac
@@ -46,7 +46,7 @@ if [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}" ] && [ "$(uname -s)" = Darwin ] &&
             profile=$legacy
         fi
     fi
-    if [ "$command_name" = up ] && ! colima status --profile "$profile" >/dev/null 2>&1; then
+    if { [ "$command_name" = up ] || [ "$command_name" = upgrade ]; } && ! colima status --profile "$profile" >/dev/null 2>&1; then
         colima start --profile "$profile" --cpu 2 --memory 4 --disk 20 --vm-type vz --runtime docker --kubernetes=false
     fi
     export DOCKER_CONTEXT=colima-$profile
@@ -71,28 +71,73 @@ guard() {
     fi
 }
 case "$command_name" in
-    up)
+    up | upgrade)
         docker info >/dev/null
-        if docker inspect "$instance" >/dev/null 2>&1; then
-            guard
-            docker start "$instance" >/dev/null
+        if command -v sha256sum >/dev/null; then
+            digest() { sha256sum; }
         else
-            # A tiny build context excludes host virtualenvs, job state and source data.
+            digest() { shasum -a 256; }
+        fi
+        runtime_key=$({
+            echo "$AIRFLOW_IMAGE"
+            digest <"$root/environment/Dockerfile"
+            digest <"$root/requirements.txt"
+        } | digest | cut -d' ' -f1)
+        replace=false
+        create=true
+        if docker container inspect "$instance" >/dev/null 2>&1; then
+            guard
+            installed=$(docker inspect -f '{{index .Config.Labels "watermark.runtime"}}' "$instance")
+            if [ "$installed" = "$runtime_key" ]; then
+                create=false
+                docker start "$instance" >/dev/null
+            elif [ "$command_name" = upgrade ]; then
+                previous_id=$(docker inspect -f '{{.Id}}' "$instance")
+                volume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/airflow"}}{{.Name}}{{end}}{{end}}' "$instance")
+                if [ "$volume" != "$instance-home" ]; then
+                    echo "Expected named volume $instance-home at /opt/airflow. Inspect the instance mounts before upgrading." >&2
+                    exit 1
+                fi
+                # Preserve the previous host ports even when the container is stopped.
+                viewer_port=$(docker inspect -f '{{(index (index .HostConfig.PortBindings "58175/tcp") 0).HostPort}}' "$instance")
+                airflow_port=$(docker inspect -f '{{(index (index .HostConfig.PortBindings "8080/tcp") 0).HostPort}}' "$instance")
+                old_data=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$instance" | sed -n 's/^WATERMARK_DATA=//p')
+                if [ -z "$old_data" ]; then
+                    old_data=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$instance" | sed -n 's/^LAB_DATA=//p')
+                fi
+                if [ -n "$old_data" ]; then export WATERMARK_DATA="$old_data"; fi
+                replace=true
+            else
+                echo "Runtime image differs from this checkout. Run ./watermark upgrade with the same instance and Docker context to retain its volume." >&2
+                exit 1
+            fi
+        fi
+        if [ "$create" = true ]; then
+            # Build first so a failed dependency installation leaves the old service running.
             build_dir=$(mktemp -d)
             trap 'rm -rf "$build_dir"' EXIT
             cp "$root/environment/Dockerfile" "$root/requirements.txt" "$build_dir/"
             DOCKER_BUILDKIT=0 docker build --build-arg "AIRFLOW_IMAGE=$AIRFLOW_IMAGE" \
                 -t "$instance:local" "$build_dir"
+            if [ "$replace" = true ]; then
+                previous="$instance-previous-$(echo "$previous_id" | cut -c1-12)"
+                docker stop "$previous_id" >/dev/null
+                docker rename "$previous_id" "$previous"
+                echo "Retained stopped container $previous and named volume $instance-home."
+            fi
             # A recreated container can still have an existing volume; let startup locate its data.
             if ! docker volume inspect "$instance-home" >/dev/null 2>&1; then
                 export WATERMARK_DATA="${WATERMARK_DATA:-/opt/airflow/watermark}"
             fi
-            docker run -d --name "$instance" --label "watermark.checkout=$root" \
+            docker run -d --name "$instance" --label "watermark.checkout=$root" --label "watermark.runtime=$runtime_key" \
                 -p "127.0.0.1:$viewer_port:58175" -p "127.0.0.1:$airflow_port:8080" \
                 --mount "type=bind,source=$root,target=/opt/factory,readonly" \
                 --mount "type=volume,source=$instance-home,target=/opt/airflow" \
                 -e AIRFLOW__CORE__LOAD_EXAMPLES=False -e AIRFLOW__CORE__PARALLELISM=1 \
                 -e AIRFLOW__API__WORKERS=1 -e AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES=1 \
+                -e WATERMARK_ALERT_SLACK_WEBHOOK_URL -e WATERMARK_ALERT_TEAMS_WEBHOOK_URL \
+                -e WATERMARK_ALERT_SMTP_HOST -e WATERMARK_ALERT_SMTP_PORT -e WATERMARK_ALERT_EMAIL_FROM \
+                -e WATERMARK_ALERT_EMAIL_TO -e WATERMARK_ALERT_SMTP_USERNAME -e WATERMARK_ALERT_SMTP_PASSWORD \
                 -e PYTHONDONTWRITEBYTECODE=1 -e WATERMARK_DATA \
                 -e "WATERMARK_CONSOLE_PORT=$viewer_port" -e "WATERMARK_AIRFLOW_URL=http://127.0.0.1:$airflow_port" \
                 "$instance:local" bash /opt/factory/environment/start.sh

@@ -63,21 +63,19 @@ def _raw_committed(database, product, delivery, release_id, digest):
     """Check the warehouse for the committed raw delivery."""
     if not database.exists():
         return False
-    with open(str(database) + ".product.lock", "a+b") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        with connect(database) as con:
-            stages = con.execute("""SELECT count(*) FROM information_schema.tables
-                WHERE table_schema='watermark_state' AND table_name='stages'""").fetchone()[0]
-            if not stages:
-                return False
-            return bool(
-                con.execute(
-                    """SELECT 1 FROM watermark_state.deliveries d
-                JOIN watermark_state.stages s USING(run_id)
-                WHERE d.product=? AND d.delivery=? AND d.release_id=? AND s.stage='raw' AND sha256(d.payload)=?""",
-                    [product, delivery, release_id, digest],
-                ).fetchone()
-            )
+    with connect(database, read_only=True) as con:
+        stages = con.execute("""SELECT count(*) FROM information_schema.tables
+            WHERE table_schema='watermark_state' AND table_name='stages'""").fetchone()[0]
+        if not stages:
+            return False
+        return bool(
+            con.execute(
+                """SELECT 1 FROM watermark_state.deliveries d
+            JOIN watermark_state.stages s USING(run_id)
+            WHERE d.product=? AND d.delivery=? AND d.release_id=? AND s.stage='raw' AND sha256(d.payload)=?""",
+                [product, delivery, release_id, digest],
+            ).fetchone()
+        )
 
 
 def _freeze(source, contract, spec, low, batch_path):
