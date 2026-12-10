@@ -1,20 +1,18 @@
-# Verify Watermark’s scheduled deliveries and operator views
+# How to maintain a work plan
 
-- [x] Pin verified SQL, contract, and input to each scheduled run
-  Mutation and retry published 24. Corrupt contract, SQL, or input failed before any rows landed.
-- [x] Reconcile publication status in the viewer and CLI
-  Process exits before and after the real DuckDB commit produced matching status in both interfaces.
-- [x] Follow the selected scheduled run through completion
-  Three regression cases passed, including 20 newer manual runs and a failed selected run.
-- [x] Bound memory use in binary table previews
-  Eight 1 MiB payloads crossed into Python as eight integer lengths.
-- [x] Remove the unused file-description panel
-  Folder listings, source rendering, and Markdown previews passed the explorer check.
-- [x] Apply Watermark’s palette to native Airflow
-  A fresh container rendered the configured palette and opened the scheduled task logs.
-- [x] Add the floating work plan to the actual viewer
-  Dragged and minimized the panel, reopened at the same position, then reloaded alongside native Airflow.
-- [x] Verify the combined changes in a fresh clone and restart Watermark
-  All 50 tests passed. A fresh Airflow run recorded the pinned release and input, committed, and returned the expected rows.
-- [x] Roll out Watermark naming across the checkout and local runtime
-  Fresh and existing installations both verified their scheduled DuckDB rows through the renamed launcher. The existing delivery ID was preserved.
+Before a multi-step change, the coordinating agent creates a new Markdown file under `docs/plans/` with a unique task name such as `add-weather-source-20261209.md`. Use lowercase letters, digits and hyphens. Create the file exclusively or choose a different name if it exists. These local files survive a restart and Git ignores them. A new clone starts empty.
+
+Give the file a heading naming the outcome. Write the steps and their acceptance checks before editing code. Update the matching step when work begins, a blocker appears, or a check produces evidence. For example:
+
+```markdown
+# Import weather observations
+- [~] Prove a replay preserves the daily total
+  Run the same delivery twice and compare the published rows.
+- [ ] Check an interrupted publication
+```
+
+The markers mean planned `[ ]`, working `[~]`, blocked `[!]` and verified `[x]`. Put evidence beneath each step, indented by two spaces.
+
+At handoff, give the next agent the exact plan path. Resume only the plan for that task. For a separate task, start a fresh file. Each coordinator updates its own file. The floating panel shows a single plan at a time. When several plans are open, select one by name. Its URL can be shared within the same checkout.
+
+After reporting completion, retain durable results in the relevant tests, documentation or verification receipt, then remove only that task's plan. Leave blocked or interrupted plans in place for resumption.

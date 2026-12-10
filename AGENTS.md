@@ -2,7 +2,7 @@
 
 For a fresh checkout, start with the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
-For multi-step repository changes, read [the work plan](docs/PLAN.md) before editing. When resuming work, check the latest evidence and continue the relevant unfinished step. For a new task, write its intended steps and acceptance checks before starting. The coordinating agent maintains the checklist when work is delegated. Update that file when work starts, a blocker appears, or a check supplies evidence. Watermark reads it directly. Step markers are `[ ]` planned, `[~]` active, `[!]` blocked, and `[x]` verified. Indent a short evidence or next-action line beneath each step.
+For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Start a separate local checklist for each task, record its path at handoff, and resume that same file. The coordinating agent records evidence and removes its checklist after completion.
 
 | Task | Start here |
 |---|---|

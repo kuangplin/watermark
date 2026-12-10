@@ -25,8 +25,8 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 ├── README.md
 ├── AGENTS.md                 Agent entry points for this repository
 ├── .agents/skills/           Setup, intake, and diagnostics procedures
-├── pipe                      Pipeline command launcher
-├── cli.py                    Pipeline command implementations
+├── pipe                      Shell entry point that starts cli.py with the checkout’s Python
+├── cli.py                    Parses pipeline commands and calls the controller or harness
 ├── controller/               Build jobs, candidate snapshots, receipts, and installation
 ├── factory_core/             Delivery sequence and the interfaces it requires
 ├── adapters/                 Source readers, DuckDB implementation, and coding workers

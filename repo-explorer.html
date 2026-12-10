@@ -23,7 +23,7 @@
 <div class="panelbody" id="activity"></div></section></div></main><footer><span id="source-status"></span><span id="sync-status"></span></footer>
 <section id="work-plan" role="region" aria-label="Work plan" hidden>
 <div class="plan-bar"><button id="plan-move" type="button" aria-label="Move work plan, drag or use arrow keys">⠿　Work plan</button><button id="plan-close" type="button" aria-label="Minimize work plan">Minimize</button></div>
-<div class="plan-content"><h2 id="plan-goal">Work plan</h2><p id="plan-status" aria-live="polite">Loading…</p><ol id="plan-steps"></ol><a href="?file=docs%2FPLAN.md">Open plan file ↗</a></div>
+<div class="plan-content"><select id="plan-choice" aria-label="Choose a work plan" hidden></select><h2 id="plan-goal">Work plan</h2><p id="plan-status" aria-live="polite">Loading…</p><ol id="plan-steps"></ol><a id="plan-file" hidden>Open plan file ↗</a></div>
 </section><script src="assets/markdown-it/markdown-it.umd.min.js"></script><script>
 const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'examples', 'factory_core', 'harness', 'pipelines', 'tests', 'environment', 'scripts']);
 const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'viewer.py', 'pipe', 'watermark', 'requirements.txt', '.sqlfluff']);

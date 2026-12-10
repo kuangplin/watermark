@@ -59,13 +59,66 @@
       save();
     }
   };
-  let previous, reading = false;
+  const choice = document.getElementById('plan-choice');
+  const fileLink = document.getElementById('plan-file');
+  const goalLabel = document.getElementById('plan-goal');
+  let previous, request = 0, optionsKey;
+  function selectPlan(name) {
+    const url = new URL(location.href);
+    if (name) url.searchParams.set('plan', name);
+    else url.searchParams.delete('plan');
+    history.replaceState(null, '', url);
+  }
+  function clear(message) {
+    previous = undefined;
+    goalLabel.textContent = 'Work plan';
+    status.textContent = message;
+    toggle.textContent = 'Work plan';
+    list.replaceChildren();
+    fileLink.hidden = true;
+    fileLink.removeAttribute('href');
+    place();
+  }
+  choice.onchange = () => {
+    selectPlan(choice.value);
+    clear('Loading…');
+    update();
+  };
   async function update() {
-    if (reading) return;
-    reading = true;
+    const seq = ++request;
     try {
-      const content = await getText('docs/PLAN.md');
-      if (previous === content) return;
+      const response = await fetch('/api/tree?path=docs/plans', {cache: 'no-store'});
+      if (!response.ok) throw Error('Plan directory unavailable');
+      const entries = await response.json();
+      if (seq !== request) return;
+      const names = entries.filter(entry => !entry.folder && /^docs\/plans\/[a-z0-9][a-z0-9-]*\.md$/.test(entry.path))
+        .map(entry => entry.path.split('/').pop().slice(0, -3));
+      const key = JSON.stringify(names);
+      if (key !== optionsKey) {
+        choice.replaceChildren(new Option('Choose a work plan', ''), ...names.map(name => new Option(name, name)));
+        optionsKey = key;
+      }
+      let selected = new URL(location.href).searchParams.get('plan');
+      if (!selected && names.length === 1) {
+        selected = names[0];
+        selectPlan(selected);
+      }
+      const exists = names.includes(selected);
+      choice.hidden = !names.length || (exists && names.length === 1);
+      choice.value = exists ? selected : '';
+      if (!exists) {
+        clear(selected ? 'This plan is closed or unavailable.' : names.length ? 'Choose a task to view its steps.' : 'No active work plan.');
+        return;
+      }
+      const path = 'docs/plans/' + selected + '.md';
+      const content = await getText(path);
+      if (seq !== request) return;
+      const current = selected + ':' + content;
+      if (previous === current) return;
+      const sourceUrl = new URL(location.href);
+      sourceUrl.searchParams.set('file', path);
+      fileLink.href = sourceUrl.href;
+      fileLink.hidden = false;
       const steps = [];
       let goal = 'Work plan';
       for (const line of content.split(/\r?\n/)) {
@@ -93,14 +146,12 @@
         }
         return li;
       }));
-      previous = content;
+      previous = current;
       place();
     } catch {
-      previous = undefined;
-      status.textContent = 'Plan unavailable · retrying';
+      if (seq !== request) return;
+      clear('Plan unavailable · retrying');
       toggle.textContent = 'Work plan · offline';
-    } finally {
-      reading = false;
     }
   }
   place();
