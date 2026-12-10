@@ -120,26 +120,64 @@
     pane.replaceChildren(...rows);
   }
 
-  function renderAirflow(data) {
-    const native = byId('airflow-view');
+  const expand = byId('airflow-expand');
+  const runList = byId('dag-runs');
+  let selectedRun = null;
+
+  function showAirflow(expanded, url) {
     const frame = byId('airflow-frame');
-    const history = byId('dag-runs');
+    if (expanded && (url || !frame.hasAttribute('src'))) {
+      frame.src = url || byId('airflow-link').href;
+    }
+    document.querySelector('main').classList.toggle('airflow-expanded', expanded);
+    byId('airflow-viewport').hidden = !expanded;
+    runList.hidden = expanded;
+    expand.setAttribute('aria-expanded', String(expanded));
+    expand.textContent = expanded ? 'Restore panes' : 'Expand';
+  }
+
+  function renderAirflow(data) {
     const link = byId('airflow-link');
-    native.disabled = !data.url;
+    expand.disabled = !data.url;
     link.hidden = !data.url;
     if (data.url) link.href = data.url + '/dags/pipeline_delivery/runs';
-    const viewport = byId('airflow-viewport');
-    viewport.hidden = !data.url || native.value !== 'ui';
-    history.hidden = !viewport.hidden;
-    if (!viewport.hidden && frame.src !== link.href) frame.src = link.href;
     if (!changed('dag-runs', data)) return;
-    if (!data.url) { history.textContent = 'Start the scheduled lab with ./lab up.'; return; }
-    if (!data.runs.length) { history.textContent = 'Waiting for the first scheduled DAG run…'; return; }
-    history.replaceChildren(...data.runs.map(r => entry(
-      r.start_date ? r.start_date.replace(' ', 'T') + 'Z' : null,
-      r.run_type + ' · ' + r.state,
-      [r.run_id, r.task_id && (r.task_id + ' · ' + r.task_state + ' · attempt ' + r.try_number)]
-        .filter(Boolean).join(' · '), r.state === 'success' ? 'success' : r.state === 'failed' ? 'error' : '')));
+    if (!data.url || !data.runs.length) {
+      runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start the scheduled lab with ./lab up.';
+      return;
+    }
+    if (selectedRun === null) selectedRun = data.runs[0].run_id;
+    runList.replaceChildren(...data.runs.map(r => {
+      const details = document.createElement('details');
+      details.className = 'scheduler-run';
+      details.open = r.run_id === selectedRun;
+      const summary = document.createElement('summary');
+      const timestamp = r.start_date && new Date(r.start_date.replace(' ', 'T') + 'Z');
+      summary.textContent = [r.dag_id, r.run_type, timestamp && timestamp.toLocaleString(), r.state]
+        .filter(Boolean).join(' · ');
+      details.ontoggle = () => {
+        if (details.open) selectedRun = r.run_id;
+        else if (selectedRun === r.run_id) selectedRun = '';
+      };
+      details.name = 'scheduler-run';
+      details.append(summary);
+      if (r.task_id) {
+        const task = document.createElement('div');
+        task.className = 'scheduler-task';
+        const label = document.createElement('strong');
+        label.textContent = r.task_id;
+        const status = document.createElement('span');
+        status.textContent = [r.task_state || 'Pending', 'Attempt ' + r.try_number].join(' · ');
+        const logs = document.createElement('button');
+        logs.type = 'button';
+        logs.textContent = 'View task logs';
+        logs.onclick = () => showAirflow(true, data.url + '/dags/' + encodeURIComponent(r.dag_id)
+          + '/runs/' + encodeURIComponent(r.run_id) + '/tasks/' + encodeURIComponent(r.task_id));
+        task.append(label, status, logs);
+        details.append(task);
+      }
+      return details;
+    }));
   }
 
   async function refresh(force = false) {
@@ -175,13 +213,7 @@
   byId('tables').onchange = e => { table = e.target.value; offset = 0; refresh(true); };
   byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
   byId('next').onclick = () => { offset += 40; refresh(true); };
-  const expand = byId('airflow-expand');
-  expand.onclick = () => {
-    const expanded = document.querySelector('main').classList.toggle('airflow-expanded');
-    expand.setAttribute('aria-expanded', String(expanded));
-    expand.textContent = expanded ? 'Restore panes' : 'Expand';
-  };
-  byId('airflow-view').onchange = () => refresh(true);
+  expand.onclick = () => showAirflow(expand.getAttribute('aria-expanded') !== 'true');
   byId('route').onchange = () => refresh(true);
   byId('runs').onchange = e => {
     if (byId('route').value === 'deliveries') run = e.target.value; else build = e.target.value;

@@ -67,3 +67,11 @@ main.airflow-expanded #airflow-viewport{--airflow-scale:1}
 #airflow-link{color:var(--mint);margin-left:auto;font:12px var(--mono);text-decoration:none}
 #dag-runs{font:12px var(--mono)}#dag-runs:not(:has(.entry)){padding:12px}
 @media(max-width:760px){main{height:auto;grid-template-columns:1fr;grid-template-rows:58vh max(460px,70vh) auto}#orchestration{grid-row:2}#observations{grid-column:1;grid-row:3}}
+
+.scheduler-run{border-bottom:1px solid var(--line)}
+.scheduler-run summary{cursor:pointer;color:var(--ink);padding:12px 14px;line-height:1.6;overflow-wrap:anywhere}
+.scheduler-run[open] summary{background:var(--rail)}
+.scheduler-task{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:12px 14px 12px 32px}
+.scheduler-task span{color:var(--muted)}
+.scheduler-task button{margin-left:auto;color:var(--mint);background:var(--control);border:1px solid var(--line);border-radius:4px;padding:5px 8px;cursor:pointer}
+#dag-runs:has(.scheduler-run){padding:0}
