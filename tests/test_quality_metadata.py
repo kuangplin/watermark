@@ -119,3 +119,46 @@ class QualityMetadataTests(unittest.TestCase):
         row[0] = None
         with self.assertRaisesRegex(ValueError, "reading_id"):
             validate(self.contract)
+
+
+class ContractMetadataTests(unittest.TestCase):
+    """Validate descriptive tags and PII annotations without changing column types."""
+
+    def setUp(self):
+        """Load an existing v2 contract to exercise the same parser as registration."""
+        self.contract = read_contract(EQUIPMENT)
+
+    def test_accepts_tags_and_separate_input_and_output_annotations(self):
+        """Preserve all three classifications and permit independent input and output annotations."""
+        self.contract["tags"] = ["operations", "equipment-readings"]
+        self.contract["column_metadata"] = {
+            "reading_id": {"pii": "unclassified", "description": "Lookup relationship not yet reviewed."},
+            "site": {"pii": "pii", "description": "Test case for a site value that identifies a person."},
+        }
+        self.contract["output"]["column_metadata"] = {
+            "site": {"pii": "non_pii", "description": "Test case for a shared facility label."}
+        }
+        self.assertEqual(validate(self.contract), self.contract)
+
+    def test_rejects_invalid_tags(self):
+        """Require a list of unique, lowercase tags."""
+        for tags in ("operations", ["Operations"], ["operations", "operations"], [None], [""]):
+            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, "contract.tags"):
+                validate({**self.contract, "tags": tags})
+
+    def test_rejects_invalid_column_annotations(self):
+        """Reject undeclared columns, unknown classifications and missing or blank descriptions."""
+        valid = {"pii": "pii", "description": "Identifies an individual."}
+        for annotations in (
+            {"not_a_column": valid},
+            {"site": {**valid, "pii": "maybe"}},
+            {"site": {**valid, "pii": ["pii"]}},
+            {"site": {**valid, "description": " "}},
+            {"site": {"pii": "pii"}},
+            [],
+        ):
+            with self.subTest(annotations=annotations), self.assertRaisesRegex(ValueError, "input.column_metadata"):
+                validate({**self.contract, "column_metadata": annotations})
+        self.contract["output"]["column_metadata"] = {"reading_id": valid}
+        with self.assertRaisesRegex(ValueError, "output.column_metadata"):
+            validate(self.contract)

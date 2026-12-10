@@ -1,5 +1,6 @@
 version: 2
 id: store_returns
+tags: [retail, returns]
 intent: >
   Sum the latest returned units per store and product. A store and return ID identify
   the header, and a stable line number identifies its child. Order corrections by
@@ -17,11 +18,31 @@ columns:
   quantity: BIGINT
   revision: BIGINT
   updated_at: BIGINT
+column_metadata:
+  store: { pii: non_pii, description: Store location label in this demo. }
+  return_id:
+    pii: unclassified
+    description: Return identifier. Review whether it can be linked to a person in the source system.
+  line_no: { pii: non_pii, description: Line position within a return. }
+  product: { pii: non_pii, description: Product label in this demo. }
+  quantity: { pii: non_pii, description: Returned units on one line. }
+  revision: { pii: non_pii, description: Source correction sequence. }
+  updated_at:
+    pii: unclassified
+    description: Exact source correction time. Review whether it can link to an individual returner.
 key: [store, return_id, line_no]
 corrections: { revision: revision, updated_at: updated_at }
 output:
   columns: { store: VARCHAR, product: VARCHAR, total_units: BIGINT }
   key: [store, product]
+  column_metadata:
+    store: { pii: non_pii, description: Store location label in this demo. }
+    product: { pii: non_pii, description: Product label in this demo. }
+    total_units:
+      {
+        pii: non_pii,
+        description: Total returned units by store and product in this demo.,
+      }
 cases:
   - name: empty hour before any sales returns
     deliveries: [[]]

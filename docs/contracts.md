@@ -15,6 +15,20 @@ Author contracts and manifests in YAML. Each listed field is required. Use integ
 
 The optional `corrections` mapping names the revision and update-time columns. Trusted chooses the highest revision per key and uses the latest source update time to break ties. Different payloads tied on both fields reject the delivery. The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) includes exact output examples and named rejection cases. Its optional `schedule` selects hourly Eastern capture. The contract checks that the five-field cron expression produces a scheduled interval and that the timezone names an IANA zone.
 
+## Product tags and column PII
+
+Use optional `tags` for product-level discovery labels, such as `[retail, returns]`. Tags must be unique, begin with a lowercase letter and use lowercase letters or digits, with single hyphens or underscores as separators. The maximum length is 63 characters. These tags do not change Airflow tags or alert routing.
+
+Use optional `column_metadata` alongside the input `columns`, and `output.column_metadata` for the refined columns. Each annotation names a declared column and includes a `pii` classification and a nonempty `description`. Keep descriptions free of real row values.
+
+| Classification | Meaning |
+|---|---|
+| `pii` | The column identifies a person directly or is known to be linkable to an individual. |
+| `non_pii` | It has been reviewed in this product's context and does not identify a person. |
+| `unclassified` | The column has not been reviewed or linkability is uncertain. An omitted annotation also means unclassified. |
+
+The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) shows input and output annotations. Review output columns independently: transforming or renaming a value does not by itself remove identifiability. Existing contracts without these fields remain valid. This version validates and stores descriptions only. It does not infer lineage, mask values, or restrict access. Continue to use synthetic acceptance fixtures, because the coding worker may receive the contract and its examples.
+
 ## Find and edit a version 2 product
 
 Start at `pipelines/manifests/NAME.yaml`. Its contract and layer paths resolve from the workspace root. Each layer’s `layer.yaml` names its physical relation, input relation, Airflow DAG ID, schedule, and four adjacent files. File references inside `layer.yaml` resolve from its own directory. The [equipment index](../demo/equipment/pipelines/manifests/equipment.yaml) and [trusted product](../demo/equipment/pipelines/trusted/equipment/layer.yaml) show both levels.
@@ -127,9 +141,10 @@ Airflow runs one active interval per layer DAG. An indefinitely waiting raw inte
 | Object | Required fields | Optional fields |
 |---|---|---|
 | `case` | `deliveries`, `expected`, `name` | None |
-| `contract` | `cases`, `columns`, `id`, `intent`, `key`, `output`, `source`, `version` | `corrections`, `rejections`, `schedule`, `sla` |
+| `column annotation` | `description`, `pii` | None |
+| `contract` | `cases`, `columns`, `id`, `intent`, `key`, `output`, `source`, `version` | `column_metadata`, `corrections`, `rejections`, `schedule`, `sla`, `tags` |
 | `corrections` | `revision`, `updated_at` | None |
-| `output` | `columns`, `key` | None |
+| `output` | `columns`, `key` | `column_metadata` |
 | `rejection` | `baseline`, `check`, `delivery`, `name`, `stage` | None |
 | `schedule` | `cron`, `timezone` | None |
 | `sla` | `deadline_seconds` | None |

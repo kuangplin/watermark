@@ -11,6 +11,7 @@ from croniter import croniter
 from harness.metadata import parse_yaml, resolve_file
 
 IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
+TAG = re.compile(r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\Z")
 TYPES = {"VARCHAR", "BIGINT", "DATE", "BOOLEAN"}
 
 
@@ -58,6 +59,34 @@ def fields(columns, key, label):
         raise ValueError(f"{label}: repeated key column")
 
 
+def validate_tags(tags):
+    """Require unique, stable product-level labels."""
+    if not isinstance(tags, list) or not all(
+        isinstance(tag, str) and len(tag) <= 63 and TAG.fullmatch(tag) for tag in tags
+    ):
+        raise ValueError("contract.tags must be a list of lowercase tags of at most 63 characters")
+    if len(set(tags)) != len(tags):
+        raise ValueError("contract.tags must not contain duplicates")
+
+
+def validate_column_metadata(metadata, columns, scope):
+    """Validate descriptive PII labels for declared columns without changing the schema."""
+    label = f"{scope}.column_metadata"
+    if not isinstance(metadata, dict):
+        raise ValueError(f"{label} must be an object keyed by declared columns")
+    for name, annotation in metadata.items():
+        if name not in columns:
+            raise ValueError(f"{label}: undeclared column {name!r}")
+        try:
+            mapping(annotation, ["pii", "description"], "column annotation")
+        except ValueError as exc:
+            raise ValueError(f"{label}.{name}: {exc}") from exc
+        if annotation["pii"] not in ("pii", "non_pii", "unclassified"):
+            raise ValueError(f"{label}.{name}.pii must be pii, non_pii, or unclassified")
+        if not isinstance(annotation["description"], str) or not annotation["description"].strip():
+            raise ValueError(f"{label}.{name}.description must be nonempty text")
+
+
 def cell_ok(value, dtype):
     """Check whether a fixture value matches its declared column type."""
     if dtype == "DATE":
@@ -90,7 +119,7 @@ def validate(c):
         c,
         ["version", "id", "intent", "source", "columns", "key", "output", "cases"],
         "contract",
-        ["rejections", "corrections", "schedule", "sla"],
+        ["rejections", "corrections", "schedule", "sla", "tags", "column_metadata"],
     )
     if type(c["version"]) is not int or c["version"] != 2:
         raise ValueError("Expected contract version 2")
@@ -106,6 +135,10 @@ def validate(c):
     elif "table" in c["source"]:
         raise ValueError("source.table applies only to sqlite")
     fields(c["columns"], c["key"], "input")
+    if "tags" in c:
+        validate_tags(c["tags"])
+    if "column_metadata" in c:
+        validate_column_metadata(c["column_metadata"], c["columns"], "input")
     if "sla" in c:
         validate_sla(c["sla"])
     if "schedule" in c:
@@ -131,8 +164,10 @@ def validate(c):
         if policy["revision"] == policy["updated_at"]:
             raise ValueError("corrections ordering columns must be distinct")
     output = c["output"]
-    mapping(output, ["columns", "key"], "output")
+    mapping(output, ["columns", "key"], "output", ["column_metadata"])
     fields(output["columns"], output["key"], "output")
+    if "column_metadata" in output:
+        validate_column_metadata(output["column_metadata"], output["columns"], "output")
     if not isinstance(c["cases"], list) or not c["cases"]:
         raise ValueError("Supply at least one independently agreed acceptance case")
     names = set()
