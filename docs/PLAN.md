@@ -16,5 +16,5 @@
   Dragged and minimized the panel, reopened at the same position, then reloaded alongside native Airflow.
 - [x] Verify the combined changes in a fresh clone and restart Watermark
   All 50 tests passed. A fresh Airflow run recorded the pinned release and input, committed, and returned the expected rows.
-- [~] Roll out Watermark naming across the checkout and local runtime
-  Checking documentation, the renamed launcher, and upgrade compatibility with existing data.
+- [x] Roll out Watermark naming across the checkout and local runtime
+  Fresh and existing installations both verified their scheduled DuckDB rows through the renamed launcher. The existing delivery ID was preserved.

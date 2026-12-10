@@ -15,11 +15,24 @@ esac
 if ! command -v docker >/dev/null; then echo "Docker CLI missing. On Apple Silicon run ./scripts/install-runtime first." >&2; exit 1; fi
 # Earlier checkouts may already own a container and data on the previous Colima engine.
 legacy=pipeline-lab
+owner() {
+    docker inspect --type container --format '{{with index .Config.Labels "watermark.checkout"}}{{.}}{{else}}{{index .Config.Labels "pipeline-lab.checkout"}}{{end}}' "$1"
+}
 profile=watermark
 if [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}" ] && [ "$(uname -s)" = Darwin ] && command -v colima >/dev/null; then
     if docker context inspect "colima-$legacy" >/dev/null 2>&1; then
-        if ! docker context inspect colima-watermark >/dev/null 2>&1 ||
-           [ -n "$(docker --context "colima-$legacy" ps -aq --filter "label=$legacy.checkout=$root" 2>/dev/null)" ]; then
+        previous_name=${WATERMARK_INSTANCE:-$legacy}
+        if [ "$(DOCKER_CONTEXT="colima-$legacy" owner "$previous_name" 2>/dev/null || true)" = "$root" ]; then
+            profile=$legacy
+        elif ! docker context inspect colima-watermark >/dev/null 2>&1 &&
+             ! docker --context "colima-$legacy" info >/dev/null 2>&1; then
+            # A sleeping legacy VM cannot be inspected for ownership. Resume it before choosing a container.
+            profile=$legacy
+        elif [ "$previous_name" = "$legacy" ] &&
+             ! docker --context "colima-$legacy" container inspect "$legacy" >/dev/null 2>&1 &&
+             docker --context "colima-$legacy" volume inspect "$legacy-home" >/dev/null 2>&1 &&
+             [ "$(DOCKER_CONTEXT=colima-watermark owner "$instance" 2>/dev/null || true)" != "$root" ]; then
+            # Surface orphaned data on its original engine before provisioning an empty replacement.
             profile=$legacy
         fi
     fi
@@ -28,9 +41,6 @@ if [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}" ] && [ "$(uname -s)" = Darwin ] &&
     fi
     export DOCKER_CONTEXT=colima-$profile
 fi
-owner() {
-    docker inspect --type container --format '{{with index .Config.Labels "watermark.checkout"}}{{.}}{{else}}{{index .Config.Labels "pipeline-lab.checkout"}}{{end}}' "$1"
-}
 if [ -z "${WATERMARK_INSTANCE:-}" ] && [ "$(owner watermark 2>/dev/null || true)" != "$root" ]; then
     if [ "$(owner "$legacy" 2>/dev/null || true)" = "$root" ]; then
         instance=$legacy
@@ -41,7 +51,11 @@ if [ -z "${WATERMARK_INSTANCE:-}" ] && [ "$(owner watermark 2>/dev/null || true)
     fi
 fi
 guard() {
-    if [ "$(owner "$instance")" != "$root" ]; then
+    if ! checked_owner=$(owner "$instance" 2>/dev/null); then
+        echo "Watermark instance '$instance' is unavailable in the selected Docker context. Run ./watermark up to start it." >&2
+        exit 1
+    fi
+    if [ "$checked_owner" != "$root" ]; then
         echo "Container belongs to another checkout. Set WATERMARK_INSTANCE and unused ports." >&2; exit 1
     fi
 }
@@ -58,6 +72,10 @@ up)
         cp "$root/environment/Dockerfile" "$root/requirements.txt" "$build_dir/"
         DOCKER_BUILDKIT=0 docker build --build-arg "AIRFLOW_IMAGE=$AIRFLOW_IMAGE" \
             -t "$instance:local" "$build_dir"
+        # A recreated container can still have an existing volume; let startup locate its data.
+        if ! docker volume inspect "$instance-home" >/dev/null 2>&1; then
+            export WATERMARK_DATA="${WATERMARK_DATA:-/opt/airflow/watermark}"
+        fi
         docker run -d --name "$instance" --label "watermark.checkout=$root" \
             -p "127.0.0.1:$viewer_port:58175" -p "127.0.0.1:$airflow_port:8080" \
             --mount "type=bind,source=$root,target=/opt/factory,readonly" \
@@ -65,7 +83,7 @@ up)
             -e AIRFLOW__CORE__LOAD_EXAMPLES=False -e AIRFLOW__CORE__PARALLELISM=1 \
             -e AIRFLOW__API__WORKERS=1 -e AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES=1 \
             -e AIRFLOW__CORE__DAGS_FOLDER=/opt/factory/environment/dags \
-            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e WATERMARK_DATA \
             -e "WATERMARK_AIRFLOW_URL=http://127.0.0.1:$airflow_port" \
             "$instance:local" bash /opt/factory/environment/start.sh
     fi
