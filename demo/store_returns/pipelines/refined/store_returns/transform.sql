@@ -1,3 +1,4 @@
+-- Total the current returned quantities for each store and product.
 SELECT
     store,
     product,

@@ -1,3 +1,4 @@
+-- Copy approved source fields into raw_store_returns in contract order.
 SELECT
     "store",
     "return_id",

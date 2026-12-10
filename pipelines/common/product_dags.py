@@ -1,4 +1,5 @@
 """Airflow DAG definitions used by the verified per-product DAG entry points."""
+
 from datetime import timedelta
 import json
 import subprocess
@@ -19,26 +20,49 @@ def make_dag(name, stage, settings):
         if settings != {"upstream_dag": f"{name}_{predecessor}", "on": "success"}:
             raise ValueError(f"Invalid upstream DAG for {name}_{stage}")
         schedule = None
-    with DAG(dag_id=f"{name}_{stage}", schedule=schedule,
-             start_date=pendulum.datetime(2025, 1, 1, tz="UTC"), catchup=False, max_active_runs=1,
-             default_args={"retries": 2, "retry_delay": timedelta(seconds=20)},
-             is_paused_upon_creation=False, tags=["watermark", name, stage]) as dag:
+    with DAG(
+        dag_id=f"{name}_{stage}",
+        schedule=schedule,
+        start_date=pendulum.datetime(2025, 1, 1, tz="UTC"),
+        catchup=False,
+        max_active_runs=1,
+        default_args={"retries": 2, "retry_delay": timedelta(seconds=20)},
+        is_paused_upon_creation=False,
+        tags=["watermark", name, stage],
+    ) as dag:
+
         @task(task_id=stage, multiple_outputs=True)
         def execute():
             """Use the isolated factory runtime, forwarding only the verified raw-run token."""
             context = get_current_context()
             upstream = (context["dag_run"].conf or {}).get("watermark")
             completed = subprocess.run(
-                ["/home/airflow/factory-venv/bin/python", "-m", "pipelines.common.release", "product",
-                 name, stage, context["run_id"], str(context["ti"].try_number), json.dumps(upstream)],
-                cwd="/opt/factory", stdout=subprocess.PIPE, text=True, check=True)
+                [
+                    "/home/airflow/factory-venv/bin/python",
+                    "-m",
+                    "pipelines.common.release",
+                    "product",
+                    name,
+                    stage,
+                    context["run_id"],
+                    str(context["ti"].try_number),
+                    json.dumps(upstream),
+                ],
+                cwd="/opt/factory",
+                stdout=subprocess.PIPE,
+                text=True,
+                check=True,
+            )
             token = json.loads(completed.stdout)
             return {"token": token, "next_run": "watermark__" + token["delivery"]}
 
         output = execute()
         if successor:
             TriggerDagRunOperator(
-                task_id=f"trigger_{successor}", trigger_dag_id=f"{name}_{successor}",
-                trigger_run_id=output["next_run"], conf={"watermark": output["token"]},
-                skip_when_already_exists=True)
+                task_id=f"trigger_{successor}",
+                trigger_dag_id=f"{name}_{successor}",
+                trigger_run_id=output["next_run"],
+                conf={"watermark": output["token"]},
+                skip_when_already_exists=True,
+            )
     return dag

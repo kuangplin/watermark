@@ -1,4 +1,5 @@
 """Read scheduler history and follow exact product DAG runs in standalone Airflow."""
+
 from contextlib import closing
 from pathlib import Path
 import sqlite3
@@ -14,7 +15,8 @@ def _runs(home, conditions, parameters, limit):
         con.row_factory = sqlite3.Row
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name='dag_run'").fetchone():
             return []
-        rows = con.execute(f"""WITH runs AS (
+        rows = con.execute(
+            f"""WITH runs AS (
                 SELECT *, CASE
                     WHEN dag_id GLOB '*_raw' THEN 'raw'
                     WHEN dag_id GLOB '*_trusted' THEN 'trusted'
@@ -26,7 +28,9 @@ def _runs(home, conditions, parameters, limit):
                 SELECT ti.rowid FROM task_instance ti
                 WHERE ti.dag_id=d.dag_id AND ti.run_id=d.run_id AND ti.task_id=d.stage
                 ORDER BY ti.try_number DESC, ti.rowid DESC LIMIT 1)
-            WHERE d.stage IS NOT NULL {conditions} ORDER BY d.id DESC LIMIT ?""", (*parameters, limit))
+            WHERE d.stage IS NOT NULL {conditions} ORDER BY d.id DESC LIMIT ?""",
+            (*parameters, limit),
+        )
         return [dict(row) for row in rows]
 
 

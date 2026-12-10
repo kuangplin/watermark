@@ -1,3 +1,5 @@
+"""Run arbitrary product models against typed inputs and inspect published results."""
+
 import json
 import sqlite3
 import tempfile
@@ -12,7 +14,10 @@ from harness.telemetry import journal_for, read_events, summaries
 
 
 class GenericRuntimeTests(unittest.TestCase):
+    """Verify model evaluation and publication using a small inventory product."""
+
     def setUp(self):
+        """Create an inventory workspace and seed a single CSV record."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
@@ -22,14 +27,19 @@ class GenericRuntimeTests(unittest.TestCase):
         self.model("inventory")
 
     def model(self, name, kind="csv"):
+        """Install typed device models under the selected pipeline identity."""
         columns = {"device": "VARCHAR", "active": "BOOLEAN", "quantity": "BIGINT"}
         source = {"kind": kind}
         if kind == "sqlite":
             source["table"] = "devices"
         row = ["k1", True, 2]
         self.contract = {
-            "version": 2, "id": name, "intent": "Copy each unique device observation.",
-            "source": source, "columns": columns, "key": ["device"],
+            "version": 2,
+            "id": name,
+            "intent": "Copy each unique device observation.",
+            "source": source,
+            "columns": columns,
+            "key": ["device"],
             "output": {"columns": columns.copy(), "key": ["device"]},
             "cases": [{"name": "single_device", "deliveries": [[row]], "expected": [list(row)]}],
         }
@@ -38,18 +48,22 @@ class GenericRuntimeTests(unittest.TestCase):
             self.sql(layer, f"WITH seen AS (SELECT * FROM {preceding}_{name}) SELECT DISTINCT * FROM seen")
 
     def sql(self, layer, sql):
+        """Replace a layer transform with SQL for the current scenario."""
         target = self.work / "pipelines" / layer / self.contract["id"] / "transform.sql"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(sql)
 
     def run_source(self, source):
+        """Deliver a fixture file into the temporary analytics warehouse."""
         return run_delivery(self.db, source, self.work, self.contract)
 
     def read(self, sql):
+        """Fetch warehouse results using an independent connection."""
         with connect(self.db) as con:
             return con.execute(sql).fetchall()
 
     def test_replay_and_namespaced_history(self):
+        """Keep replay history separate for different products sharing a warehouse."""
         self.run_source(self.csv)
         last_inventory = self.run_source(self.csv)
         self.model("observations")
@@ -65,6 +79,7 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual(read_events(journal, run, pipeline="inventory"), [])
 
     def test_reserved_column_and_present_empty_text(self):
+        """Handle reserved identifiers and distinguish a valid empty string from a missing field."""
         self.model("select")
         fields = {"order": "VARCHAR", "group": "BIGINT", "select": "BOOLEAN"}
         self.contract.update(columns=fields, key=["order"])
@@ -74,14 +89,14 @@ class GenericRuntimeTests(unittest.TestCase):
         write_product(self.work, self.contract)
         self.csv.write_text("order,group,select\n,1,true\n  ,2,false\n")
         self.run_source(self.csv)
-        self.assertEqual(self.read('SELECT * FROM refined_select ORDER BY "group"'),
-                         [("", 1, True), ("  ", 2, False)])
+        self.assertEqual(self.read('SELECT * FROM refined_select ORDER BY "group"'), [("", 1, True), ("  ", 2, False)])
         self.csv.write_text("order,group,select\nid,1\n")
         with self.assertRaises(InputError) as caught:
             self.run_source(self.csv)
         self.assertEqual(caught.exception.diagnostic["rule"], "input_shape")
 
     def test_invalid_late_in_batch_retains_payload_and_last_publication(self):
+        """Retain rejected input and prior output without leaking record contents into telemetry."""
         self.run_source(self.csv)
         records = "".join(f"dev{i},true,{i}\n" for i in range(1150))
         self.csv.write_text("device,active,quantity\n" + records + "secret,false,invalid\n")
@@ -91,23 +106,30 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual(self.read("SELECT count(*) FROM raw_inventory"), [(1,)])
         self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
         with connect(self.db) as con:
-            payload = con.execute("SELECT payload FROM watermark_state.deliveries WHERE run_id=?",
-                                  [caught.exception.pipeline_run]).fetchone()[0]
+            payload = con.execute(
+                "SELECT payload FROM watermark_state.deliveries WHERE run_id=?", [caught.exception.pipeline_run]
+            ).fetchone()[0]
         self.assertEqual(payload, self.csv.read_bytes())
         self.assertNotIn("secret", json.dumps(read_events(journal_for(self.db), caught.exception.pipeline_run)))
 
     def test_conflict_and_output_audits_hold_previous_transaction(self):
+        """Preserve the last committed inventory rows after conflicting facts or output audit failures."""
         self.run_source(self.csv)
         name = self.contract["id"]
         for layer, bad, rule in [
             ("trusted", "SELECT * FROM raw_inventory", "trusted_identity"),
             ("refined", "SELECT *, quantity AS extra FROM trusted_inventory", "output_schema"),
-            ("refined", "SELECT device, active, CAST(quantity AS INTEGER) AS quantity FROM trusted_inventory",
-             "output_schema"),
-            ("refined", "SELECT device, active, CAST(NULL AS BIGINT) AS quantity FROM trusted_inventory",
-             "output_null"),
-            ("refined", "SELECT t.* FROM trusted_inventory t CROSS JOIN (VALUES(1),(2)) v(i)",
-             "output_grain"),
+            (
+                "refined",
+                "SELECT device, active, CAST(quantity AS INTEGER) AS quantity FROM trusted_inventory",
+                "output_schema",
+            ),
+            (
+                "refined",
+                "SELECT device, active, CAST(NULL AS BIGINT) AS quantity FROM trusted_inventory",
+                "output_null",
+            ),
+            ("refined", "SELECT t.* FROM trusted_inventory t CROSS JOIN (VALUES(1),(2)) v(i)", "output_grain"),
         ]:
             with self.subTest(layer=layer, rule=rule):
                 self.model(name)
@@ -124,6 +146,7 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
 
     def test_declared_dependency_applies_inside_cte_and_to_the_whole_statement(self):
+        """Reject undeclared inputs even inside a CTE and disallow extra statements after a valid query."""
         for sql in (
             "WITH bad AS (SELECT * FROM unrelated) SELECT * FROM raw_inventory, bad",
             "SELECT * FROM raw_inventory; SELECT * FROM raw_inventory",
@@ -135,6 +158,7 @@ class GenericRuntimeTests(unittest.TestCase):
                     load_queries(self.work, self.contract)
 
     def test_sqlite_snapshot_replay_and_invalid_blob_retention(self):
+        """Replay frozen SQLite rows and retain invalid blob input for diagnosis."""
         self.model("sensors", "sqlite")
         source = self.work / "devices.sqlite"
         con = sqlite3.connect(source)
@@ -150,17 +174,21 @@ class GenericRuntimeTests(unittest.TestCase):
             con.commit()
             with self.assertRaises(InputError):
                 self.run_source(source)
-            self.assertEqual(self.read("SELECT count(*) FROM watermark_state.deliveries WHERE product='sensors'"), [(3,)])
+            self.assertEqual(
+                self.read("SELECT count(*) FROM watermark_state.deliveries WHERE product='sensors'"), [(3,)]
+            )
             self.assertEqual(self.read("SELECT * FROM refined_sensors"), [("k1", True, 2)])
         finally:
             con.close()
 
     def test_pubsub_replays_business_facts_and_rejects_malformed_envelopes(self):
+        """Count redelivered messages in raw history while rejecting malformed message envelopes."""
         self.model("events", "pubsub")
         source = self.work / "capture.ndjson"
         fact = {"device": "k1", "active": True, "quantity": 2}
-        source.write_text("\n".join(json.dumps({"message_id": mid, "data": fact})
-                                   for mid in ("first", "redelivery")) + "\n")
+        source.write_text(
+            "\n".join(json.dumps({"message_id": mid, "data": fact}) for mid in ("first", "redelivery")) + "\n"
+        )
         self.run_source(source)
         self.run_source(source)
         self.assertEqual(self.read("SELECT count(*) FROM raw_events"), [(4,)])

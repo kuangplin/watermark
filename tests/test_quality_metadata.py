@@ -1,4 +1,5 @@
 """Verify layer-owned quality declarations and their archived SQL inputs."""
+
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,7 +7,12 @@ from tempfile import TemporaryDirectory
 from harness.contracts import read_contract, validate
 from harness.metadata import parse_yaml, yaml_text
 from pipelines.common.product_layout import (
-    custom_check_paths, effective_layer_sql, generated_files, layer_checks, layer_schema, read_files,
+    custom_check_paths,
+    effective_layer_sql,
+    generated_files,
+    layer_checks,
+    layer_schema,
+    read_files,
 )
 from tests.product_fixture import write_product
 
@@ -15,7 +21,10 @@ EQUIPMENT = Path(__file__).resolve().parents[1] / "demo/equipment/contracts/equi
 
 
 class QualityMetadataTests(unittest.TestCase):
+    """Check accepted and rejected quality declarations in a product bundle."""
+
     def setUp(self):
+        """Create editable raw quality metadata for the equipment contract."""
         self.contract = read_contract(EQUIPMENT)
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -26,10 +35,12 @@ class QualityMetadataTests(unittest.TestCase):
         self.metadata = parse_yaml(self.layer.read_text())
 
     def bundle(self):
+        """Persist the modified metadata and read the resulting product files."""
         self.layer.write_text(yaml_text(self.metadata))
         return read_files(self.root, self.contract, require_models=False)
 
     def test_legacy_defaults_and_nullable_field_keep_original_sql_bytes(self):
+        """Derive nullable runtime SQL from an older required schema while retaining its archived bytes."""
         default = self.metadata.pop("schema")
         self.assertEqual(layer_schema(self.contract, "raw", self.metadata), default)
         legacy = self.bundle()
@@ -53,9 +64,12 @@ class QualityMetadataTests(unittest.TestCase):
             self.bundle()
 
     def test_incomplete_or_contract_changing_schemas_fail(self):
-        for column, field in (("site", {"type": "DATE", "required": True}),
-                              ("site", {"type": "VARCHAR", "required": 1}),
-                              ("reading_id", {"type": "VARCHAR", "required": False})):
+        """Reject layer declarations that omit contract columns or alter their agreed meaning."""
+        for column, field in (
+            ("site", {"type": "DATE", "required": True}),
+            ("site", {"type": "VARCHAR", "required": 1}),
+            ("reading_id", {"type": "VARCHAR", "required": False}),
+        ):
             with self.subTest(field=field):
                 schema = {**self.metadata["schema"], column: field}
                 with self.assertRaises(ValueError):
@@ -65,6 +79,7 @@ class QualityMetadataTests(unittest.TestCase):
             self.bundle()
 
     def test_custom_sql_is_archived_verbatim_and_cannot_be_redirected(self):
+        """Pin custom quality SQL byte-for-byte and reject symlinks out of its directory."""
         self.metadata["custom_checks"] = [{"name": "positive", "sql": "checks/range.sql"}]
         sql = self.folder / "checks/range.sql"
         with self.assertRaisesRegex(ValueError, "Missing.*range.sql"):
@@ -82,14 +97,22 @@ class QualityMetadataTests(unittest.TestCase):
             self.bundle()
 
     def test_custom_paths_names_and_shape_are_validated(self):
+        """Require unique check identities, confined SQL paths and the approved rule shape."""
         rule = {"name": "range_ok", "sql": "checks/range.sql"}
-        for rules in (None, [rule, rule], [rule, {**rule, "name": "another"}],
-                      [{**rule, "name": "schema_type_site"}], [{**rule, "sql": "checks/../checks.sql"}],
-                      [{**rule, "sql": "/checks/range.sql"}], [{"name": "range_ok"}]):
+        for rules in (
+            None,
+            [rule, rule],
+            [rule, {**rule, "name": "another"}],
+            [{**rule, "name": "schema_type_site"}],
+            [{**rule, "sql": "checks/../checks.sql"}],
+            [{**rule, "sql": "/checks/range.sql"}],
+            [{"name": "range_ok"}],
+        ):
             with self.subTest(rules=rules), self.assertRaises(ValueError):
                 layer_checks({"custom_checks": rules})
 
     def test_contract_examples_can_include_only_nonkey_nulls(self):
+        """Permit null sample values only outside the declared business key."""
         row = self.contract["cases"][0]["deliveries"][0][0]
         row[-1] = None
         validate(self.contract)

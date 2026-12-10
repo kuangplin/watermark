@@ -2,6 +2,21 @@
 
 The factory has two execution paths. The **build path** turns an approved contract into an accepted SQL revision and installs it in a workspace. The **delivery path** reads a particular input and updates a particular database using that workspace. Both paths call the same delivery implementation. During acceptance, the verifier controls the inputs and disposable databases. During ingestion, the operator supplies them.
 
+## Python dependency boundaries
+
+The static import gate checks the dependency direction of authored Python in production packages, example products and tooling. An `ARCH_IMPORT` finding identifies the source role, imported module and source line. The checker reads the files supplied by the caller, so a staged check examines the index snapshot. It follows ordinary Python imports, including relative imports and imports inside functions. Subprocess commands, dynamically constructed imports and runtime database behavior require separate checks.
+
+| Boundary | Responsibilities and allowed direction |
+|---|---|
+| Shared rules | `harness/contracts.py`, `harness/metadata.py`, `pipelines/common/product_layout.py`, `errors.py` and `records.py` describe contracts, layouts, failures and input typing. The source readers call the shared rules. New modules in the shared packages start with the core permissions. Core can use ordinary libraries such as PyYAML. Concrete storage, scheduler, process, CLI, console and product dependencies are rejected. |
+| Source and storage adapters | `adapters/` implements source capture, decoding, warehouse operations and worker invocation. SQLite and DuckDB belong here. The legacy `adapters.records` import exposes the canonical shared input types. Adapter code may use other adapters and shared rules. Imports of workflow, CLI and console modules fail the gate. |
+| Delivery composition | `product_runtime` selects the source and warehouse adapters and writes telemetry. `incremental` coordinates capture and warehouse state. `release` coordinates verification, incremental delivery and stage execution for scheduled runs. These particular modules have explicit permissions under `pipelines/common/`. The directory also contains pure rules with narrower permissions. |
+| Scheduler and product declarations | A product DAG imports the shared `product_dags` factory. The factory imports Airflow and runs the stage entry point. The Airflow UI plugin may depend on Airflow. Product declarations cannot reach into the warehouse implementation. |
+| Build, verification and operator entry points | `controller/runner.py` assembles the worker, journal, verifier and delivery dependencies. `harness/acceptance.py` drives real delivery stages and disposable storage. The CLI and console consume their declared workflow and inspection dependencies. The console currently reads some database state directly. |
+| Repository checks | `code_docs` and `architecture_rules` own static policies. `sqlite_style` and `asset_style` invoke format tools. `standards` also uses the product SQL compiler from the runtime. `repository_style` composes the checks. The dependency gate keeps formatter execution out of shared policy modules. |
+
+The dependency roles and permitted edges live in [the architecture checker](../harness/architecture_rules.py). When introducing a concrete integration, classify its module there and add a test demonstrating both its intended dependency and a forbidden reverse import. The role map records the current mixed runtime and validation modules explicitly.
+
 ## Layer-first data products
 
 A version 2 contract describes one data product across three layers. Begin at the [equipment index](../demo/equipment/pipelines/manifests/equipment.yaml). Follow its three links into the raw, trusted and refined equipment directories. Each layer declares its input, relation, DAG, trigger and local files in YAML. Each owns its DDL, SQL and zero-failing-rows quality check.

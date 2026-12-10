@@ -1,4 +1,5 @@
 """Prove a scheduled equipment delivery across three independent Airflow DAGs and DuckDB."""
+
 import json
 import os
 from pathlib import Path
@@ -35,24 +36,36 @@ def verify():
 
     _, database = product_paths(data)
     with duckdb.connect(str(database), read_only=True) as con:
-        receipts = con.execute("""SELECT s.stage, s.result FROM watermark_state.deliveries d
+        receipts = con.execute(
+            """SELECT s.stage, s.result FROM watermark_state.deliveries d
             JOIN watermark_state.stages s USING(run_id, product) WHERE d.product='equipment'
-            AND d.delivery=? AND d.release_id=?""", [token["delivery"], release_id]).fetchall()
+            AND d.delivery=? AND d.release_id=?""",
+            [token["delivery"], release_id],
+        ).fetchall()
         results = {stage: json.loads(receipt) for stage, receipt in receipts}
         if set(results) != set(STAGES) or any(
-                r["release_id"] != release_id or r["delivery"] != token["delivery"] for r in results.values()):
+            r["release_id"] != release_id or r["delivery"] != token["delivery"] for r in results.values()
+        ):
             raise ValueError("Incomplete warehouse receipts for the selected product delivery")
         run_id = results["refined"]["run"]
-        marker = con.execute("SELECT pipeline_id,row_count FROM pipeline_publications WHERE run_id=?", [run_id]).fetchone()
+        marker = con.execute(
+            "SELECT pipeline_id,row_count FROM pipeline_publications WHERE run_id=?", [run_id]
+        ).fetchone()
         values = con.execute("SELECT site,reading_count,peak_temp FROM refined_equipment ORDER BY site").fetchall()
     with sqlite3.connect(Path(str(database) + ".runs.sqlite").as_uri() + "?mode=ro", uri=True) as trace:
         events = trace.execute("SELECT facts FROM events WHERE run=? AND event='finished'", (run_id,)).fetchall()
-    if not any(json.loads(facts).get("publication") == "committed" for facts, in events):
+    if not any(json.loads(facts).get("publication") == "committed" for (facts,) in events):
         raise ValueError("Matching delivery has no committed terminal event")
     if marker != ("equipment", 2) or values != [("north", 2, 12), ("south", 1, -1)]:
         raise ValueError(f"Unexpected scheduled publication: {marker}, {values}")
-    return dict(dags={r["dag_id"]: r["run_id"] for r in runs}, release_id=release_id,
-                delivery=token["delivery"], warehouse_run=run_id, publication="committed", rows=values)
+    return dict(
+        dags={r["dag_id"]: r["run_id"] for r in runs},
+        release_id=release_id,
+        delivery=token["delivery"],
+        warehouse_run=run_id,
+        publication="committed",
+        rows=values,
+    )
 
 
 if __name__ == "__main__":

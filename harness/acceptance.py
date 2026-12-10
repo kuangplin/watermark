@@ -1,4 +1,5 @@
 """Independent acceptance using the owner's examples and disposable local sources."""
+
 import argparse
 import csv
 import hashlib
@@ -27,10 +28,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def quoted(name):
+    """Escape a DuckDB identifier before interpolating a verifier query."""
     return '"' + name.replace('"', '""') + '"'
 
 
 def write_source(path, source, columns, rows):
+    """Encode fixture rows using the source format in the contract."""
     kind = source["kind"]
     if kind == "csv":
         with path.open("w", encoding="utf-8", newline="") as stream:
@@ -56,11 +59,13 @@ def write_source(path, source, columns, rows):
 
 
 def compare(actual, expected, label):
+    """Raise a labeled verification failure when values differ."""
     if actual != expected:
         raise AssertionError(f"{label}: expected {str(expected)[:700]}, got {str(actual)[:700]}")
 
 
 def table_rows(con, table, columns):
+    """Fetch declared columns for comparison with expected rows."""
     name = quoted(table)
     schema = con.execute(f"DESCRIBE SELECT * FROM {name}").fetchall()
     compare([(row[0], row[1]) for row in schema], list(columns.items()), f"{table} schema")
@@ -69,6 +74,7 @@ def table_rows(con, table, columns):
 
 
 def by_key(rows, columns, key, label):
+    """Index records by the declared grain and reject conflicting keys."""
     positions = [list(columns).index(field) for field in key]
     indexed = {}
     for row in rows:
@@ -80,6 +86,7 @@ def by_key(rows, columns, key, label):
 
 
 def trusted_reference(contract, rows):
+    """Derive expected trusted rows from the approved correction policy."""
     columns = list(contract["columns"])
     unique = dict.fromkeys(map(tuple, rows))
     corrections = contract.get("corrections")
@@ -102,6 +109,7 @@ def trusted_reference(contract, rows):
 
 
 def shuffle_variant(items, rng):
+    """Produce a reordered fixture for the order-independence check."""
     result = list(items)
     rng.shuffle(result)
     if result == items and len(result) > 1:
@@ -111,7 +119,10 @@ def shuffle_variant(items, rng):
 
 
 class Trial:
+    """Run a verification scenario against an isolated candidate warehouse."""
+
     def __init__(self, work, label, contract, candidate):
+        """Allocate the warehouse and fixture paths for this scenario."""
         self.work = work
         self.label = label
         self.contract = contract
@@ -122,6 +133,7 @@ class Trial:
         self.raw = []
 
     def source(self, rows, columns=None):
+        """Create a numbered source fixture from the supplied records."""
         self.number += 1
         spec = self.contract["source"]
         suffix = {"csv": "csv", "sqlite": "sqlite", "pubsub": "ndjson"}[spec["kind"]]
@@ -130,11 +142,13 @@ class Trial:
         return path
 
     def deliver(self, rows, source=None):
+        """Run the candidate pipeline against a fixture and track its input."""
         source = source or self.source(rows)
         self.run_id = run_delivery(self.db, source, self.candidate, self.contract)
         self.raw.extend(map(tuple, rows))
 
     def check_result(self, case):
+        """Compare published tables with the contract example and trusted reference."""
         contract = self.contract
         name = contract["id"]
         output = contract["output"]
@@ -143,13 +157,13 @@ class Trial:
             compare(Counter(raw), Counter(self.raw), "retained raw rows")
             trusted = table_rows(reader, f"trusted_{name}", contract["columns"])
             reference = trusted_reference(contract, self.raw)
-            compare(by_key(trusted, contract["columns"], contract["key"], "trusted"), reference,
-                    "trusted rows")
+            compare(by_key(trusted, contract["columns"], contract["key"], "trusted"), reference, "trusted rows")
             expected = by_key(case["expected"], output["columns"], output["key"], "approved output")
             rows = table_rows(reader, f"refined_{name}", output["columns"])
             compare(by_key(rows, output["columns"], output["key"], "refined"), expected, "refined rows")
 
     def publication(self):
+        """Read the current published rows for rejection comparisons."""
         with connect(self.db) as reader:
             name = self.contract["id"]
             rows = table_rows(reader, f"refined_{name}", self.contract["output"]["columns"])
@@ -160,6 +174,7 @@ class Trial:
             return Counter(rows), markers
 
     def reject(self, source, rules, extra_raw=(), early_checks=()):
+        """Verify rejection evidence and preservation of the previous publication."""
         previous = self.publication()
         try:
             self.run_id = run_delivery(self.db, source, self.candidate, self.contract)
@@ -176,18 +191,16 @@ class Trial:
         compare(self.publication(), previous, "publication after rejection")
         with connect(self.db) as reader:
             raw = table_rows(reader, f"raw_{self.contract['id']}", self.contract["columns"])
-            compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)),
-                    "raw rows after rejection")
+            compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)), "raw rows after rejection")
         return rule
 
     def named_rejection(self, fixture, baseline):
+        """Replay a known-good baseline before checking the agreed rejection fixture."""
         for rows in baseline["deliveries"]:
             self.deliver(rows)
         self.check_result(baseline)
         previous = self.publication()
-        if (self.run_id, len(baseline["expected"])) not in {
-            (str(run), count) for run, count in previous[1]
-        }:
+        if (self.run_id, len(baseline["expected"])) not in {(str(run), count) for run, count in previous[1]}:
             raise AssertionError("Baseline has no matching publication marker")
         expected = (fixture["stage"], fixture["check"])
         try:
@@ -206,6 +219,7 @@ class Trial:
 
     def crash_and_recover(self, contract_path, case):
         # Reuse the sole approved batch if the case has no earlier publication.
+        """Interrupt a delivery and verify publication after replay."""
         batches = case["deliveries"]
         for rows in batches[:-1] or batches:
             self.deliver(rows)
@@ -219,30 +233,43 @@ class Trial:
         source = self.source(rows)
         self.run_id = None
         child = subprocess.run(
-            [sys.executable, "-m", "harness.acceptance", "--crash-worker", str(contract_path),
-             str(self.db), str(source), str(self.candidate)], cwd=ROOT,
-            capture_output=True, text=True, timeout=30,
+            [
+                sys.executable,
+                "-m",
+                "harness.acceptance",
+                "--crash-worker",
+                str(contract_path),
+                str(self.db),
+                str(source),
+                str(self.candidate),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         if child.returncode != CRASH_EXIT:
             if child.stdout.strip():
                 failure = json.loads(child.stdout)
                 self.run_id = failure.get("failed_delivery")
                 raise AssertionError(f"crash worker failed: {failure.get('error')}")
-            raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: "
-                                 f"{child.stderr[-600:]}")
+            raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: {child.stderr[-600:]}")
         compare(self.publication(), previous, "last refined output after process death")
         self.run_id = run_delivery(self.db, source, self.candidate, self.contract, delivery_id="recovery-attempt")
         self.raw.extend(map(tuple, rows))
         self.check_result(case)
         _, recovered_markers = self.publication()
-        compare({(str(run), count) for run, count in recovered_markers},
-                {(str(run), count) for run, count in previous_markers}
-                | {(self.run_id, len(case["expected"]))}, "commit markers after recovery")
+        compare(
+            {(str(run), count) for run, count in recovered_markers},
+            {(str(run), count) for run, count in previous_markers} | {(self.run_id, len(case["expected"]))},
+            "commit markers after recovery",
+        )
 
 
 def check_stage_handoffs(trial, case):
     """Finish an older handoff after newer data arrived without overwriting newer results."""
     from pipelines.common.product_runtime import run_stage
+
     workspace, contract, database = trial.candidate, trial.contract, trial.db
     release = product_revision(workspace, contract)
     batches = case["deliveries"]
@@ -266,6 +293,7 @@ def check_stage_handoffs(trial, case):
 
 
 def malformed_source(trial, batch):
+    """Create an input that violates the declared record structure."""
     columns = trial.contract["columns"]
     if batch:
         record = batch[0]
@@ -280,6 +308,7 @@ def malformed_source(trial, batch):
 
 
 def conflicting_row(contract, record):
+    """Change a non-key value while preserving the original business key."""
     row = list(record)
     for index, (name, kind) in enumerate(contract["columns"].items()):
         if name in contract["key"] or name in contract.get("corrections", {}).values():
@@ -298,6 +327,7 @@ def conflicting_row(contract, record):
 
 
 def verify(candidate, contract, seed=None):
+    """Exercise acceptance scenarios using a replayable random seed."""
     seed = secrets.randbits(32) if seed is None else seed
     rng = random.Random(seed)
     passed = []
@@ -370,14 +400,28 @@ def verify(candidate, contract, seed=None):
                 rejected_by = trial.reject(trial.source(conflict_batch), {"key_conflict"}, conflict_batch, early_checks)
                 passed.append(f"{stage} (rejected by {rejected_by})")
     except Exception as exc:
-        return {"passed": False, "seed": seed, "checks": passed, "failed": stage,
-                "diagnostics": diagnostics, "error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)
-                or (trial.run_id if trial is not None else None)}
-    return {"passed": True, "seed": seed, "checks": passed, "failed": None,
-            "diagnostics": diagnostics, "error": None, "failed_delivery": None}
+        return {
+            "passed": False,
+            "seed": seed,
+            "checks": passed,
+            "failed": stage,
+            "diagnostics": diagnostics,
+            "error": str(exc),
+            "failed_delivery": getattr(exc, "pipeline_run", None) or (trial.run_id if trial is not None else None),
+        }
+    return {
+        "passed": True,
+        "seed": seed,
+        "checks": passed,
+        "failed": None,
+        "diagnostics": diagnostics,
+        "error": None,
+        "failed_delivery": None,
+    }
 
 
 def main():
+    """Execute verification or its crash worker from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--crash-worker", nargs=4, metavar=("CONTRACT", "DB", "SOURCE", "SNAPSHOT"))
     parser.add_argument("--seed", type=int)
@@ -388,8 +432,14 @@ def main():
         contract_path, db, source, candidate = map(Path, args.crash_worker)
         contract = json.loads(contract_path.read_text(encoding="utf-8"))
         try:
-            run_delivery(db, source, candidate, contract, before_commit=lambda: os._exit(CRASH_EXIT),
-                         delivery_id="recovery-attempt")
+            run_delivery(
+                db,
+                source,
+                candidate,
+                contract,
+                before_commit=lambda: os._exit(CRASH_EXIT),
+                delivery_id="recovery-attempt",
+            )
         except Exception as exc:
             print(json.dumps({"error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)}))
             return 1
@@ -397,6 +447,7 @@ def main():
     if not args.pipeline or args.snapshot is None:
         parser.error("provide PIPELINE SNAPSHOT")
     from harness.contracts import load_contract
+
     report = verify(args.snapshot, load_contract(Path.cwd(), args.pipeline), args.seed)
     print(json.dumps(report))
     return int(not report["passed"])

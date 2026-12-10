@@ -1,4 +1,5 @@
 """Approved pipeline contracts and their versioned SQL module paths."""
+
 import json
 import re
 from datetime import date
@@ -12,12 +13,14 @@ TYPES = {"VARCHAR", "BIGINT", "DATE", "BOOLEAN"}
 
 
 def identifier(value):
+    """Validate an identifier before using it in paths or SQL."""
     if not isinstance(value, str) or len(value) > 63 or not IDENTIFIER.fullmatch(value):
         raise ValueError(f"Expected a lowercase SQL identifier, got {value!r}")
     return value
 
 
 def mapping(value, required, label, optional=()):
+    """Check a mapping for missing, unexpected and optional fields."""
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be an object")
     missing = set(required) - value.keys()
@@ -27,6 +30,7 @@ def mapping(value, required, label, optional=()):
 
 
 def fields(columns, key, label):
+    """Validate column names and types in their declared order."""
     if not isinstance(columns, dict) or not columns:
         raise ValueError(f"{label} requires an ordered object of column names and types")
     for column, dtype in columns.items():
@@ -40,6 +44,7 @@ def fields(columns, key, label):
 
 
 def cell_ok(value, dtype):
+    """Check whether a fixture value matches its declared column type."""
     if dtype == "DATE":
         try:
             return type(value) is str and date.fromisoformat(value).isoformat() == value
@@ -51,20 +56,27 @@ def cell_ok(value, dtype):
 
 
 def rows_ok(rows, columns, key, label):
+    """Validate the shape and typed cells of each example row."""
     if not isinstance(rows, list):
         raise ValueError(f"{label}: expected a list of rows")
     for i, row in enumerate(rows):
         if not isinstance(row, list) or len(row) != len(columns):
-            raise ValueError(f"{label} row {i+1}: expected {len(columns)} cells")
+            raise ValueError(f"{label} row {i + 1}: expected {len(columns)} cells")
         for (column, dtype), value in zip(columns.items(), row):
             if value is None and column not in key:
                 continue
             if not cell_ok(value, dtype):
-                raise ValueError(f"{label} row {i+1}: {column} must be {dtype}")
+                raise ValueError(f"{label} row {i + 1}: {column} must be {dtype}")
 
 
 def validate(c):
-    mapping(c, ["version", "id", "intent", "source", "columns", "key", "output", "cases"], "contract", ["rejections", "corrections", "schedule"])
+    """Check product meaning, source rules and examples before accepting a contract."""
+    mapping(
+        c,
+        ["version", "id", "intent", "source", "columns", "key", "output", "cases"],
+        "contract",
+        ["rejections", "corrections", "schedule"],
+    )
     if type(c["version"]) is not int or c["version"] != 2:
         raise ValueError("Expected contract version 2")
     identifier(c["id"])
@@ -138,6 +150,7 @@ def validate(c):
 
 
 def _unique(pairs):
+    """Reject duplicate keys while constructing a JSON object."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -147,21 +160,25 @@ def _unique(pairs):
 
 
 def read_contract(path):
+    """Read and validate a contract using its file extension."""
     path = Path(path)
     return parse_contract(path.read_text(), path.suffix)
 
 
 def parse_contract(text, suffix):
+    """Decode the contract text with the selected metadata parser."""
     if suffix.lower() in {".yaml", ".yml"}:
         return validate(parse_yaml(text))
     return validate(json.loads(text, object_pairs_hook=_unique))
 
 
 def contract_path(root, name):
+    """Find the installed contract for a validated pipeline name."""
     return resolve_file(Path(root) / "contracts" / identifier(name) / "contract")
 
 
 def load_contract(root, name):
+    """Load the installed contract and verify its pipeline identity."""
     c = read_contract(contract_path(root, name))
     if c["id"] != name:
         raise ValueError(f"Contract ID does not match requested pipeline {name}")
@@ -169,6 +186,7 @@ def load_contract(root, name):
 
 
 def modules(contract):
+    """Map each worker-owned model to its editable SQL file."""
     name = identifier(contract["id"])
     return {f"{stage}_{name}": f"pipelines/{stage}/{name}/transform.sql" for stage in ("trusted", "refined")}
 

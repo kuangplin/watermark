@@ -23,8 +23,11 @@ export WATERMARK_AIRFLOW_URL="${WATERMARK_AIRFLOW_URL:-${LAB_AIRFLOW_URL:-http:/
 export PIPE_STATE_DIR="${PIPE_STATE_DIR:-$WATERMARK_DATA/controller}"
 if [[ ${1:-} == verify ]]; then
     case ${2:-equipment} in
-        equipment|store_returns) exec "$factory_python" "/opt/factory/demo/${2:-equipment}/check_schedule.py" ;;
-        *) echo "Unknown scheduled demo: $2" >&2; exit 2 ;;
+        equipment | store_returns) exec "$factory_python" "/opt/factory/demo/${2:-equipment}/check_schedule.py" ;;
+        *)
+            echo "Unknown scheduled demo: $2" >&2
+            exit 2
+            ;;
     esac
 fi
 (cd /opt/factory && "$factory_python" -m demo.equipment.setup)

@@ -6,12 +6,28 @@ A contract case is an acceptance test written as data. The owner supplies an ord
 
 | Moment | Command or trigger | Evidence |
 |---|---|---|
-| While editing | `./pipe --workspace DIR check NAME` | Diagnostics against working files. Ruff checks Python. SQLFluff checks transform and custom check SQL. The product checker validates metadata, required files and allowed SQL dependencies. |
+| While editing | `./pipe --workspace DIR check NAME` | Diagnostics against working files. Ruff checks Python. SQLFluff checks product DDL, transformations and quality SQL in every layer. The product checker validates metadata, required files and allowed SQL dependencies. |
 | Before a Git commit | `./scripts/check-staged`, also invoked by the installed Git hook | Diagnostics against an isolated copy of the index. For example, staging a new rule in YAML while leaving its SQL untracked blocks the commit. Stage the missing dependency and retry. |
 | Before installing proposed SQL | Independent local verifier launched by the build controller | A receipt tied to the approved bundle and candidate, covering business examples, named rejection fixtures, replay, handoffs and recovery. |
 | On each delivery | CLI ingestion or an Airflow layer task | Schema and product rules run against the proposed rows. A failed rule rolls back the layer and records its name and stage in the journal. |
 
-After setting up the host Python environment, run `./scripts/install-git-hooks` once per clone. Git stores hook configuration locally. Use `./scripts/check-staged` to reproduce a hook failure with the index intact. After fixing the working copy, stage the correction before rerunning the hook. Verification and delivery run independently of Git.
+## Set up the development checks
+
+From the checkout root on macOS or Linux, use Python compatible with the pinned DuckDB release (the tested Mac uses Python 3.9) and install Node.js with npm on your PATH. Install the formatter versions recorded in the Python requirements and npm lockfile, then install the local Git hook.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -r requirements-format-assets.txt
+npm ci --ignore-scripts
+./scripts/install-git-hooks
+./scripts/format-code
+```
+
+`./scripts/format-code` checks tracked and unignored authored source. Use `./scripts/format-code --write` to apply formatting in the working copy. The console's HTML, embedded JavaScript and CSS, JavaScript assets and JSON use Prettier. Shell entry points, hooks and the environment assignments use shfmt. YAML accepts the factory’s canonical PyYAML output directly. Prettier formats the remaining authored YAML, including its comments and flow-style fixture rows. Dockerfiles and Docker ignore files use LF line endings with a single final newline. The bundled markdown-it distribution retains its upstream bytes.
+
+Python modules, classes, and functions (including private helpers and test methods) require descriptive docstrings. The checker reads the Python syntax tree and reports the definition and line. Every authored SQL file starts with a `--` purpose comment. Blank headers, suppression directives, and placeholders such as TODO fail. A reviewer still checks the explanation against the behavior. Product approval also checks every declared SQL file. The [dependency map](architecture.md) explains the permitted static import directions.
+
+Git stores hook configuration locally. Use `./scripts/check-staged` to reproduce a hook failure with the index intact. After fixing the working copy, stage the correction before rerunning the hook. Verification and delivery run independently of Git.
 
 ## Test-driven agent changes
 
@@ -39,7 +55,7 @@ During a build, the agent initially sees the missing-model receipt. It proposes 
 | Gate | What it enforces | First place to investigate |
 |---|---|---|
 | Repository Python standards | Ruff checks Python errors and selected conventions. | The reported file, line, column and rule. |
-| SQL standards and graph | Pinned SQLFluff rules check the declared models. The planner requires one supported SELECT per stage, reading its immediate predecessor. | Model path, parser error or forbidden table/function. |
+| SQL standards and graph | Pinned SQLFluff rules check all declared product SQL files, including raw, DDL and quality checks. The planner requires one supported SELECT per stage, reading its immediate predecessor. | Model path, parser error or forbidden table/function. |
 | Retention, required types and identity | The raw batch is typed as declared. Counts and row values match all deliveries, including duplicates. Trusted facts match the distinct input rows at the agreed key. | The raw and trusted events and the failed quality rule. |
 | Business semantics and output grain | A fresh connection inspects the ordered column schema and keyed results in refined. These must match the independently approved rows. | The first expected-versus-actual difference. Check the grouping, units, filters or cast. |
 | Replay and ordering | Reorder distinguishable deliveries and their rows, then replay a batch. Recheck raw multiplicity and the expected final output. | Source identity, dependence on arrival order, and the trusted query. |

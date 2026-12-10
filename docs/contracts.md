@@ -43,9 +43,10 @@ custom_checks:
     sql: checks/positive_reading_count.sql
 ```
 
-Write each rule as one read-only DuckDB SELECT returning the violating rows. This example flags a site summary with a nonpositive count:
+Begin each SQL file with a purpose comment. Write each rule as one read-only DuckDB SELECT returning the violating rows. This example flags a site summary with a nonpositive count:
 
 ```sql
+-- Flag sites with no readings in the published summary.
 SELECT site
 FROM refined_equipment
 WHERE reading_count < 1;

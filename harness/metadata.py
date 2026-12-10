@@ -1,4 +1,5 @@
 """Read declarative pipeline metadata without constructing Python objects or expanding aliases."""
+
 import json
 from pathlib import Path
 
@@ -6,12 +7,16 @@ import yaml
 
 
 class MetadataLoader(yaml.SafeLoader):
+    """Read declarative YAML while rejecting ambiguous or indirect values."""
+
     def compose_node(self, parent, index):
+        """Reject YAML aliases before constructing metadata nodes."""
         if self.check_event(yaml.AliasEvent):
             raise ValueError("YAML aliases are unsupported in pipeline metadata")
         return super().compose_node(parent, index)
 
     def construct_mapping(self, node, deep=False):
+        """Reject repeated keys while constructing a metadata mapping."""
         keys = set()
         for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=deep)
@@ -32,6 +37,7 @@ def parse_yaml(text):
 
 
 def yaml_text(value):
+    """Serialize metadata in its declared field order."""
     return yaml.safe_dump(value, sort_keys=False, allow_unicode=True, width=100)
 
 

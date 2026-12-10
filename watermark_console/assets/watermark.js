@@ -1,41 +1,61 @@
 /* Read-only observation panes. Each refresh opens short-lived database connections. */
 (() => {
-  const byId = id => document.getElementById(id);
+  const byId = (id) => document.getElementById(id);
   const initial = new URLSearchParams(location.search);
-  let table = initial.get('table') || '', offset = 0, run = initial.get('run') || '', build = '', pending = false, generation = 0;
-  let airflowOrigin = '', selectedDag = null;
+  let table = initial.get("table") || "",
+    offset = 0,
+    run = initial.get("run") || "",
+    build = "",
+    pending = false,
+    generation = 0;
+  let airflowOrigin = "",
+    selectedDag = null;
   const signatures = new Map();
-  let source = initial.get('input') || '', sourceTable = initial.get('inputTable') || '';
+  let source = initial.get("input") || "",
+    sourceTable = initial.get("inputTable") || "";
 
   function pinDelivery(value) {
     run = value;
     const url = new URL(location.href);
-    if (value) url.searchParams.set('run', value);
-    else url.searchParams.delete('run');
-    history.replaceState(null, '', url);
+    if (value) url.searchParams.set("run", value);
+    else url.searchParams.delete("run");
+    history.replaceState(null, "", url);
   }
 
   function followDag(dag_id, run_id) {
-    if (selectedDag?.dag_id === dag_id && selectedDag?.dag_run_id === run_id) return;
-    selectedDag = {dag_id, dag_run_id: run_id};
-    byId('route').value = 'deliveries';
-    pinDelivery('');
+    if (selectedDag?.dag_id === dag_id && selectedDag?.dag_run_id === run_id)
+      return;
+    selectedDag = { dag_id, dag_run_id: run_id };
+    byId("route").value = "deliveries";
+    pinDelivery("");
     refresh(true);
   }
 
-  window.addEventListener('message', event => {
-    if (event.source !== byId('airflow-frame').contentWindow || event.origin !== airflowOrigin) return;
+  window.addEventListener("message", (event) => {
+    if (
+      event.source !== byId("airflow-frame").contentWindow ||
+      event.origin !== airflowOrigin
+    )
+      return;
     const message = event.data;
-    if (message?.type === 'watermark.airflow.run' && typeof message.dag_id === 'string'
-        && typeof message.run_id === 'string' && message.dag_id && message.run_id) {
+    if (
+      message?.type === "watermark.airflow.run" &&
+      typeof message.dag_id === "string" &&
+      typeof message.run_id === "string" &&
+      message.dag_id &&
+      message.run_id
+    ) {
       followDag(message.dag_id, message.run_id);
     }
   });
 
   async function query(endpoint, params = {}) {
-    const response = await fetch('/api/' + endpoint + '?' + new URLSearchParams(params), {cache: 'no-store'});
+    const response = await fetch(
+      "/api/" + endpoint + "?" + new URLSearchParams(params),
+      { cache: "no-store" },
+    );
     const data = await response.json();
-    if (!response.ok) throw Error(data.error || 'Unable to read local data');
+    if (!response.ok) throw Error(data.error || "Unable to read local data");
     return data;
   }
 
@@ -48,22 +68,28 @@
 
   function dropdown(id, choices, value) {
     const select = byId(id);
-    if (changed(id, choices)) select.replaceChildren(...choices.map(([key, title]) => new Option(title, key)));
+    if (changed(id, choices))
+      select.replaceChildren(
+        ...choices.map(([key, title]) => new Option(title, key)),
+      );
     if (select.value !== value) select.value = value;
   }
 
-  function entry(time, title, detail, style = '') {
-    const row = document.createElement('div');
-    row.className = 'entry ' + style;
+  function entry(time, title, detail, style = "") {
+    const row = document.createElement("div");
+    row.className = "entry " + style;
     if (time) {
-      const when = document.createElement('time');
+      const when = document.createElement("time");
       when.textContent = new Date(time).toLocaleTimeString();
       when.title = time;
       row.append(when);
     }
-    const action = document.createElement('span'); action.className = 'action'; action.textContent = title; row.append(action);
+    const action = document.createElement("span");
+    action.className = "action";
+    action.textContent = title;
+    row.append(action);
     if (detail) {
-      const more = document.createElement('small');
+      const more = document.createElement("small");
       more.textContent = detail;
       row.append(more);
     }
@@ -71,57 +97,79 @@
   }
 
   function renderDatabase(data) {
-    table = data.table || '';
-    byId('db-name').textContent = data.database;
-    inspectorOptions('table-choice', data.tables.map(name => [name, name]), table, value => {
-      table = value;
-      offset = 0;
-      refresh(true);
-    });
-    byId('previous').disabled = offset === 0;
-    byId('next').disabled = !data.more;
-    byId('range').textContent = data.rows.length ? (offset + 1) + '–' + (offset + data.rows.length) : '';
-    if (!changed('data', data)) return;
-    const pane = byId('data');
-    if (!table) { pane.textContent = data.message; return; }
+    table = data.table || "";
+    byId("db-name").textContent = data.database;
+    inspectorOptions(
+      "table-choice",
+      data.tables.map((name) => [name, name]),
+      table,
+      (value) => {
+        table = value;
+        offset = 0;
+        refresh(true);
+      },
+    );
+    byId("previous").disabled = offset === 0;
+    byId("next").disabled = !data.more;
+    byId("range").textContent = data.rows.length
+      ? offset + 1 + "–" + (offset + data.rows.length)
+      : "";
+    if (!changed("data", data)) return;
+    const pane = byId("data");
+    if (!table) {
+      pane.textContent = data.message;
+      return;
+    }
     renderRows(pane, data, table);
   }
 
   function renderRows(pane, data, label) {
-    const grid = document.createElement('table');
-    grid.setAttribute('aria-label', label);
+    const grid = document.createElement("table");
+    grid.setAttribute("aria-label", label);
     const header = grid.createTHead().insertRow();
     for (const name of data.columns) {
-      const th = document.createElement('th'); th.textContent = name; header.append(th);
+      const th = document.createElement("th");
+      th.textContent = name;
+      header.append(th);
     }
     const body = grid.createTBody();
     for (const values of data.rows) {
       const row = body.insertRow();
       for (const value of values) {
         const cell = row.insertCell();
-        cell.textContent = value === null ? 'NULL' : String(value);
+        cell.textContent = value === null ? "NULL" : String(value);
         cell.title = cell.textContent;
       }
     }
     pane.replaceChildren(grid);
-    if (!data.rows.length) pane.append('No rows.');
+    if (!data.rows.length) pane.append("No rows.");
   }
 
   function renderInputs(data) {
     source = data.source;
-    sourceTable = data.table || '';
-    inspectorOptions('input-source', data.sources, source, value => selectInput(value, ''));
-    inspectorOptions('input-table', data.tables.map(name => [name, name]), sourceTable, value => selectInput(source, value));
-    byId('input-table').hidden = !data.tables.length;
-    byId('input-origin').textContent = data.origin || '';
-    if (!changed('input-data', data)) return;
-    const pane = byId('input-data');
-    if (data.message) { pane.textContent = data.message; return; }
-    renderRows(pane, data, sourceTable || 'Source records');
+    sourceTable = data.table || "";
+    inspectorOptions("input-source", data.sources, source, (value) =>
+      selectInput(value, ""),
+    );
+    inspectorOptions(
+      "input-table",
+      data.tables.map((name) => [name, name]),
+      sourceTable,
+      (value) => selectInput(source, value),
+    );
+    byId("input-table").hidden = !data.tables.length;
+    byId("input-origin").textContent = data.origin || "";
+    if (!changed("input-data", data)) return;
+    const pane = byId("input-data");
+    if (data.message) {
+      pane.textContent = data.message;
+      return;
+    }
+    renderRows(pane, data, sourceTable || "Source records");
     if (data.more) {
-      const limit = document.createElement('small');
-      limit.className = 'preview-limit';
-      limit.textContent = 'Bounded preview · additional data omitted';
+      const limit = document.createElement("small");
+      limit.className = "preview-limit";
+      limit.textContent = "Bounded preview · additional data omitted";
       pane.append(limit);
     }
   }
@@ -130,126 +178,203 @@
     source = nextSource;
     sourceTable = nextTable;
     const url = new URL(location.href);
-    url.searchParams.set('input', source);
-    if (sourceTable) url.searchParams.set('inputTable', sourceTable);
-    else url.searchParams.delete('inputTable');
-    history.replaceState(null, '', url);
+    url.searchParams.set("input", source);
+    if (sourceTable) url.searchParams.set("inputTable", sourceTable);
+    else url.searchParams.delete("inputTable");
+    history.replaceState(null, "", url);
     refresh(true);
   }
 
   function inspectorOptions(id, choices, selected, choose) {
-    const button = byId(id), menu = byId(id + '-menu');
-    if (menu.matches(':popover-open') || !changed(id + '-choices', [choices, selected])) return;
-    button.textContent = choices.find(([key]) => key === selected)?.[1] || button.ariaLabel;
+    const button = byId(id),
+      menu = byId(id + "-menu");
+    if (
+      menu.matches(":popover-open") ||
+      !changed(id + "-choices", [choices, selected])
+    )
+      return;
+    button.textContent =
+      choices.find(([key]) => key === selected)?.[1] || button.ariaLabel;
     button.title = button.textContent;
     button.disabled = !choices.length;
-    menu.replaceChildren(...choices.map(([key, label]) => {
-      const option = document.createElement('button');
-      option.textContent = label;
-      if (key === selected) option.setAttribute('aria-current', 'true');
-      option.onclick = () => {
-        menu.hidePopover();
-        button.focus();
-        choose(key);
-      };
-      return option;
-    }));
+    menu.replaceChildren(
+      ...choices.map(([key, label]) => {
+        const option = document.createElement("button");
+        option.textContent = label;
+        if (key === selected) option.setAttribute("aria-current", "true");
+        option.onclick = () => {
+          menu.hidePopover();
+          button.focus();
+          choose(key);
+        };
+        return option;
+      }),
+    );
     function position() {
       const rect = button.getBoundingClientRect();
       const below = innerHeight - rect.bottom - 8;
       const above = rect.top - 8;
       const upwards = below < 180 && above > below;
       Object.assign(menu.style, {
-        minWidth: rect.width + 'px', left: '0px', top: 'auto', bottom: 'auto',
-        maxHeight: Math.min(260, upwards ? above : below) + 'px',
-        [upwards ? 'bottom' : 'top']: (upwards ? innerHeight - rect.top + 2 : rect.bottom + 2) + 'px'
+        minWidth: rect.width + "px",
+        left: "0px",
+        top: "auto",
+        bottom: "auto",
+        maxHeight: Math.min(260, upwards ? above : below) + "px",
+        [upwards ? "bottom" : "top"]:
+          (upwards ? innerHeight - rect.top + 2 : rect.bottom + 2) + "px",
       });
-      menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) + 'px';
+      menu.style.left =
+        Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) +
+        "px";
     }
     menu.ontoggle = () => {
-      if (menu.matches(':popover-open')) {
+      if (menu.matches(":popover-open")) {
         position();
-        (menu.querySelector('[aria-current]') || menu.firstElementChild)?.focus({preventScroll:true});
+        (menu.querySelector("[aria-current]") || menu.firstElementChild)?.focus(
+          { preventScroll: true },
+        );
       }
     };
-    menu.onkeydown = event => {
+    menu.onkeydown = (event) => {
       const options = Array.from(menu.children);
       const current = options.indexOf(document.activeElement);
-      const index = {ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: options.length - 1}[event.key];
+      const index = {
+        ArrowDown: current + 1,
+        ArrowUp: current - 1,
+        Home: 0,
+        End: options.length - 1,
+      }[event.key];
       if (index === undefined) return;
       event.preventDefault();
       options[Math.max(0, Math.min(index, options.length - 1))]?.focus();
     };
   }
 
-  const inspectorDivider = byId('inspector-divider'), inspectors = byId('inspectors');
+  const inspectorDivider = byId("inspector-divider"),
+    inspectors = byId("inspectors");
   function resizeInspectors(percent) {
     const size = Math.round(Math.max(25, Math.min(75, percent)));
-    inspectors.style.setProperty('--source-share', size + '%');
-    inspectorDivider.setAttribute('aria-valuenow', size);
+    inspectors.style.setProperty("--source-share", size + "%");
+    inspectorDivider.setAttribute("aria-valuenow", size);
   }
-  inspectorDivider.onpointerdown = event => {
+  inspectorDivider.onpointerdown = (event) => {
     inspectorDivider.setPointerCapture(event.pointerId);
   };
-  inspectorDivider.onpointermove = event => {
+  inspectorDivider.onpointermove = (event) => {
     if (!inspectorDivider.hasPointerCapture(event.pointerId)) return;
     const bounds = inspectors.getBoundingClientRect();
-    resizeInspectors(100 * (event.clientY - bounds.top) / bounds.height);
+    resizeInspectors((100 * (event.clientY - bounds.top)) / bounds.height);
   };
-  inspectorDivider.onkeydown = event => {
-    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+  inspectorDivider.onkeydown = (event) => {
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const value = Number(inspectorDivider.getAttribute('aria-valuenow'));
-    resizeInspectors(({ArrowUp: value - 5, ArrowDown: value + 5, Home: 25, End: 75})[event.key]);
+    const value = Number(inspectorDivider.getAttribute("aria-valuenow"));
+    resizeInspectors(
+      { ArrowUp: value - 5, ArrowDown: value + 5, Home: 25, End: 75 }[
+        event.key
+      ],
+    );
   };
 
   function renderEvent(e) {
-    const names = {plan:'Validate model dependencies', land:'Retain source payload', raw:'Append typed raw rows',
-      trusted:'Build trusted facts', refined:'Build refined output', publish:'Publish analytical rows'};
+    const names = {
+      plan: "Validate model dependencies",
+      land: "Retain source payload",
+      raw: "Append typed raw rows",
+      trusted: "Build trusted facts",
+      refined: "Build refined output",
+      publish: "Publish analytical rows",
+    };
     const stage = names[e.stage] || e.stage;
-    const titles = {started:'Delivery received', stage_started:stage + ' · started',
-      stage_completed:stage + ' · completed', stage_failed:stage + ' · failed',
-      finished:'Delivery finished', failed:'Delivery failed'};
-    const hidden = new Set(['run','stage','at','event','model_revision','pipeline','job','attempt','database']);
-    const details = Object.entries(e).filter(([k,v]) => !hidden.has(k) && v !== null)
-      .map(([k,v]) => k.replaceAll('_',' ') + ' ' + v).join(' · ');
-    return entry(e.at, titles[e.event] || e.event, details,
-      e.event.includes('failed') ? 'error' : e.event === 'finished' ? 'success' : '');
+    const titles = {
+      started: "Delivery received",
+      stage_started: stage + " · started",
+      stage_completed: stage + " · completed",
+      stage_failed: stage + " · failed",
+      finished: "Delivery finished",
+      failed: "Delivery failed",
+    };
+    const hidden = new Set([
+      "run",
+      "stage",
+      "at",
+      "event",
+      "model_revision",
+      "pipeline",
+      "job",
+      "attempt",
+      "database",
+    ]);
+    const details = Object.entries(e)
+      .filter(([k, v]) => !hidden.has(k) && v !== null)
+      .map(([k, v]) => k.replaceAll("_", " ") + " " + v)
+      .join(" · ");
+    return entry(
+      e.at,
+      titles[e.event] || e.event,
+      details,
+      e.event.includes("failed")
+        ? "error"
+        : e.event === "finished"
+          ? "success"
+          : "",
+    );
   }
 
   function taskLogsUrl(base, ref) {
     const parts = [ref.dag_id, ref.run_id, ref.task_id].map(encodeURIComponent);
-    const path = '/dags/' + parts[0] + '/runs/' + parts[1] + '/tasks/' + parts[2] + '/logs';
+    const path =
+      "/dags/" +
+      parts[0] +
+      "/runs/" +
+      parts[1] +
+      "/tasks/" +
+      parts[2] +
+      "/logs";
     const url = new URL(path, base);
-    if (ref.try_number > 0) url.searchParams.set('try_number', ref.try_number);
+    if (ref.try_number > 0) url.searchParams.set("try_number", ref.try_number);
     return url.href;
   }
 
   function formatLogRecord(line) {
     let record;
-    try { record = JSON.parse(line); } catch { /* Some task output is plain text. */ }
-    const row = document.createElement('details');
-    row.className = 'log-record';
-    const summary = document.createElement('summary');
-    const time = document.createElement('time');
+    try {
+      record = JSON.parse(line);
+    } catch {
+      /* Some task output is plain text. */
+    }
+    const row = document.createElement("details");
+    row.className = "log-record";
+    const summary = document.createElement("summary");
+    const time = document.createElement("time");
     const stamp = new Date(record?.timestamp);
-    time.textContent = Number.isNaN(stamp.getTime()) ? '—' : stamp.toLocaleTimeString();
-    const level = document.createElement('b');
-    level.textContent = String(record?.level || 'text').toUpperCase();
+    time.textContent = Number.isNaN(stamp.getTime())
+      ? "—"
+      : stamp.toLocaleTimeString();
+    const level = document.createElement("b");
+    level.textContent = String(record?.level || "text").toUpperCase();
     level.dataset.level = level.textContent;
-    const message = document.createElement('span');
-    message.textContent = String(record?.event ?? line).replace(/^::group::/, '').replace(/^::endgroup::$/, 'End group');
+    const message = document.createElement("span");
+    message.textContent = String(record?.event ?? line)
+      .replace(/^::group::/, "")
+      .replace(/^::endgroup::$/, "End group");
     summary.append(time, level, message);
-    const source = document.createElement('pre');
+    const source = document.createElement("pre");
     const json = JSON.stringify(record, null, 2);
     if (json === undefined) source.textContent = line;
     else {
-      const tokens = /("(?:\\.|[^"\\])*")(:?)|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+      const tokens =
+        /("(?:\\.|[^"\\])*")(:?)|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
       let cursor = 0;
       for (const match of json.matchAll(tokens)) {
         source.append(json.slice(cursor, match.index));
-        const token = document.createElement('span');
-        token.className = match[2] ? 'log-key' : match[1] ? 'log-string' : 'log-literal';
+        const token = document.createElement("span");
+        token.className = match[2]
+          ? "log-key"
+          : match[1]
+            ? "log-string"
+            : "log-literal";
         token.textContent = match[0];
         source.append(token);
         cursor = match.index + match[0].length;
@@ -261,89 +386,157 @@
   }
 
   function stageTimeline(groups, active, opened) {
-    const statusText = {pending:'Pending', unfinished:'No completion recorded', failed:'Failed', completed:'Passed'};
+    const statusText = {
+      pending: "Pending",
+      unfinished: "No completion recorded",
+      failed: "Failed",
+      completed: "Passed",
+    };
     const items = [];
     for (const group of groups) {
-      const row = document.createElement('details');
-      row.className = 'stage-row';
-      row.dataset.key = active.run + ':' + group.stage;
+      const row = document.createElement("details");
+      row.className = "stage-row";
+      row.dataset.key = active.run + ":" + group.stage;
       row.open = opened.has(row.dataset.key);
-      const header = document.createElement('summary');
-      const name = document.createElement('strong');
+      const header = document.createElement("summary");
+      const name = document.createElement("strong");
       name.textContent = group.stage;
-      const state = document.createElement('span');
+      const state = document.createElement("span");
       state.dataset.status = group.status;
       state.textContent = statusText[group.status] || group.status;
-      if (group.attempts.length > 1) state.textContent += ' · ' + group.attempts.length + ' attempts';
+      if (group.attempts.length > 1)
+        state.textContent += " · " + group.attempts.length + " attempts";
       const last = group.attempts.at(-1);
-      if (last?.metrics.actual_rows != null) state.textContent += ' · ' + last.metrics.actual_rows + ' rows';
-      const failedOp = last?.events.find(e => e.event === 'operation_failed');
-      if (failedOp) state.textContent += ' · ' + failedOp.operation;
+      if (last?.metrics.actual_rows != null)
+        state.textContent += " · " + last.metrics.actual_rows + " rows";
+      const failedOp = last?.events.find((e) => e.event === "operation_failed");
+      if (failedOp) state.textContent += " · " + failedOp.operation;
       header.append(name, state);
       row.append(header);
       for (const [index, attempt] of group.attempts.entries()) {
-        const evidence = {...attempt.metrics, ...attempt.failure};
-        const detail = Object.entries(evidence).filter(([,v]) => v != null)
-          .map(([k,v]) => k.replaceAll('_',' ') + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v)).join(' · ');
-        const number = attempt.airflow?.try_number || attempt.attempt || index + 1;
-        const card = entry(attempt.started, 'Attempt ' + number + ' · ' + (statusText[attempt.status] || attempt.status),
-          detail, attempt.status === 'failed' ? 'error' : '');
+        const evidence = { ...attempt.metrics, ...attempt.failure };
+        const detail = Object.entries(evidence)
+          .filter(([, v]) => v != null)
+          .map(
+            ([k, v]) =>
+              k.replaceAll("_", " ") +
+              ": " +
+              (typeof v === "object" ? JSON.stringify(v) : v),
+          )
+          .join(" · ");
+        const number =
+          attempt.airflow?.try_number || attempt.attempt || index + 1;
+        const card = entry(
+          attempt.started,
+          "Attempt " +
+            number +
+            " · " +
+            (statusText[attempt.status] || attempt.status),
+          detail,
+          attempt.status === "failed" ? "error" : "",
+        );
         if (attempt.airflow && airflowOrigin) {
-          const link = document.createElement('a');
-          link.textContent = 'Task log';
+          const link = document.createElement("a");
+          link.textContent = "Task log";
           link.href = taskLogsUrl(airflowOrigin, attempt.airflow);
-          link.onclick = event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          link.onclick = (event) => {
+            if (
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
             event.preventDefault();
             showAirflow(true, link.href);
           };
-          link.textContent = 'Open in Airflow';
+          link.textContent = "Open in Airflow";
           card.append(link);
           if (attempt.execution_id) {
-            const logs = document.createElement('details');
-            logs.className = 'inline-task-logs';
-            const label = document.createElement('summary');
-            label.textContent = 'DAG task logs';
-            const output = document.createElement('div');
-            output.className = 'task-records';
+            const logs = document.createElement("details");
+            logs.className = "inline-task-logs";
+            const label = document.createElement("summary");
+            label.textContent = "DAG task logs";
+            const output = document.createElement("div");
+            output.className = "task-records";
             const chunks = new Map();
-            const next = document.createElement('button');
-            next.textContent = 'Load more';
+            const next = document.createElement("button");
+            next.textContent = "Load more";
             let offset = 0;
             async function load() {
               next.disabled = true;
               try {
-                const result = await query('task-logs', {run:active.run, execution:attempt.execution_id, offset});
+                const result = await query("task-logs", {
+                  run: active.run,
+                  execution: attempt.execution_id,
+                  offset,
+                });
                 for (const part of result.parts) {
-                  const key = part.task + ' · ' + part.attempt.replace('attempt=', 'Attempt ');
+                  const key =
+                    part.task +
+                    " · " +
+                    part.attempt.replace("attempt=", "Attempt ");
                   if (!chunks.has(key)) {
-                    const title = document.createElement('h4');
+                    const title = document.createElement("h4");
                     title.textContent = key;
-                    const body = document.createElement('div');
+                    const body = document.createElement("div");
                     output.append(title, body);
-                    chunks.set(key, {body, text:''});
+                    chunks.set(key, { body, text: "" });
                   }
                   const chunk = chunks.get(key);
                   chunk.text += part.text;
-                  chunk.body.replaceChildren(...chunk.text.split(/\r?\n/).filter(Boolean).map(formatLogRecord));
+                  chunk.body.replaceChildren(
+                    ...chunk.text
+                      .split(/\r?\n/)
+                      .filter(Boolean)
+                      .map(formatLogRecord),
+                  );
                 }
-                if (!offset && !result.bytes) output.textContent = 'No task output recorded yet.';
+                if (!offset && !result.bytes)
+                  output.textContent = "No task output recorded yet.";
                 offset += result.bytes;
                 next.hidden = !result.more && offset > 0;
-              } catch (err) { output.append(err.message); }
-              finally { next.disabled = false; }
+              } catch (err) {
+                output.append(err.message);
+              } finally {
+                next.disabled = false;
+              }
             }
             next.onclick = load;
-            logs.ontoggle = () => { if (logs.open && !offset && !next.disabled) {output.textContent = ''; load();} };
+            logs.ontoggle = () => {
+              if (logs.open && !offset && !next.disabled) {
+                output.textContent = "";
+                load();
+              }
+            };
             logs.append(label, output, next);
             card.append(logs);
           }
         }
-        for (const e of attempt.events.filter(e => e.event.startsWith('operation_'))) {
-          if (e.event === 'operation_started' && attempt.events.some(end => end.operation === e.operation && end.event !== 'operation_started')) continue;
-          const info = ['rule','expected','actual','error_type'].filter(k => e[k] != null).map(k => k + ': ' + e[k]);
-          if (e.duration_ms != null) info.push(e.duration_ms + ' ms');
-          card.append(entry(e.at, e.operation + ' · ' + e.event.slice(10), info.join(' · '), e.event === 'operation_failed' ? 'error' : ''));
+        for (const e of attempt.events.filter((e) =>
+          e.event.startsWith("operation_"),
+        )) {
+          if (
+            e.event === "operation_started" &&
+            attempt.events.some(
+              (end) =>
+                end.operation === e.operation &&
+                end.event !== "operation_started",
+            )
+          )
+            continue;
+          const info = ["rule", "expected", "actual", "error_type"]
+            .filter((k) => e[k] != null)
+            .map((k) => k + ": " + e[k]);
+          if (e.duration_ms != null) info.push(e.duration_ms + " ms");
+          card.append(
+            entry(
+              e.at,
+              e.operation + " · " + e.event.slice(10),
+              info.join(" · "),
+              e.event === "operation_failed" ? "error" : "",
+            ),
+          );
         }
         row.append(card);
       }
@@ -354,231 +547,453 @@
 
   function renderDeliveries(data) {
     if (selectedDag && data.run && run !== data.run) pinDelivery(data.run);
-    const placeholder = selectedDag && !data.run ? 'Selected Airflow run' : 'Follow latest delivery';
-    const choices = [['',placeholder], ...data.runs.map(r => [r.run,
-      (r.pipeline || 'Pipeline') + ' · ' + r.source + ' · ' + new Date(r.started).toLocaleString()])];
-    dropdown('runs', choices, run);
-    const active = data.runs.find(r => r.run === data.run);
-    byId('log-state').textContent = active ? active.publication : '';
-    byId('log-state').dataset.state = active ? active.publication : '';
-    const pane = byId('activity');
-    if (!changed('activity', ['deliveries',data,airflowOrigin,selectedDag])) return;
+    const placeholder =
+      selectedDag && !data.run
+        ? "Selected Airflow run"
+        : "Follow latest delivery";
+    const choices = [
+      ["", placeholder],
+      ...data.runs.map((r) => [
+        r.run,
+        (r.pipeline || "Pipeline") +
+          " · " +
+          r.source +
+          " · " +
+          new Date(r.started).toLocaleString(),
+      ]),
+    ];
+    dropdown("runs", choices, run);
+    const active = data.runs.find((r) => r.run === data.run);
+    byId("log-state").textContent = active ? active.publication : "";
+    byId("log-state").dataset.state = active ? active.publication : "";
+    const pane = byId("activity");
+    if (!changed("activity", ["deliveries", data, airflowOrigin, selectedDag]))
+      return;
     const feed = data.feed;
-    const feedRows = feed ? [entry(feed.observed_at, 'Latest source poll · ' + feed.status,
-      [['Checkpoint', feed.checkpoint], ['Pending changes at poll', feed.backlog],
-       ['Oldest pending (seconds)', feed.oldest_pending_seconds], ['Last successful poll', feed.last_successful_poll]]
-        .filter(([, value]) => value != null).map(([key, value]) => key + ' ' + value).join(' · '))] : [];
+    const feedRows = feed
+      ? [
+          entry(
+            feed.observed_at,
+            "Latest source poll · " + feed.status,
+            [
+              ["Checkpoint", feed.checkpoint],
+              ["Pending changes at poll", feed.backlog],
+              ["Oldest pending (seconds)", feed.oldest_pending_seconds],
+              ["Last successful poll", feed.last_successful_poll],
+            ]
+              .filter(([, value]) => value != null)
+              .map(([key, value]) => key + " " + value)
+              .join(" · "),
+          ),
+        ]
+      : [];
     if (selectedDag && !data.run) {
-      pane.replaceChildren(...feedRows, document.createTextNode('No delivery recorded for this Airflow run yet.'));
+      pane.replaceChildren(
+        ...feedRows,
+        document.createTextNode(
+          "No delivery recorded for this Airflow run yet.",
+        ),
+      );
       return;
     }
-    if (!data.events.length) { pane.textContent = 'No recorded delivery events.'; return; }
+    if (!data.events.length) {
+      pane.textContent = "No recorded delivery events.";
+      return;
+    }
     if (data.timeline?.length && active) {
-      const opened = new Set(Array.from(pane.querySelectorAll('details[open]'), el => el.dataset.key));
-      const raw = document.createElement('details');
-      raw.className = 'event-stream';
-      raw.dataset.key = active.run + ':events';
+      const opened = new Set(
+        Array.from(
+          pane.querySelectorAll("details[open]"),
+          (el) => el.dataset.key,
+        ),
+      );
+      const raw = document.createElement("details");
+      raw.className = "event-stream";
+      raw.dataset.key = active.run + ":events";
       raw.open = opened.has(raw.dataset.key);
-      const label = document.createElement('summary');
-      label.textContent = 'All events · ' + data.events.length;
+      const label = document.createElement("summary");
+      label.textContent = "All events · " + data.events.length;
       raw.append(label, ...data.events.slice().reverse().map(renderEvent));
-      const counts = data.timeline.map(group => {
-        const metrics = group.attempts.at(-1)?.metrics;
-        const count = group.stage === 'raw' ? metrics?.delivery_rows : metrics?.actual_rows;
-        return count == null ? null : group.stage + ' ' + count;
-      }).filter(Boolean);
-      const outcome = entry(null, (active.pipeline || 'Delivery') + ' · ' + active.publication, counts.join(' → '));
-      pane.replaceChildren(outcome, ...feedRows, ...stageTimeline(data.timeline, active, opened), raw);
+      const counts = data.timeline
+        .map((group) => {
+          const metrics = group.attempts.at(-1)?.metrics;
+          const count =
+            group.stage === "raw"
+              ? metrics?.delivery_rows
+              : metrics?.actual_rows;
+          return count == null ? null : group.stage + " " + count;
+        })
+        .filter(Boolean);
+      const outcome = entry(
+        null,
+        (active.pipeline || "Delivery") + " · " + active.publication,
+        counts.join(" → "),
+      );
+      pane.replaceChildren(
+        outcome,
+        ...feedRows,
+        ...stageTimeline(data.timeline, active, opened),
+        raw,
+      );
     } else {
-      pane.replaceChildren(...feedRows, ...data.events.slice().reverse().map(renderEvent));
+      pane.replaceChildren(
+        ...feedRows,
+        ...data.events.slice().reverse().map(renderEvent),
+      );
     }
   }
 
   function renderBuilds(items) {
-    dropdown('runs', [['','Follow latest job'], ...items.map(j => [j.id,(j.pipeline || 'Pipeline') + ' · ' +
-      j.status + ' · ' + j.id.slice(0,8)])], build);
-    const job = build ? items.find(j => j.id === build) : items[0];
-    byId('log-state').textContent = job ? job.status : '';
-    byId('log-state').dataset.state = job ? job.status : '';
-    if (!changed('activity', ['builds',job])) return;
-    const pane = byId('activity');
-    if (!job) { pane.textContent = 'No build jobs recorded for this workspace.'; return; }
+    dropdown(
+      "runs",
+      [
+        ["", "Follow latest job"],
+        ...items.map((j) => [
+          j.id,
+          (j.pipeline || "Pipeline") +
+            " · " +
+            j.status +
+            " · " +
+            j.id.slice(0, 8),
+        ]),
+      ],
+      build,
+    );
+    const job = build ? items.find((j) => j.id === build) : items[0];
+    byId("log-state").textContent = job ? job.status : "";
+    byId("log-state").dataset.state = job ? job.status : "";
+    if (!changed("activity", ["builds", job])) return;
+    const pane = byId("activity");
+    if (!job) {
+      pane.textContent = "No build jobs recorded for this workspace.";
+      return;
+    }
     const rows = [];
-    if (job.installed) rows.push(entry(null, 'Accepted SQL installed', job.pipeline, 'success'));
+    if (job.installed)
+      rows.push(entry(null, "Accepted SQL installed", job.pipeline, "success"));
     if (job.detail) rows.push(entry(null, job.status, job.detail));
     for (const receipt of job.receipts.slice().reverse()) {
-      rows.push(entry(null, 'Verification attempt ' + receipt.attempt + (receipt.passed ? ' passed' : ' failed'),
-        receipt.passed ? receipt.checks.join(' · ') : [receipt.failed,...receipt.missing].join(' · '),
-        receipt.passed ? 'success' : 'error'));
+      rows.push(
+        entry(
+          null,
+          "Verification attempt " +
+            receipt.attempt +
+            (receipt.passed ? " passed" : " failed"),
+          receipt.passed
+            ? receipt.checks.join(" · ")
+            : [receipt.failed, ...receipt.missing].join(" · "),
+          receipt.passed ? "success" : "error",
+        ),
+      );
     }
-    rows.push(entry(null, 'Controller job', job.attempts + ' coding turn(s) · ' + job.id));
+    rows.push(
+      entry(
+        null,
+        "Controller job",
+        job.attempts + " coding turn(s) · " + job.id,
+      ),
+    );
     pane.replaceChildren(...rows);
   }
 
-  const expand = byId('airflow-expand');
-  const runList = byId('dag-runs');
+  const expand = byId("airflow-expand");
+  const runList = byId("dag-runs");
   let selectedRun = null;
 
   function showAirflow(expanded, url) {
-    const frame = byId('airflow-frame');
-    const view = byId('airflow-view');
-    const native = !expand.disabled && (expanded || view.value === 'native');
+    const frame = byId("airflow-frame");
+    const view = byId("airflow-view");
+    const native = !expand.disabled && (expanded || view.value === "native");
     view.hidden = expanded;
-    if (native && (url || !frame.hasAttribute('src'))) {
-      frame.src = url || byId('airflow-link').href;
+    if (native && (url || !frame.hasAttribute("src"))) {
+      frame.src = url || byId("airflow-link").href;
     }
-    document.querySelector('main').classList.toggle('airflow-expanded', expanded);
-    byId('airflow-viewport').hidden = !native;
+    document
+      .querySelector("main")
+      .classList.toggle("airflow-expanded", expanded);
+    byId("airflow-viewport").hidden = !native;
     runList.hidden = native;
-    expand.setAttribute('aria-expanded', String(expanded));
-    expand.textContent = expanded ? 'Restore panes' : 'Expand';
+    expand.setAttribute("aria-expanded", String(expanded));
+    expand.textContent = expanded ? "Restore panes" : "Expand";
   }
 
   function renderAirflow(data) {
-    const link = byId('airflow-link');
+    const link = byId("airflow-link");
     expand.disabled = !data.ready;
-    if (!data.ready) byId('airflow-frame').removeAttribute('src');
+    if (!data.ready) byId("airflow-frame").removeAttribute("src");
     link.hidden = !data.url;
-    if (data.url) { airflowOrigin = new URL(data.url).origin; link.href = data.url + '/dags'; }
-    byId('airflow-view').disabled = !data.ready;
-    showAirflow(expand.getAttribute('aria-expanded') === 'true');
-    if (!changed('dag-runs', data)) return;
+    if (data.url) {
+      airflowOrigin = new URL(data.url).origin;
+      link.href = data.url + "/dags";
+    }
+    byId("airflow-view").disabled = !data.ready;
+    showAirflow(expand.getAttribute("aria-expanded") === "true");
+    if (!changed("dag-runs", data)) return;
     if (data.url && !data.ready) {
-      runList.textContent = 'Waiting for the Airflow web server…';
+      runList.textContent = "Waiting for the Airflow web server…";
       return;
     }
     if (!data.url || !data.runs.length) {
-      runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start Watermark with ./watermark up.';
+      runList.textContent = data.url
+        ? "Waiting for the first scheduled run…"
+        : "Start Watermark with ./watermark up.";
       return;
     }
-    if (selectedRun === null) selectedRun = [data.runs[0].dag_id, data.runs[0].run_id].join('/');
-    runList.replaceChildren(...data.runs.map(r => {
-      const details = document.createElement('details');
-      details.className = 'scheduler-run';
-      const key = [r.dag_id, r.run_id].join('/');
-      details.open = key === selectedRun;
-      const summary = document.createElement('summary');
-      const timestamp = r.start_date && new Date(r.start_date.replace(' ', 'T') + 'Z');
-      summary.textContent = [r.dag_id, r.run_type, timestamp && timestamp.toLocaleString(), r.state]
-        .filter(Boolean).join(' · ');
-      summary.onclick = () => followDag(r.dag_id, r.run_id);
-      details.ontoggle = () => {
-        if (details.open) selectedRun = key;
-        else if (selectedRun === key) selectedRun = '';
-      };
-      details.name = 'scheduler-run';
-      details.append(summary);
-      if (r.task_id) {
-        const task = document.createElement('div');
-        task.className = 'scheduler-task';
-        const label = document.createElement('strong');
-        label.textContent = r.task_id;
-        const status = document.createElement('span');
-        status.textContent = [r.task_state || 'Pending', 'Attempt ' + r.try_number].join(' · ');
-        const logs = document.createElement('button');
-        logs.type = 'button';
-        logs.textContent = 'View task logs';
-        logs.onclick = () => {
-          followDag(r.dag_id, r.run_id);
-          showAirflow(true, taskLogsUrl(data.url, r));
+    if (selectedRun === null)
+      selectedRun = [data.runs[0].dag_id, data.runs[0].run_id].join("/");
+    runList.replaceChildren(
+      ...data.runs.map((r) => {
+        const details = document.createElement("details");
+        details.className = "scheduler-run";
+        const key = [r.dag_id, r.run_id].join("/");
+        details.open = key === selectedRun;
+        const summary = document.createElement("summary");
+        const timestamp =
+          r.start_date && new Date(r.start_date.replace(" ", "T") + "Z");
+        summary.textContent = [
+          r.dag_id,
+          r.run_type,
+          timestamp && timestamp.toLocaleString(),
+          r.state,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        summary.onclick = () => followDag(r.dag_id, r.run_id);
+        details.ontoggle = () => {
+          if (details.open) selectedRun = key;
+          else if (selectedRun === key) selectedRun = "";
         };
-        task.append(label, status, logs);
-        details.append(task);
-      }
-      return details;
-    }));
+        details.name = "scheduler-run";
+        details.append(summary);
+        if (r.task_id) {
+          const task = document.createElement("div");
+          task.className = "scheduler-task";
+          const label = document.createElement("strong");
+          label.textContent = r.task_id;
+          const status = document.createElement("span");
+          status.textContent = [
+            r.task_state || "Pending",
+            "Attempt " + r.try_number,
+          ].join(" · ");
+          const logs = document.createElement("button");
+          logs.type = "button";
+          logs.textContent = "View task logs";
+          logs.onclick = () => {
+            followDag(r.dag_id, r.run_id);
+            showAirflow(true, taskLogsUrl(data.url, r));
+          };
+          task.append(label, status, logs);
+          details.append(task);
+        }
+        return details;
+      }),
+    );
   }
 
   async function refresh(force = false) {
     if (pending && !force) return;
     const ticket = ++generation;
     pending = true;
-    const delivery = byId('route').value === 'deliveries';
-    byId('run-label').textContent = delivery ? 'Delivery' : 'Job';
+    const delivery = byId("route").value === "deliveries";
+    byId("run-label").textContent = delivery ? "Delivery" : "Job";
     async function update(endpoint, params, render, pane) {
       try {
         const result = await query(endpoint, params);
         if (ticket === generation) render(result);
       } catch (err) {
         if (ticket === generation) {
-          if (pane === 'dag-runs') renderAirflow({url: null, ready: false, runs: []});
+          if (pane === "dag-runs")
+            renderAirflow({ url: null, ready: false, runs: [] });
           signatures.delete(pane);
-          byId(pane).textContent = err.message + ' · Retrying on refresh.';
+          byId(pane).textContent = err.message + " · Retrying on refresh.";
         }
       }
     }
     await Promise.all([
-      update('inputs', {source, table: sourceTable}, renderInputs, 'input-data'),
-      update('database', {table,offset}, renderDatabase, 'data'),
-      update('airflow', {}, renderAirflow, 'dag-runs'),
-      delivery ? update('deliveries', run ? {run} : selectedDag || {}, renderDeliveries, 'activity') :
-        update('builds', {}, renderBuilds, 'activity')
+      update(
+        "inputs",
+        { source, table: sourceTable },
+        renderInputs,
+        "input-data",
+      ),
+      update("database", { table, offset }, renderDatabase, "data"),
+      update("airflow", {}, renderAirflow, "dag-runs"),
+      delivery
+        ? update(
+            "deliveries",
+            run ? { run } : selectedDag || {},
+            renderDeliveries,
+            "activity",
+          )
+        : update("builds", {}, renderBuilds, "activity"),
     ]);
     if (ticket === generation) {
       pending = false;
-      byId('sync-status').textContent = 'Polled ' + new Date().toLocaleTimeString();
+      byId("sync-status").textContent =
+        "Polled " + new Date().toLocaleTimeString();
     }
   }
 
-  byId('refresh').onclick = () => { entries.clear(); start(); refresh(true); };
-
-  byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
-  byId('next').onclick = () => { offset += 40; refresh(true); };
-  byId('airflow-view').onchange = () => showAirflow(false);
-  expand.onclick = () => showAirflow(expand.getAttribute('aria-expanded') !== 'true');
-  byId('route').onchange = () => { selectedDag = null; refresh(true); };
-  byId('runs').onchange = e => {
-    if (byId('route').value === 'deliveries') { selectedDag = null; pinDelivery(e.target.value); }
-    else build = e.target.value;
+  byId("refresh").onclick = () => {
+    entries.clear();
+    start();
     refresh(true);
   };
-  const repository = byId('repository');
-  const divider = byId('tree-divider');
-  const toggle = byId('tree-toggle');
-  const savedWidth = Number(localStorage.getItem('watermark.treeWidth'));
-  if (savedWidth > 0) repository.style.setProperty('--tree-width', savedWidth + 'px');
+
+  byId("previous").onclick = () => {
+    offset = Math.max(0, offset - 40);
+    refresh(true);
+  };
+  byId("next").onclick = () => {
+    offset += 40;
+    refresh(true);
+  };
+  byId("airflow-view").onchange = () => showAirflow(false);
+  expand.onclick = () =>
+    showAirflow(expand.getAttribute("aria-expanded") !== "true");
+  byId("route").onchange = () => {
+    selectedDag = null;
+    refresh(true);
+  };
+  byId("runs").onchange = (e) => {
+    if (byId("route").value === "deliveries") {
+      selectedDag = null;
+      pinDelivery(e.target.value);
+    } else build = e.target.value;
+    refresh(true);
+  };
+  const workspace = document.querySelector("main");
+  function workspaceDivider(id, horizontal) {
+    const handle = byId(id);
+    const axis = horizontal ? "rows" : "columns";
+    const storageKey = "watermark.workspace." + axis;
+    const minimum = Number(handle.getAttribute("aria-valuemin"));
+    const maximum = Number(handle.getAttribute("aria-valuemax"));
+    let share = 50;
+    let drag = null;
+
+    function resize(value) {
+      share = Math.max(minimum, Math.min(maximum, Math.round(value * 10) / 10));
+      workspace.style.setProperty("--" + axis + "-first", share + "fr");
+      workspace.style.setProperty("--" + axis + "-second", 100 - share + "fr");
+      handle.setAttribute("aria-valuenow", String(share));
+      handle.setAttribute(
+        "aria-valuetext",
+        share + (horizontal ? "% top" : "% left"),
+      );
+    }
+    const stored = localStorage.getItem(storageKey);
+    resize(stored && Number.isFinite(Number(stored)) ? Number(stored) : 50);
+
+    handle.onpointerdown = (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      handle.focus({ preventScroll: true });
+      const first = byId("repository").getBoundingClientRect();
+      const second = byId(
+        horizontal ? "orchestration" : "inspectors",
+      ).getBoundingClientRect();
+      const dimension = horizontal ? "height" : "width";
+      drag = {
+        share,
+        extent: first[dimension] + second[dimension],
+        start: horizontal ? event.clientY : event.clientX,
+      };
+      handle.setPointerCapture(event.pointerId);
+      workspace.dataset.resizing = axis;
+    };
+    handle.onpointermove = (event) => {
+      if (!drag || !handle.hasPointerCapture(event.pointerId)) return;
+      const pointer = horizontal ? event.clientY : event.clientX;
+      resize(drag.share + (100 * (pointer - drag.start)) / drag.extent);
+    };
+    handle.onlostpointercapture = () => {
+      drag = null;
+      delete workspace.dataset.resizing;
+      localStorage.setItem(storageKey, String(share));
+    };
+    handle.onkeydown = (event) => {
+      const targets = { Home: minimum, End: maximum };
+      targets[horizontal ? "ArrowUp" : "ArrowLeft"] = share - 5;
+      targets[horizontal ? "ArrowDown" : "ArrowRight"] = share + 5;
+      if (!Object.hasOwn(targets, event.key)) return;
+      event.preventDefault();
+      resize(targets[event.key]);
+      localStorage.setItem(storageKey, String(share));
+    };
+    handle.ondblclick = () => {
+      resize(50);
+      localStorage.setItem(storageKey, String(share));
+    };
+  }
+  workspaceDivider("workspace-columns", false);
+  workspaceDivider("workspace-rows", true);
+
+  const repository = byId("repository");
+  const divider = byId("tree-divider");
+  const toggle = byId("tree-toggle");
+  const savedWidth = Number(localStorage.getItem("watermark.treeWidth"));
+  if (savedWidth > 0)
+    repository.style.setProperty("--tree-width", savedWidth + "px");
 
   function setTreeOpen(open) {
-    repository.classList.toggle('tree-closed', !open);
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = open ? 'Hide files' : 'Show files';
+    repository.classList.toggle("tree-closed", !open);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "Hide files" : "Show files";
   }
-  setTreeOpen(localStorage.getItem('watermark.treeClosed') !== 'true');
+  setTreeOpen(localStorage.getItem("watermark.treeClosed") !== "true");
   toggle.onclick = () => {
-    const open = repository.classList.contains('tree-closed');
+    const open = repository.classList.contains("tree-closed");
     setTreeOpen(open);
-    localStorage.setItem('watermark.treeClosed', String(!open));
+    localStorage.setItem("watermark.treeClosed", String(!open));
   };
   function resizeTree(width) {
     const maximum = Math.floor(repository.clientWidth * 0.65);
     const size = Math.min(maximum, Math.max(100, Math.round(width)));
-    repository.style.setProperty('--tree-width', size + 'px');
+    repository.style.setProperty("--tree-width", size + "px");
     return size;
   }
   new ResizeObserver(() => {
-    divider.setAttribute('aria-valuemin', '100');
-    divider.setAttribute('aria-valuemax', String(Math.floor(repository.clientWidth * 0.65)));
-    divider.setAttribute('aria-valuenow', String(byId('project-tree').offsetWidth));
-  }).observe(byId('project-tree'));
-  divider.onpointerdown = e => {
+    divider.setAttribute("aria-valuemin", "100");
+    divider.setAttribute(
+      "aria-valuemax",
+      String(Math.floor(repository.clientWidth * 0.65)),
+    );
+    divider.setAttribute(
+      "aria-valuenow",
+      String(byId("project-tree").offsetWidth),
+    );
+  }).observe(byId("project-tree"));
+  divider.onpointerdown = (e) => {
     if (e.button !== 0) return;
     divider.setPointerCapture(e.pointerId);
-    divider.classList.add('dragging');
+    divider.classList.add("dragging");
   };
-  divider.onpointermove = e => {
-    if (divider.hasPointerCapture(e.pointerId)) resizeTree(e.clientX - repository.getBoundingClientRect().left);
+  divider.onpointermove = (e) => {
+    if (divider.hasPointerCapture(e.pointerId))
+      resizeTree(e.clientX - repository.getBoundingClientRect().left);
   };
   divider.onlostpointercapture = () => {
-    divider.classList.remove('dragging');
-    localStorage.setItem('watermark.treeWidth', String(byId('project-tree').offsetWidth));
+    divider.classList.remove("dragging");
+    localStorage.setItem(
+      "watermark.treeWidth",
+      String(byId("project-tree").offsetWidth),
+    );
   };
-  divider.onkeydown = e => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  divider.onkeydown = (e) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    const current = byId('project-tree').offsetWidth;
-    const width = {Home: 100, End: repository.clientWidth, ArrowLeft: current - 16, ArrowRight: current + 16}[e.key];
-    localStorage.setItem('watermark.treeWidth', String(resizeTree(width)));
+    const current = byId("project-tree").offsetWidth;
+    const width = {
+      Home: 100,
+      End: repository.clientWidth,
+      ArrowLeft: current - 16,
+      ArrowRight: current + 16,
+    }[e.key];
+    localStorage.setItem("watermark.treeWidth", String(resizeTree(width)));
   };
   refresh();
-  setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+  setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 4000);
 })();

@@ -1,4 +1,5 @@
 """Timeline joins always use the selected delivery, execution and Airflow task identities."""
+
 import json
 from pathlib import Path
 import subprocess
@@ -20,14 +21,18 @@ EXAMPLE = ROOT / "demo/equipment"
 
 
 def event(stage, kind, n, execution=None, run="A", **facts):
-    return dict(stage=stage, event=kind, run=run, at=f"2026-01-01T01:00:{n:02}+00:00",
-                execution_id=execution, **facts)
+    """Create a timestamped journal event with explicit run and execution identity."""
+    return dict(stage=stage, event=kind, run=run, at=f"2026-01-01T01:00:{n:02}+00:00", execution_id=execution, **facts)
 
 
 class TimelineTests(unittest.TestCase):
+    """Keep overlapping attempts and unfinished retries distinct in the timeline."""
+
     def test_overlap_failed_and_successful_attempts_and_unfinished_retry(self):
+        """Keep each overlapping attempt's outcome and leave untouched stages pending."""
         events = [
-            event("raw", "stage_started", 1, "one"), event("raw", "stage_started", 2, "two"),
+            event("raw", "stage_started", 1, "one"),
+            event("raw", "stage_started", 2, "two"),
             event("raw", "stage_started", 2, "other", run="B"),
             event("raw", "stage_failed", 3, "one", expected=0, actual=1, rule="key_conflict"),
             event("raw", "failed", 4, "one", error_type="QualityError"),
@@ -36,8 +41,7 @@ class TimelineTests(unittest.TestCase):
             event("trusted", "stage_started", 7, "crashed"),
         ]
         raw, trusted, refined = stage_timeline(events, "A")
-        self.assertEqual([raw["status"], trusted["status"], refined["status"]],
-                         ["completed", "unfinished", "pending"])
+        self.assertEqual([raw["status"], trusted["status"], refined["status"]], ["completed", "unfinished", "pending"])
         first, second = raw["attempts"]
         self.assertEqual([first["execution_id"], second["execution_id"]], ["one", "two"])
         self.assertEqual(first["failure"], dict(rule="key_conflict", expected=0, actual=1, error_type="QualityError"))
@@ -47,15 +51,22 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(refined["attempts"], [])
 
     def test_attempts_without_execution_ids_are_kept_in_journal_order(self):
-        old = [event("intake", "started", 1), event("raw", "stage_started", 2),
-               event("intake", "started", 3), event("raw", "stage_started", 4),
-               event("raw", "stage_completed", 5), event("raw", "layer_committed", 6)]
+        """Preserve recorded order for older journal entries that lack execution identifiers."""
+        old = [
+            event("intake", "started", 1),
+            event("raw", "stage_started", 2),
+            event("intake", "started", 3),
+            event("raw", "stage_started", 4),
+            event("raw", "stage_completed", 5),
+            event("raw", "layer_committed", 6),
+        ]
         raw, trusted, refined = stage_timeline(old, "A")
         self.assertEqual([a["status"] for a in raw["attempts"]], ["unfinished", "completed"])
         self.assertTrue(all(a["airflow"] is None and a["execution_id"] is None for a in raw["attempts"]))
         self.assertEqual([trusted["status"], refined["status"]], ["pending", "pending"])
 
     def test_dag_selection_and_retry_evidence_outside_recent_page(self):
+        """Retrieve an explicitly selected Airflow run even after it leaves the recent history page."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
             db = work / "warehouse.duckdb"
@@ -83,6 +94,7 @@ class TimelineTests(unittest.TestCase):
                 self.assertEqual(missing["timeline"], [])
 
     def test_interleaved_real_deliveries_keep_recovered_and_incomplete_attempts_separate(self):
+        """Keep retry evidence scoped to its own delivery when two runs interleave."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
             db = work / "warehouse.duckdb"
@@ -92,11 +104,20 @@ class TimelineTests(unittest.TestCase):
             token = dict(dag_id="equipment_trusted", run_id="watermark__A", task_id="trusted")
 
             def interrupt():
+                """Simulate transient storage failure during a traced operation."""
                 raise RuntimeError("transient storage interruption")
 
             with self.assertRaises(RuntimeError):
-                run_stage(EXAMPLE, contract, db, "trusted", "A", "rev", before_commit=interrupt,
-                          airflow={**token, "try_number": 1})
+                run_stage(
+                    EXAMPLE,
+                    contract,
+                    db,
+                    "trusted",
+                    "A",
+                    "rev",
+                    before_commit=interrupt,
+                    airflow={**token, "try_number": 1},
+                )
             run_stage(EXAMPLE, contract, db, "trusted", "B", "rev")
             run_stage(EXAMPLE, contract, db, "refined", "B", "rev")
             run_stage(EXAMPLE, contract, db, "trusted", "A", "rev", airflow={**token, "try_number": 2})
@@ -110,6 +131,7 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(refined["status"], "pending")
 
     def test_process_death_leaves_its_attempt_unfinished_after_retry(self):
+        """Preserve an unfinished attempt after a later process successfully retries the stage."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
             db = work / "warehouse.duckdb"
@@ -122,11 +144,23 @@ example = Path(sys.argv[1])
 run_stage(example, read_contract(example / 'contracts/equipment/contract.yaml'), Path(sys.argv[2]), 'raw',
           'interrupted', 'rev', example / 'input.csv', before_commit=lambda: os._exit(81))
 """
-            child = subprocess.run([sys.executable, "-c", script, str(EXAMPLE), str(db)], cwd=ROOT,
-                                   capture_output=True, text=True, timeout=30)
+            child = subprocess.run(
+                [sys.executable, "-c", script, str(EXAMPLE), str(db)],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(child.returncode, 81, child.stderr)
-            result = run_stage(EXAMPLE, read_contract(EXAMPLE / "contracts/equipment/contract.yaml"), db, "raw",
-                               "interrupted", "rev", EXAMPLE / "input.csv")
+            result = run_stage(
+                EXAMPLE,
+                read_contract(EXAMPLE / "contracts/equipment/contract.yaml"),
+                db,
+                "raw",
+                "interrupted",
+                "rev",
+                EXAMPLE / "input.csv",
+            )
             group = Watermark(work, db).deliveries(result["run"])["timeline"][0]
             dead, retried = group["attempts"]
             self.assertEqual((dead["status"], dead["ended"]), ("unfinished", None))
@@ -134,6 +168,7 @@ run_stage(example, read_contract(example / 'contracts/equipment/contract.yaml'),
             self.assertNotEqual(dead["execution_id"], retried["execution_id"])
 
     def test_older_product_dag_selection_from_immutable_delivery(self):
+        """Recover an older DAG selection through its immutable product delivery token."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
             db = work / "warehouse.duckdb"
@@ -141,14 +176,21 @@ run_stage(example, read_contract(example / 'contracts/equipment/contract.yaml'),
             with connect(db) as con:
                 con.execute("CREATE SCHEMA watermark_state")
                 con.execute("CREATE TABLE watermark_state.deliveries(run_id UUID, product TEXT, delivery TEXT)")
-                con.execute("INSERT INTO watermark_state.deliveries VALUES (?, ?, ?)",
-                            ["11111111-0000-4000-8888-000000000001", "weather", token["delivery"]])
+                con.execute(
+                    "INSERT INTO watermark_state.deliveries VALUES (?, ?, ?)",
+                    ["11111111-0000-4000-8888-000000000001", "weather", token["delivery"]],
+                )
             viewer = Watermark(work, db)
             run = "11111111-0000-4000-8888-000000000001"
             trace = DeliveryTrace(db, work / "input", "weather", run_id=run)
             with trace.step("raw"):
                 pass
             trace.mark("layer_committed", publication="pending")
-            for dag, external in (("weather_raw", "scheduled/42"), ("weather_trusted", "watermark__" + token["delivery"])):
+            for dag, external in (
+                ("weather_raw", "scheduled/42"),
+                ("weather_trusted", "watermark__" + token["delivery"]),
+            ):
                 self.assertEqual(viewer.deliveries(dag_id=dag, dag_run_id=external)["run"], run)
-            self.assertIsNone(viewer.deliveries(dag_id="wrong_refined", dag_run_id="watermark__" + token["delivery"])["run"])
+            self.assertIsNone(
+                viewer.deliveries(dag_id="wrong_refined", dag_run_id="watermark__" + token["delivery"])["run"]
+            )

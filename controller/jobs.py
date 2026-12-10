@@ -1,3 +1,5 @@
+"""Persist build state and coordinate concurrent access to local jobs."""
+
 import fcntl
 import hashlib
 import json
@@ -9,6 +11,7 @@ from pathlib import Path
 
 
 def digest(files):
+    """Fingerprint named file contents in a stable order."""
     h = hashlib.sha256()
     for name, value in sorted(files.items()):
         h.update(json.dumps([name, value], ensure_ascii=True).encode())
@@ -16,6 +19,7 @@ def digest(files):
 
 
 def directory(root):
+    """Locate workspace-specific state, preserving previously installed job histories."""
     key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
     override = os.environ.get("PIPE_STATE_DIR")
     if override:
@@ -33,6 +37,7 @@ def directory(root):
 
 @contextmanager
 def lock(path, *, exclusive=True, wait=True):
+    """Hold a shared or exclusive filesystem lock for the caller."""
     with path.open("a") as stream:
         mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
         fcntl.flock(stream, mode | (0 if wait else fcntl.LOCK_NB))
@@ -54,6 +59,7 @@ def workspace_lock(root, exclusive=False, *, applying=None):
 
 @contextmanager
 def database(directory):
+    """Open the job store and migrate missing fields under a write lock."""
     con = sqlite3.connect(directory / "jobs.sqlite", timeout=20)
     con.row_factory = sqlite3.Row
     try:
@@ -63,8 +69,13 @@ def database(directory):
                 detail TEXT NOT NULL, attempts INTEGER NOT NULL, budget INTEGER NOT NULL,
                 answer TEXT NOT NULL, candidate_hash TEXT NOT NULL, trusted_hash TEXT NOT NULL)""")
             # Existing jobs keep their original pinned worker and receipts.
-            additions = {"pipeline": "TEXT", "baseline_hash": "TEXT", "workspace": "TEXT",
-                         "installed": "INTEGER NOT NULL DEFAULT 0", "worker_command": "TEXT"}
+            additions = {
+                "pipeline": "TEXT",
+                "baseline_hash": "TEXT",
+                "workspace": "TEXT",
+                "installed": "INTEGER NOT NULL DEFAULT 0",
+                "worker_command": "TEXT",
+            }
             missing = additions.keys() - {r["name"] for r in con.execute("PRAGMA table_info(jobs)")}
             if missing:
                 con.execute("BEGIN IMMEDIATE")
@@ -79,6 +90,7 @@ def database(directory):
 
 
 def read(directory, job_id):
+    """Read a job and recover its pipeline identity from older bundles."""
     with database(directory) as con:
         row = con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     if row is None:
@@ -87,14 +99,18 @@ def read(directory, job_id):
     if result["worker_command"] is not None:
         result["worker_command"] = json.loads(result["worker_command"])
     if result["pipeline"] is None:
-        contracts = [p for p in (directory / job_id / "approved/contracts").glob("*/contract.*")
-                     if p.suffix in {".yaml", ".yml", ".json"}]
+        contracts = [
+            p
+            for p in (directory / job_id / "approved/contracts").glob("*/contract.*")
+            if p.suffix in {".yaml", ".yml", ".json"}
+        ]
         if len(contracts) == 1:
             result["pipeline"] = contracts[0].parent.name
     return result
 
 
 def update(directory, job_id, **fields):
+    """Persist supported job-state fields in one database transaction."""
     valid = {"status", "detail", "attempts", "answer", "candidate_hash", "installed"}
     if not set(fields).issubset(valid):
         raise ValueError("Unknown job field")
@@ -104,19 +120,25 @@ def update(directory, job_id, **fields):
 
 
 def record_answer(directory, job_id, answer):
+    """Store an operator clarification and resume the pending edit."""
     if not answer or not answer.strip():
         raise ValueError("This job requires a clarification with --answer")
     with database(directory) as con:
-        changed = con.execute("""UPDATE jobs SET status='editing',answer=?
-                                 WHERE id=? AND status='needs_input'""", (answer, job_id))
+        changed = con.execute(
+            """UPDATE jobs SET status='editing',answer=?
+                                 WHERE id=? AND status='needs_input'""",
+            (answer, job_id),
+        )
         if changed.rowcount != 1:
             raise ValueError("Supply an answer only for a pending question")
 
 
 def atomic(path, text):
     # Unique names also avoid following a pre-existing staging symlink.
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                     prefix=f".{path.name}.", delete=False) as file:
+    """Flush completed text to a sibling file before replacing the destination."""
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False
+    ) as file:
         tmp = Path(file.name)
         try:
             file.write(text)

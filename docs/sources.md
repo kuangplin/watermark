@@ -10,6 +10,8 @@ A delivery is one file or one consistent table snapshot submitted through `inges
 
 The raw stage retains the captured payload in `watermark_state.deliveries`. Once decoding and type checks succeed, the entire batch appends to `raw_<id>`. A bad row rolls back that raw batch. Trusted identity and publication checks happen afterward. A typed event that conflicts with the same immutable key can be retained in raw while the last successful publication remains visible. After a conflict, further retries against that history still encounter the conflict.
 
+Name a SQLite source schema `source.sql` or use the suffix `.sqlite.sql` for other SQLite scripts. The repository formatter selects the SQLite dialect for these names and DuckDB for other SQL files. Begin each SQL file with a comment describing what it creates, computes or checks.
+
 ## Scheduled incremental SQLite sources
 
 The [store returns example](../demo/store_returns/README.md) captures changes from the store's transactional outbox each hour. The source owns current records, change IDs and log retention. Watermark opens the source read-only, freezes a batch for the delivery, and acknowledges its high cursor after raw commits. A replay uses the frozen batch. An empty successful poll records the cursor, while an unavailable source records a failure. An expired consumer cursor requires reconciliation with the source owner.

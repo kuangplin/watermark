@@ -1,4 +1,5 @@
 """Keep the agent and operator setup paths connected to the executable entry points."""
+
 import ast
 from pathlib import Path
 import re
@@ -9,22 +10,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OnboardingTests(unittest.TestCase):
+    """Validate setup links and commands used by new operators."""
+
     def test_setup_links_and_commands_resolve(self):
+        """Resolve setup documentation links and confirm the runtime installer is executable."""
         skill = ROOT / ".agents/skills/watermark-setup/SKILL.md"
         help_text = subprocess.check_output([ROOT / "watermark", "help"], text=True)
         for path in (ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "docs/setup.md", skill):
             source = path.read_text()
-            for target in re.findall(r'\[[^\]]*\]\(([^)#]+)\)', source):
+            for target in re.findall(r"\[[^\]]*\]\(([^)#]+)\)", source):
                 if "://" not in target:
                     self.assertTrue((path.parent / target).exists(), (path, target))
-            for command in re.findall(r'\./watermark ([a-z]+)\b', source):
+            for command in re.findall(r"\./watermark ([a-z]+)\b", source):
                 self.assertIn(command, help_text, path)
         self.assertTrue((ROOT / "scripts/install-runtime").stat().st_mode & 0o111)
 
     def test_environment_map_and_function_documentation(self):
+        """Require the environment guide to index its files and every Python function to explain its role."""
         environment = ROOT / "environment"
         guide = (environment / "README.md").read_text()
-        targets = set(re.findall(r'\[[^\]]*\]\(([^)#]+)\)', guide))
+        targets = set(re.findall(r"\[[^\]]*\]\(([^)#]+)\)", guide))
         for path in environment.rglob("*"):
             if not path.is_file() or "__pycache__" in path.parts or path.name in {"README.md", ".DS_Store"}:
                 continue

@@ -1,4 +1,5 @@
 """A scheduled product runs only verified artifacts and the input pinned to the raw DAG."""
+
 import json
 from pathlib import Path
 from shutil import copytree
@@ -12,7 +13,10 @@ from pipelines.common.release import CATALOG, ROOT, capture, materialize, publis
 
 
 class ScheduledReleaseTests(unittest.TestCase):
+    """Exercise release pinning across retries and source changes."""
+
     def setUp(self):
+        """Prepare independent equipment authoring and scheduled data directories."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
@@ -24,9 +28,11 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.data.mkdir()
 
     def capture(self):
+        """Archive the fixture contract together with the selected input."""
         return capture(self.contract, self.example, self.input)
 
     def test_manifest_gate_rejects_weak_checks_and_wrong_scheduler(self):
+        """Reject weakened manifest checks and incompatible scheduler settings before publishing a catalog."""
         release, source = self.capture()
         with self.assertRaisesRegex(ValueError, "DAG differs"):
             publish(self.data, "equipment_refined", release, source)
@@ -40,6 +46,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertFalse((self.data / CATALOG).exists())
 
     def test_unsupported_release_version_cannot_be_published_or_materialized(self):
+        """Refuse unknown package versions before creating a candidate or active release."""
         package, source = self.capture()
         retired = {**json.loads(package), "version": 3}
         with self.assertRaisesRegex(ValueError, "Unsupported scheduled product release"):
@@ -50,6 +57,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertFalse((self.data / "candidate").exists())
 
     def test_corrupt_bound_contract_model_or_input_fails_before_raw_replay(self):
+        """Check frozen contract, model and input integrity before replaying a bound raw stage."""
         release_id = publish(self.data, "equipment_raw", *self.capture())
         run_product(self.data, "equipment", "raw", "scheduled", 1)
         with sqlite3.connect(self.data / CATALOG) as con:
@@ -67,8 +75,10 @@ class ScheduledReleaseTests(unittest.TestCase):
                         changed += b"\n"
                     else:
                         files["files"][target] += " "
-                    con.execute("UPDATE releases SET manifest=?,input=? WHERE id=?",
-                                (json.dumps(files, sort_keys=True).encode(), changed, release_id))
+                    con.execute(
+                        "UPDATE releases SET manifest=?,input=? WHERE id=?",
+                        (json.dumps(files, sort_keys=True).encode(), changed, release_id),
+                    )
                     con.commit()
                     with self.assertRaisesRegex(ValueError, "integrity check failed"):
                         run_product(self.data, "equipment", "raw", "scheduled", 2)
@@ -76,6 +86,7 @@ class ScheduledReleaseTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT stage FROM watermark_state.stages").fetchall(), [("raw",)])
 
     def test_incorrect_candidate_cannot_replace_verified_active_release(self):
+        """Keep the active release when verification fails and reject jobs lacking a verified binding."""
         expected = publish(self.data, "equipment_raw", *self.capture())
         model = self.example / "pipelines/refined/equipment/transform.sql"
         model.write_text(model.read_text().replace("MAX(temperature)", "MIN(temperature)"))

@@ -1,4 +1,5 @@
 """Local pipeline factory entry point for operators and coding agents."""
+
 import argparse
 import json
 import os
@@ -17,27 +18,39 @@ APP = Path(__file__).resolve().parent
 
 
 def emit(data):
+    """Write a JSON result to the command's output stream."""
     print(json.dumps(data, indent=2, default=str), flush=True)
 
 
 def names(root):
-    return sorted({p.parent.name for p in (root / "contracts").glob("*/contract.*")
-                   if p.suffix in {".yaml", ".yml", ".json"} and contracts.contract_path(root, p.parent.name).is_file()})
+    """List product identifiers with an installed contract."""
+    return sorted(
+        {
+            p.parent.name
+            for p in (root / "contracts").glob("*/contract.*")
+            if p.suffix in {".yaml", ".yml", ".json"} and contracts.contract_path(root, p.parent.name).is_file()
+        }
+    )
 
 
 def worker_command(value):
+    """Parse the worker command argument for a build request."""
     try:
         command = json.loads(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError("Expected a JSON array of command arguments") from exc
-    if not isinstance(command, list) or not command or not all(
-        isinstance(arg, str) and "\0" not in arg for arg in command
-    ) or not command[0]:
+    if (
+        not isinstance(command, list)
+        or not command
+        or not all(isinstance(arg, str) and "\0" not in arg for arg in command)
+        or not command[0]
+    ):
         raise argparse.ArgumentTypeError("Expected an executable and its arguments as a JSON array")
     return command
 
 
 def register(root, name, source):
+    """Install a validated source contract into the selected workspace."""
     source = Path(source)
     source_text = source.read_text()
     data = contracts.parse_contract(source_text, source.suffix)
@@ -54,8 +67,11 @@ def register(root, name, source):
         if dest.exists():
             # Column order defines the positional rows in the approved fixtures.
             prior = contracts.load_contract(root, name)
-            if (prior != data or list(prior["columns"]) != list(data["columns"]) or
-                    list(prior["output"]["columns"]) != list(data["output"]["columns"])):
+            if (
+                prior != data
+                or list(prior["columns"]) != list(data["columns"])
+                or list(prior["output"]["columns"]) != list(data["output"]["columns"])
+            ):
                 raise ValueError("Different contract already registered. Review and version the change explicitly.")
         support = product_layout.read_files(root, data, initialize=True)
         if not dest.exists():
@@ -66,6 +82,7 @@ def register(root, name, source):
 
 
 def parser():
+    """Define the command vocabulary and its workspace options."""
     p = argparse.ArgumentParser(description="Create and verify local data pipelines")
     p.add_argument("--workspace", type=Path, default=APP)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -84,8 +101,12 @@ def parser():
         if command in ("build", "run"):
             cmd.add_argument("--budget", type=int, choices=range(1, 6), default=3)
             cmd.add_argument("--request", default="approved-contract")
-            cmd.add_argument("--worker-command", type=worker_command, metavar="JSON_ARGV",
-                             help="Run this local coding worker instead of the default Codex adapter")
+            cmd.add_argument(
+                "--worker-command",
+                type=worker_command,
+                metavar="JSON_ARGV",
+                help="Run this local coding worker instead of the default Codex adapter",
+            )
         if command == "verify":
             cmd.add_argument("--seed", type=int)
         if command == "ingest":
@@ -109,7 +130,9 @@ def parser():
 
 
 def investigate(root, args):
+    """Gather execution and publication evidence for a selected delivery."""
     from harness.pipeline import reconcile_publication
+
     if args.attempt is not None and (not args.job or args.attempt < 0):
         raise ValueError("--attempt requires --job and a nonnegative number")
     if args.job:
@@ -119,8 +142,9 @@ def investigate(root, args):
             raise ValueError("Job belongs to a different pipeline")
         job = state / args.job
         if args.attempt is None:
-            available = [int(p.stem.split("-")[-1]) for p in job.glob("pipeline-*.sqlite")
-                         if p.stem.split("-")[-1].isdigit()]
+            available = [
+                int(p.stem.split("-")[-1]) for p in job.glob("pipeline-*.sqlite") if p.stem.split("-")[-1].isdigit()
+            ]
             if not available:
                 raise ValueError("No delivery journal for this job yet. Inspect its status and receipt.")
             attempt = max(available)
@@ -142,9 +166,11 @@ def investigate(root, args):
 
 
 def main():
+    """Dispatch the selected pipeline operation and report its outcome."""
     from harness.acceptance import verify
     from harness.pipeline import run_delivery
-    from harness.standards import product_check, python_check
+    from harness.standards import framework_check, product_check
+
     args = parser().parse_args()
     root = args.workspace.expanduser().resolve()
     if getattr(args, "name", None):
@@ -154,6 +180,7 @@ def main():
         return 0
     if args.cmd == "feed-status":
         from pipelines.common.incremental import incremental_status
+
         emit(incremental_status(args.database.resolve(), args.name))
         return 0
     if args.cmd == "list":
@@ -166,12 +193,11 @@ def main():
             return 0
     state = jobs.directory(root)
     if args.cmd in ("run", "build"):
-        issues = python_check(APP)
+        issues = framework_check(APP)
         if issues:
             emit({"passed": False, "gate": "python_standards", "diagnostics": issues})
             return 1
-        job = runner.start(root, state, args.name, args.budget, args.request,
-                           worker_command=args.worker_command)
+        job = runner.start(root, state, args.name, args.budget, args.request, worker_command=args.worker_command)
         runner.spawn(state, job)
         if args.cmd == "build":
             print(f"Local job {job}", file=sys.stderr, flush=True)
@@ -211,7 +237,7 @@ def main():
         return 0
     with jobs.workspace_lock(root):
         if args.cmd == "check":
-            issues = python_check(APP)
+            issues = framework_check(APP)
             selected = [args.name] if args.name else names(root)
             for name in selected:
                 issues.extend(product_check(root, name))

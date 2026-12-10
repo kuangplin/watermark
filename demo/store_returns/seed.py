@@ -1,10 +1,12 @@
 """Create the demo store database, preserving all subsequent operator edits."""
+
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 
 def seed(source: Path):
+    """Populate the sample returns database used by the scheduled demo."""
     source = Path(source)
     source.parent.mkdir(parents=True, exist_ok=True)
     schema = Path(__file__).with_name("source.sql").read_text()
@@ -23,12 +25,15 @@ def seed(source: Path):
                 statement = ""
         for store, return_id in [("Downtown", 101), ("Downtown", 102), ("Uptown", 101)]:
             db.execute("INSERT INTO return_headers VALUES (?, ?)", (store, return_id))
-        db.executemany("INSERT INTO return_lines VALUES (?, ?, ?, ?, ?, ?, ?)", [
-            ("Downtown", 101, 1, "kettle", 1, 1, 1796893200000000),
-            ("Downtown", 101, 2, "toaster", 1, 1, 1796893200000000),
-            ("Downtown", 102, 1, "kettle", 1, 1, 1796893200000000),
-            ("Uptown", 101, 1, "kettle", 1, 1, 1796893200000000),
-        ])
+        db.executemany(
+            "INSERT INTO return_lines VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("Downtown", 101, 1, "kettle", 1, 1, 1796893200000000),
+                ("Downtown", 101, 2, "toaster", 1, 1, 1796893200000000),
+                ("Downtown", 102, 1, "kettle", 1, 1, 1796893200000000),
+                ("Uptown", 101, 1, "kettle", 1, 1, 1796893200000000),
+            ],
+        )
 
 
 if __name__ == "__main__":

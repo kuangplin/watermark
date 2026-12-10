@@ -1,3 +1,4 @@
+-- Keep the latest revision of each return line, breaking revision ties by update time.
 SELECT
     store,
     return_id,

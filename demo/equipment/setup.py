@@ -1,4 +1,5 @@
 """Install the equipment demonstration in the local workspace."""
+
 import os
 from pathlib import Path
 
@@ -14,8 +15,10 @@ def prepare(data, example):
 def bootstrap(data, example):
     """Ensure the equipment release exists and restore verified product DAGs."""
     if not (data / "products").exists() and (data / "warehouse.duckdb").exists():
-        raise ValueError("An existing warehouse is outside the products directory. "
-                         "Back up the volume and follow the storage instructions in docs/setup.md.")
+        raise ValueError(
+            "An existing warehouse is outside the products directory. "
+            "Back up the volume and follow the storage instructions in docs/setup.md."
+        )
     active = current_releases(data)
     if "equipment_raw" not in active:
         prepare(data, example)

@@ -1,212 +1,754 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="watermark-viewer-revision" content="__WATERMARK_VIEWER_REVISION__"><title>Watermark Console</title><style>
-*{box-sizing:border-box}body{margin:0;background:#1e1f22;color:#dfe1e5;font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif}header,.tab,footer{background:#2b2d30;border-bottom:1px solid #404247}header{height:48px;display:flex;align-items:center;gap:13px;padding:0 18px}.logo{font:bold 13px monospace;background:#252034;color:#e3c5ff;border:1px solid #946cea;padding:4px 6px;border-radius:5px}.dim,footer{color:#adb1bb}main{display:grid;grid-template-columns:clamp(230px,32vw,390px) minmax(0,1fr);height:calc(100dvh - 78px)}aside{background:#26282c;border-right:1px solid #43454c;overflow:auto}.tab{padding:11px 18px;font-weight:600;position:sticky;top:0}.tree{padding:8px 7px 20px}.row{display:block;width:100%;border:0;border-radius:4px;background:none;color:inherit;text-align:left;font:inherit;white-space:nowrap;line-height:29px;cursor:pointer}.row:hover{background:#34363c}.row.sel{background:#324b74;color:white}.glyph{color:#9abced;margin-right:7px;font:14px monospace}.caret{display:inline-block;width:14px;color:#afb5c1}section{min-width:0;overflow:auto}.tab{font:14px monospace;box-shadow:inset 0 -2px #638ee8}.editor{overflow:auto;padding:18px 12px 32px;min-height:40vh}.line{display:flex;white-space:pre;font:14px/1.85 "IBM Plex Mono",Menlo,monospace;color:#c2d4e8}.ln{user-select:none;min-width:36px;color:#7c828d;text-align:right;margin-right:18px}.key{color:#e9a475}h2{font-size:20px;margin:3px 0 8px}footer{height:30px;padding:4px 15px;font:12px/20px Menlo,monospace;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}button:focus-visible{outline:2px solid #81a6ff}@media(max-width:650px){main{grid-template-columns:1fr;grid-template-rows:minmax(160px,34%) 1fr}aside{border-bottom:1px solid #555}.editor{min-height:120px}.row{line-height:26px}.tab{padding:6px 12px}}
-
-.markdown{max-width:82ch;margin:0 auto;padding:4px 20px 36px;color:#e0e2e6;line-height:1.65;overflow-wrap:anywhere}
-.markdown h1,.markdown h2,.markdown h3{line-height:1.25;color:#f2f3f5;margin:1.4em 0 .55em}
-.markdown h1:first-child{margin-top:.4em}.markdown h1{font-size:1.85rem}.markdown h2{font-size:1.35rem}
-.markdown p,.markdown ul,.markdown ol{margin:.7em 0}.markdown li+li{margin-top:.2em}
-.markdown a{color:#90bfff}.markdown code{background:#30343a;border-radius:3px;padding:.1em .28em;font: .91em Menlo,monospace}
-.markdown pre{background:#191b1f;border:1px solid #3b4047;border-radius:6px;overflow:auto;padding:12px 15px;line-height:1.55}
-.markdown pre code{background:none;padding:0;white-space:pre}.markdown table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}
-.markdown th,.markdown td{border:1px solid #464950;padding:7px 11px;vertical-align:top;text-align:left}.markdown th{background:#2c2f34}
-.markdown blockquote{margin:1em 0;padding-left:1em;border-left:3px solid #7297c5}.markdown img{max-width:100%}
-</style><link rel="stylesheet" href="/assets/watermark.css"><header><b class="logo" aria-hidden="true">&gt;_</b><b class="brand">Watermark</b><span class="dim">Console</span><button id="plan-toggle" type="button" aria-controls="work-plan" aria-expanded="false">Work plan</button><button id="refresh" type="button">Refresh</button></header><main><div id="repository"><div class="repo-title">Repository source<button id="tree-toggle" type="button" aria-controls="project-tree" aria-expanded="true">Hide files</button></div><aside id="project-tree"><nav class="tree" aria-label="Project files"></nav></aside><div id="tree-divider" role="separator" tabindex="0" aria-label="File tree width" aria-orientation="vertical" aria-controls="project-tree"></div><section><div class="tab"></div><div class="editor" role="region" aria-label="File contents" tabindex="0"></div></section></div>
-<section class="panel" id="orchestration" aria-label="Airflow scheduler">
-<div class="panelhead controls airflow-toolbar"><h2>Airflow</h2><select id="airflow-view" aria-label="Airflow view"><option value="native">Airflow UI</option><option value="history">Run history</option></select><a id="airflow-link" target="_blank" rel="noopener" hidden>Open Airflow ↗</a><button type="button" id="airflow-expand" disabled aria-expanded="false" aria-controls="orchestration">Expand</button></div>
-<div id="dag-runs" class="panelbody">Waiting for scheduler history…</div>
-<div id="airflow-viewport" hidden><iframe id="airflow-frame" title="Apache Airflow web interface"></iframe></div></section><div id="observations">
-<div id="inspectors">
-<section class="panel" aria-label="Source inspector" id="source-inspector">
-<div class="panelhead"><h2>Source inspector</h2><span id="input-origin"></span></div>
-<div class="controls"><button type="button" class="inspector-choice" id="input-source" aria-label="Choose data source" popovertarget="input-source-menu" aria-controls="input-source-menu">Choose data source</button><div popover id="input-source-menu" class="inspector-options" role="group" aria-label="Choose data source"></div><button type="button" class="inspector-choice" id="input-table" aria-label="Choose source table" popovertarget="input-table-menu" aria-controls="input-table-menu">Choose source table</button><div popover id="input-table-menu" class="inspector-options" role="group" aria-label="Choose source table"></div></div>
-<div class="panelbody" id="input-data"></div></section>
-<div id="inspector-divider" role="separator" tabindex="0" aria-label="Source inspector height" aria-controls="source-inspector" aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
-<section class="panel" aria-label="DuckDB viewer"><div class="panelhead"><h2>DuckDB table inspector</h2><span id="db-name"></span></div>
-<div class="controls"><span>Table</span><button type="button" class="inspector-choice" id="table-choice" aria-label="Choose DuckDB table" popovertarget="table-choice-menu" aria-controls="table-choice-menu">Choose DuckDB table</button><div popover id="table-choice-menu" class="inspector-options" role="group" aria-label="Choose DuckDB table"></div><span id="range"></span><button id="previous" aria-label="Previous rows">‹</button><button id="next" aria-label="Next rows">›</button></div>
-<div class="panelbody" id="data"></div></section></div>
-<section class="panel" aria-label="Activity logs"><div class="panelhead"><h2>Activity logs</h2><label><select id="route" aria-label="Log source"><option value="deliveries">Pipeline deliveries</option><option value="builds">Coding jobs</option></select></label></div>
-<div class="controls"><label id="run-label" for="runs">Delivery</label><select id="runs"></select><span id="log-state"></span></div>
-<div class="panelbody" id="activity"></div></section></div></main><footer><span id="source-status"></span><span id="sync-status"></span></footer>
-<section id="work-plan" role="region" aria-label="Work plan" hidden>
-<div class="plan-bar"><button id="plan-move" type="button" aria-label="Move work plan, drag or use arrow keys">⠿　Work plan</button><button id="plan-close" type="button" aria-label="Minimize work plan">Minimize</button></div>
-<div class="plan-content">
-  <select id="plan-choice" aria-label="Choose a work plan" hidden></select>
-  <h2 id="plan-goal">Work plan</h2>
-  <p id="plan-status" aria-live="polite">Loading…</p>
-  <ol id="plan-steps"></ol>
-  <a id="plan-file" hidden>Open plan file ↗</a>
-</div>
-<button id="plan-resize" type="button" aria-label="Resize work plan, drag or use arrow keys" title="Resize work plan">◢</button>
-</section><script src="assets/markdown-it/markdown-it.umd.min.js"></script><script>
-const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'demo', 'harness', 'pipelines', 'tests', 'environment', 'scripts', 'watermark_console']);
-const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'pipe', 'watermark', 'requirements.txt', '.sqlfluff']);
-const element = selector => document.querySelector(selector);
-const entries = new Map();
-const folders = new Set(['']);
-const expanded = new Set(['']);
-let selected = '';
-let revision = 0;
-const leaf = path => path.split('/').pop() || 'Watermark';
-
-async function getText(path) {
-  const response = await fetch('/api/source?' + new URLSearchParams({path}), {cache: 'no-store'});
-  if (!response.ok) throw Error('Unable to load ' + path + ' (' + response.status + ')');
-  return response.text();
-}
-
-async function list(path, refresh = false) {
-  if (!refresh && entries.has(path)) return entries.get(path);
-  const response = await fetch('/api/tree?' + new URLSearchParams({path}), {cache: 'no-store'});
-  if (!response.ok) throw Error('Unable to list repository files');
-  const items = await response.json();
-  const children = items.map(item => item.path);
-  for (const previous of entries.get(path) || []) {
-    if (!children.includes(previous)) {
-      for (const key of [...folders]) if (key === previous || key.startsWith(previous + '/')) {
-        folders.delete(key); expanded.delete(key); entries.delete(key);
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><meta
+    name="watermark-viewer-revision"
+    content="__WATERMARK_VIEWER_REVISION__"
+  /><title>Watermark Console</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #1e1f22;
+      color: #dfe1e5;
+      font:
+        15px/1.5 Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+    }
+    header,
+    .tab,
+    footer {
+      background: #2b2d30;
+      border-bottom: 1px solid #404247;
+    }
+    header {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 0 18px;
+    }
+    .logo {
+      font: bold 13px monospace;
+      background: #252034;
+      color: #e3c5ff;
+      border: 1px solid #946cea;
+      padding: 4px 6px;
+      border-radius: 5px;
+    }
+    .dim,
+    footer {
+      color: #adb1bb;
+    }
+    main {
+      display: grid;
+      grid-template-columns: clamp(230px, 32vw, 390px) minmax(0, 1fr);
+      height: calc(100dvh - 78px);
+    }
+    aside {
+      background: #26282c;
+      border-right: 1px solid #43454c;
+      overflow: auto;
+    }
+    .tab {
+      padding: 11px 18px;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+    .tree {
+      padding: 8px 7px 20px;
+    }
+    .row {
+      display: block;
+      width: 100%;
+      border: 0;
+      border-radius: 4px;
+      background: none;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+      white-space: nowrap;
+      line-height: 29px;
+      cursor: pointer;
+    }
+    .row:hover {
+      background: #34363c;
+    }
+    .row.sel {
+      background: #324b74;
+      color: white;
+    }
+    .glyph {
+      color: #9abced;
+      margin-right: 7px;
+      font: 14px monospace;
+    }
+    .caret {
+      display: inline-block;
+      width: 14px;
+      color: #afb5c1;
+    }
+    section {
+      min-width: 0;
+      overflow: auto;
+    }
+    .tab {
+      font: 14px monospace;
+      box-shadow: inset 0 -2px #638ee8;
+    }
+    .editor {
+      overflow: auto;
+      padding: 18px 12px 32px;
+      min-height: 40vh;
+    }
+    .line {
+      display: flex;
+      white-space: pre;
+      font:
+        14px/1.85 "IBM Plex Mono",
+        Menlo,
+        monospace;
+      color: #c2d4e8;
+    }
+    .ln {
+      user-select: none;
+      min-width: 36px;
+      color: #7c828d;
+      text-align: right;
+      margin-right: 18px;
+    }
+    .key {
+      color: #e9a475;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 3px 0 8px;
+    }
+    footer {
+      height: 30px;
+      padding: 4px 15px;
+      font:
+        12px/20px Menlo,
+        monospace;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    button:focus-visible {
+      outline: 2px solid #81a6ff;
+    }
+    @media (max-width: 650px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(160px, 34%) 1fr;
+      }
+      aside {
+        border-bottom: 1px solid #555;
+      }
+      .editor {
+        min-height: 120px;
+      }
+      .row {
+        line-height: 26px;
+      }
+      .tab {
+        padding: 6px 12px;
       }
     }
-  }
-  for (const item of items) {
-    if (item.folder) folders.add(item.path);
-    else folders.delete(item.path);
-  }
-  entries.set(path, children);
-  return children;
-}
 
-function tree() {
-  const nav = element('nav');
-  nav.replaceChildren();
-  function add(path, depth) {
-    const folder = folders.has(path);
-    const button = document.createElement('button');
-    button.className = 'row' + (path === selected ? ' sel' : '');
-    button.style.paddingLeft = (6 + depth * 14) + 'px';
-    button.setAttribute('aria-label', path || 'Watermark');
-    if (folder) button.setAttribute('aria-expanded', expanded.has(path));
-    const caret = document.createElement('span');
-    caret.className = 'tree-caret'; caret.textContent = folder ? (expanded.has(path) ? '⌄' : '›') : '';
-    const icon = document.createElement('span');
-    icon.className = folder ? 'folder-icon' : 'file-icon';
-    icon.setAttribute('aria-hidden','true');
-    button.append(caret, icon, document.createTextNode(leaf(path)));
-    button.onclick = () => { if (folder) expanded.has(path) ? expanded.delete(path) : expanded.add(path); openPath(path); };
-    nav.append(button);
-    if (folder && expanded.has(path)) (entries.get(path) || []).forEach(child => add(child, depth + 1));
-  }
-  add('', 0);
-}
-
-const markdown = window.markdownit({html: false});
-const baseURL = new URL('./', location.href);
-function renderMarkdown(content, path) {
-  const article = document.createElement('article');
-  article.className = 'markdown';
-  // Repo skills use YAML headers for discovery; their reading view starts at the title.
-  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
-  article.innerHTML = markdown.render(body);
-  const usedIds = new Set();
-  for (const heading of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
-    const slug = heading.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, '-');
-    let id = slug;
-    for (let n = 1; usedIds.has(id); n++) id = slug + '-' + n;
-    usedIds.add(id); heading.id = id;
-  }
-  const docURL = new URL(path, baseURL);
-  for (const image of article.querySelectorAll('img[src]')) image.src = new URL(image.getAttribute('src'), docURL);
-  for (const link of article.querySelectorAll('a[href]')) {
-    const target = new URL(link.getAttribute('href'), docURL);
-    const relative = target.pathname.slice(baseURL.pathname.length);
-    const top = relative.split('/')[0];
-    if (target.origin === baseURL.origin && target.pathname.startsWith(baseURL.pathname) &&
-        (rootFolders.has(top) || rootFiles.has(top))) {
-      const view = new URL(location.href);
-      view.pathname = '/watermark';
-      view.searchParams.set('file', relative);
-      view.hash = target.hash;
-      link.href = view.href;
-    } else {
-      link.href = target.href;
+    .markdown {
+      max-width: 82ch;
+      margin: 0 auto;
+      padding: 4px 20px 36px;
+      color: #e0e2e6;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
     }
-  }
-  return article;
-}
+    .markdown h1,
+    .markdown h2,
+    .markdown h3 {
+      line-height: 1.25;
+      color: #f2f3f5;
+      margin: 1.4em 0 0.55em;
+    }
+    .markdown h1:first-child {
+      margin-top: 0.4em;
+    }
+    .markdown h1 {
+      font-size: 1.85rem;
+    }
+    .markdown h2 {
+      font-size: 1.35rem;
+    }
+    .markdown p,
+    .markdown ul,
+    .markdown ol {
+      margin: 0.7em 0;
+    }
+    .markdown li + li {
+      margin-top: 0.2em;
+    }
+    .markdown a {
+      color: #90bfff;
+    }
+    .markdown code {
+      background: #30343a;
+      border-radius: 3px;
+      padding: 0.1em 0.28em;
+      font:
+        0.91em Menlo,
+        monospace;
+    }
+    .markdown pre {
+      background: #191b1f;
+      border: 1px solid #3b4047;
+      border-radius: 6px;
+      overflow: auto;
+      padding: 12px 15px;
+      line-height: 1.55;
+    }
+    .markdown pre code {
+      background: none;
+      padding: 0;
+      white-space: pre;
+    }
+    .markdown table {
+      display: block;
+      max-width: 100%;
+      overflow: auto;
+      border-collapse: collapse;
+    }
+    .markdown th,
+    .markdown td {
+      border: 1px solid #464950;
+      padding: 7px 11px;
+      vertical-align: top;
+      text-align: left;
+    }
+    .markdown th {
+      background: #2c2f34;
+    }
+    .markdown blockquote {
+      margin: 1em 0;
+      padding-left: 1em;
+      border-left: 3px solid #7297c5;
+    }
+    .markdown img {
+      max-width: 100%;
+    }</style
+  ><link rel="stylesheet" href="/assets/watermark.css" />
+  <header>
+    <b class="logo" aria-hidden="true">&gt;_</b><b class="brand">Watermark</b
+    ><span class="dim">Console</span
+    ><button
+      id="plan-toggle"
+      type="button"
+      aria-controls="work-plan"
+      aria-expanded="false"
+    >
+      Work plan</button
+    ><button id="refresh" type="button">Refresh</button>
+  </header>
+  <main>
+    <div
+      id="workspace-columns"
+      class="workspace-divider"
+      role="separator"
+      tabindex="0"
+      aria-label="Workspace column widths"
+      title="Drag to resize columns. Double-click to center."
+      aria-orientation="vertical"
+      aria-controls="repository orchestration inspectors activity-panel"
+      aria-valuemin="25"
+      aria-valuemax="75"
+      aria-valuenow="50"
+    ></div>
+    <div
+      id="workspace-rows"
+      class="workspace-divider"
+      role="separator"
+      tabindex="0"
+      aria-label="Workspace row heights"
+      title="Drag to resize rows. Double-click to center."
+      aria-orientation="horizontal"
+      aria-controls="repository orchestration inspectors activity-panel"
+      aria-valuemin="25"
+      aria-valuemax="75"
+      aria-valuenow="50"
+    ></div>
+    <div id="repository">
+      <div class="repo-title">
+        Repository source<button
+          id="tree-toggle"
+          type="button"
+          aria-controls="project-tree"
+          aria-expanded="true"
+        >
+          Hide files
+        </button>
+      </div>
+      <aside id="project-tree">
+        <nav class="tree" aria-label="Project files"></nav>
+      </aside>
+      <div
+        id="tree-divider"
+        role="separator"
+        tabindex="0"
+        aria-label="File tree width"
+        aria-orientation="vertical"
+        aria-controls="project-tree"
+      ></div>
+      <section>
+        <div class="tab"></div>
+        <div
+          class="editor"
+          role="region"
+          aria-label="File contents"
+          tabindex="0"
+        ></div>
+      </section>
+    </div>
+    <section class="panel" id="orchestration" aria-label="Airflow scheduler">
+      <div class="panelhead controls airflow-toolbar">
+        <h2>Airflow</h2>
+        <select id="airflow-view" aria-label="Airflow view">
+          <option value="native">Airflow UI</option>
+          <option value="history">Run history</option></select
+        ><a id="airflow-link" target="_blank" rel="noopener" hidden
+          >Open Airflow ↗</a
+        ><button
+          type="button"
+          id="airflow-expand"
+          disabled
+          aria-expanded="false"
+          aria-controls="orchestration"
+        >
+          Expand
+        </button>
+      </div>
+      <div id="dag-runs" class="panelbody">Waiting for scheduler history…</div>
+      <div id="airflow-viewport" hidden>
+        <iframe
+          id="airflow-frame"
+          title="Apache Airflow web interface"
+        ></iframe>
+      </div>
+    </section>
+    <div id="observations">
+      <div id="inspectors">
+        <section
+          class="panel"
+          aria-label="Source inspector"
+          id="source-inspector"
+        >
+          <div class="panelhead">
+            <h2>Source inspector</h2>
+            <span id="input-origin"></span>
+          </div>
+          <div class="controls">
+            <button
+              type="button"
+              class="inspector-choice"
+              id="input-source"
+              aria-label="Choose data source"
+              popovertarget="input-source-menu"
+              aria-controls="input-source-menu"
+            >
+              Choose data source
+            </button>
+            <div
+              popover
+              id="input-source-menu"
+              class="inspector-options"
+              role="group"
+              aria-label="Choose data source"
+            ></div>
+            <button
+              type="button"
+              class="inspector-choice"
+              id="input-table"
+              aria-label="Choose source table"
+              popovertarget="input-table-menu"
+              aria-controls="input-table-menu"
+            >
+              Choose source table
+            </button>
+            <div
+              popover
+              id="input-table-menu"
+              class="inspector-options"
+              role="group"
+              aria-label="Choose source table"
+            ></div>
+          </div>
+          <div class="panelbody" id="input-data"></div>
+        </section>
+        <div
+          id="inspector-divider"
+          role="separator"
+          tabindex="0"
+          aria-label="Source inspector height"
+          aria-controls="source-inspector"
+          aria-orientation="horizontal"
+          aria-valuemin="25"
+          aria-valuemax="75"
+          aria-valuenow="50"
+        ></div>
+        <section class="panel" aria-label="DuckDB viewer">
+          <div class="panelhead">
+            <h2>DuckDB table inspector</h2>
+            <span id="db-name"></span>
+          </div>
+          <div class="controls">
+            <span>Table</span
+            ><button
+              type="button"
+              class="inspector-choice"
+              id="table-choice"
+              aria-label="Choose DuckDB table"
+              popovertarget="table-choice-menu"
+              aria-controls="table-choice-menu"
+            >
+              Choose DuckDB table
+            </button>
+            <div
+              popover
+              id="table-choice-menu"
+              class="inspector-options"
+              role="group"
+              aria-label="Choose DuckDB table"
+            ></div>
+            <span id="range"></span
+            ><button id="previous" aria-label="Previous rows">‹</button
+            ><button id="next" aria-label="Next rows">›</button>
+          </div>
+          <div class="panelbody" id="data"></div>
+        </section>
+      </div>
+      <section class="panel" id="activity-panel" aria-label="Activity logs">
+        <div class="panelhead">
+          <h2>Activity logs</h2>
+          <label
+            ><select id="route" aria-label="Log source">
+              <option value="deliveries">Pipeline deliveries</option>
+              <option value="builds">Coding jobs</option>
+            </select></label
+          >
+        </div>
+        <div class="controls">
+          <label id="run-label" for="runs">Delivery</label
+          ><select id="runs"></select
+          ><span id="log-state"></span>
+        </div>
+        <div class="panelbody" id="activity"></div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <span id="source-status"></span><span id="sync-status"></span>
+  </footer>
+  <section id="work-plan" role="region" aria-label="Work plan" hidden>
+    <div class="plan-bar">
+      <button
+        id="plan-move"
+        type="button"
+        aria-label="Move work plan, drag or use arrow keys"
+      >
+        ⠿　Work plan</button
+      ><button id="plan-close" type="button" aria-label="Minimize work plan">
+        Minimize
+      </button>
+    </div>
+    <div class="plan-content">
+      <select id="plan-choice" aria-label="Choose a work plan" hidden></select>
+      <h2 id="plan-goal">Work plan</h2>
+      <p id="plan-status" aria-live="polite">Loading…</p>
+      <ol id="plan-steps"></ol>
+      <a id="plan-file" hidden>Open plan file ↗</a>
+    </div>
+    <button
+      id="plan-resize"
+      type="button"
+      aria-label="Resize work plan, drag or use arrow keys"
+      title="Resize work plan"
+    >
+      ◢
+    </button>
+  </section>
+  <script src="assets/markdown-it/markdown-it.umd.min.js"></script>
+  <script>
+    const rootFolders = new Set([
+      ".agents",
+      "adapters",
+      "contracts",
+      "controller",
+      "docs",
+      "demo",
+      "harness",
+      "pipelines",
+      "tests",
+      "environment",
+      "scripts",
+      "watermark_console",
+    ]);
+    const rootFiles = new Set([
+      "AGENTS.md",
+      "README.md",
+      "cli.py",
+      "pipe",
+      "watermark",
+      "requirements.txt",
+      ".sqlfluff",
+    ]);
+    const element = (selector) => document.querySelector(selector);
+    const entries = new Map();
+    const folders = new Set([""]);
+    const expanded = new Set([""]);
+    let selected = "";
+    let revision = 0;
+    const leaf = (path) => path.split("/").pop() || "Watermark";
 
-async function openPath(path) {
-  const ticket = ++revision;
-  selected = path;
-  const editor = element('.editor');
-  element('.tab').textContent = path || 'Project';
-  element('#source-status').textContent = 'Watermark  ›  ' + (path || 'Project');
-  editor.textContent = 'Loading…';
-  tree();
-  try {
-    const content = folders.has(path) ? (await list(path)).map(p => leaf(p) + (folders.has(p) ? '/' : '')).join('\n') : await getText(path);
-    if (ticket !== revision) return;
-    if (path.toLowerCase().endsWith('.md')) {
-      editor.replaceChildren(renderMarkdown(content, path));
-      element('section').scrollTop = 0;
-      if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
-    } else {
-    const lines = document.createDocumentFragment();
-    content.split('\n').forEach((line, index) => {
-      const row = document.createElement('div'), number = document.createElement('span');
-      row.className = 'line'; number.className = 'ln'; number.textContent = index + 1;
-      row.append(number);
-      if (/\.(sql|py)$/.test(path)) {
-        const pattern = /(--.*$|#.*$|'[^']*'|"[^"]*"|\b(?:SELECT|FROM|GROUP|BY|ORDER|WHERE|AS|IS|DISTINCT|CAST|AND|OR|def|class|import|from|return|with|if|else|for|in|try|except)\b|\b(?:MIN|MAX|SUM|COUNT|TRUE|FALSE|NULL|None|True|False|[0-9]+)\b)/gi;
-        let last = 0;
-        for (const m of line.matchAll(pattern)) {
-          row.append(line.slice(last, m.index));
-          const token = document.createElement('span');
-          token.className = /^--|^#/.test(m[0]) ? 'comment-token' : /^['"]/.test(m[0]) ? 'string-token' :
-            /^(MIN|MAX|SUM|COUNT|TRUE|FALSE|NULL|None|[0-9]+)$/i.test(m[0]) ? 'value-token' : 'keyword-token';
-          token.textContent = m[0]; row.append(token); last = m.index + m[0].length;
+    async function getText(path) {
+      const response = await fetch(
+        "/api/source?" + new URLSearchParams({ path }),
+        { cache: "no-store" },
+      );
+      if (!response.ok)
+        throw Error("Unable to load " + path + " (" + response.status + ")");
+      return response.text();
+    }
+
+    async function list(path, refresh = false) {
+      if (!refresh && entries.has(path)) return entries.get(path);
+      const response = await fetch(
+        "/api/tree?" + new URLSearchParams({ path }),
+        { cache: "no-store" },
+      );
+      if (!response.ok) throw Error("Unable to list repository files");
+      const items = await response.json();
+      const children = items.map((item) => item.path);
+      for (const previous of entries.get(path) || []) {
+        if (!children.includes(previous)) {
+          for (const key of [...folders])
+            if (key === previous || key.startsWith(previous + "/")) {
+              folders.delete(key);
+              expanded.delete(key);
+              entries.delete(key);
+            }
         }
-        row.append(line.slice(last));
-      } else { row.append(line); }
-      lines.append(row);
-    });
-    editor.replaceChildren(lines);
-    element('section').scrollTop = 0;
+      }
+      for (const item of items) {
+        if (item.folder) folders.add(item.path);
+        else folders.delete(item.path);
+      }
+      entries.set(path, children);
+      return children;
     }
-    const view = new URL(location.href); view.searchParams.set('file', path); history.replaceState(null, '', view);
-    tree();
-  } catch (error) { if (ticket === revision) editor.textContent = error.message; }
-}
 
-async function start() {
-  const wanted = new URLSearchParams(location.search).get('file') || 'AGENTS.md';
-  let current = '';
-  for (const part of wanted.split('/')) {
-    const next = current ? current + '/' + part : part;
-    if (!(await list(current)).includes(next)) { await openPath(current); return; }
-    expanded.add(current); current = next;
-  }
-  await openPath(current);
-}
-// Refresh visible branches without disturbing selection or keyboard focus on idle polls.
-let checkingTree = false;
-async function refreshBranches() {
-  if (document.hidden || checkingTree) return;
-  checkingTree = true;
-  const before = revision;
-  try {
-    let changed = false;
-    for (const path of [...expanded]) {
-      if (!folders.has(path)) continue;
-      const previous = entries.get(path) || [];
-      const children = await list(path, true);
-      if (children.length !== previous.length || children.some((child,i) => child !== previous[i])) changed = true;
+    function tree() {
+      const nav = element("nav");
+      nav.replaceChildren();
+      function add(path, depth) {
+        const folder = folders.has(path);
+        const button = document.createElement("button");
+        button.className = "row" + (path === selected ? " sel" : "");
+        button.style.paddingLeft = 6 + depth * 14 + "px";
+        button.setAttribute("aria-label", path || "Watermark");
+        if (folder) button.setAttribute("aria-expanded", expanded.has(path));
+        const caret = document.createElement("span");
+        caret.className = "tree-caret";
+        caret.textContent = folder ? (expanded.has(path) ? "⌄" : "›") : "";
+        const icon = document.createElement("span");
+        icon.className = folder ? "folder-icon" : "file-icon";
+        icon.setAttribute("aria-hidden", "true");
+        button.append(caret, icon, document.createTextNode(leaf(path)));
+        button.onclick = () => {
+          if (folder)
+            expanded.has(path) ? expanded.delete(path) : expanded.add(path);
+          openPath(path);
+        };
+        nav.append(button);
+        if (folder && expanded.has(path))
+          (entries.get(path) || []).forEach((child) => add(child, depth + 1));
+      }
+      add("", 0);
     }
-    if (changed && before === revision) {
-      if (folders.has(selected) || !entries.get(selected.split('/').slice(0,-1).join('/'))?.includes(selected)) await start();
-      else tree();
+
+    const markdown = window.markdownit({ html: false });
+    const baseURL = new URL("./", location.href);
+    function renderMarkdown(content, path) {
+      const article = document.createElement("article");
+      article.className = "markdown";
+      // Repo skills use YAML headers for discovery; their reading view starts at the title.
+      const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+      article.innerHTML = markdown.render(body);
+      const usedIds = new Set();
+      for (const heading of article.querySelectorAll("h1,h2,h3,h4,h5,h6")) {
+        const slug = heading.textContent
+          .toLowerCase()
+          .trim()
+          .replace(/[^\p{L}\p{N} _-]/gu, "")
+          .replace(/\s+/g, "-");
+        let id = slug;
+        for (let n = 1; usedIds.has(id); n++) id = slug + "-" + n;
+        usedIds.add(id);
+        heading.id = id;
+      }
+      const docURL = new URL(path, baseURL);
+      for (const image of article.querySelectorAll("img[src]"))
+        image.src = new URL(image.getAttribute("src"), docURL);
+      for (const link of article.querySelectorAll("a[href]")) {
+        const target = new URL(link.getAttribute("href"), docURL);
+        const relative = target.pathname.slice(baseURL.pathname.length);
+        const top = relative.split("/")[0];
+        if (
+          target.origin === baseURL.origin &&
+          target.pathname.startsWith(baseURL.pathname) &&
+          (rootFolders.has(top) || rootFiles.has(top))
+        ) {
+          const view = new URL(location.href);
+          view.pathname = "/watermark";
+          view.searchParams.set("file", relative);
+          view.hash = target.hash;
+          link.href = view.href;
+        } else {
+          link.href = target.href;
+        }
+      }
+      return article;
     }
-  } catch { /* A subsequent poll retries while the local service restarts. */ }
-  finally { checkingTree = false; }
-}
-setInterval(refreshBranches, 4000);
-start().catch(error => { element('.editor').textContent = error.message; });
-</script><script src="/assets/watermark.js"></script><script src="/assets/work-plan.js"></script></html>
+
+    async function openPath(path) {
+      const ticket = ++revision;
+      selected = path;
+      const editor = element(".editor");
+      element(".tab").textContent = path || "Project";
+      element("#source-status").textContent =
+        "Watermark  ›  " + (path || "Project");
+      editor.textContent = "Loading…";
+      tree();
+      try {
+        const content = folders.has(path)
+          ? (await list(path))
+              .map((p) => leaf(p) + (folders.has(p) ? "/" : ""))
+              .join("\n")
+          : await getText(path);
+        if (ticket !== revision) return;
+        if (path.toLowerCase().endsWith(".md")) {
+          editor.replaceChildren(renderMarkdown(content, path));
+          element("section").scrollTop = 0;
+          if (location.hash)
+            document
+              .getElementById(decodeURIComponent(location.hash.slice(1)))
+              ?.scrollIntoView();
+        } else {
+          const lines = document.createDocumentFragment();
+          content.split("\n").forEach((line, index) => {
+            const row = document.createElement("div"),
+              number = document.createElement("span");
+            row.className = "line";
+            number.className = "ln";
+            number.textContent = index + 1;
+            row.append(number);
+            if (/\.(sql|py)$/.test(path)) {
+              const pattern =
+                /(--.*$|#.*$|'[^']*'|"[^"]*"|\b(?:SELECT|FROM|GROUP|BY|ORDER|WHERE|AS|IS|DISTINCT|CAST|AND|OR|def|class|import|from|return|with|if|else|for|in|try|except)\b|\b(?:MIN|MAX|SUM|COUNT|TRUE|FALSE|NULL|None|True|False|[0-9]+)\b)/gi;
+              let last = 0;
+              for (const m of line.matchAll(pattern)) {
+                row.append(line.slice(last, m.index));
+                const token = document.createElement("span");
+                token.className = /^--|^#/.test(m[0])
+                  ? "comment-token"
+                  : /^['"]/.test(m[0])
+                    ? "string-token"
+                    : /^(MIN|MAX|SUM|COUNT|TRUE|FALSE|NULL|None|[0-9]+)$/i.test(
+                          m[0],
+                        )
+                      ? "value-token"
+                      : "keyword-token";
+                token.textContent = m[0];
+                row.append(token);
+                last = m.index + m[0].length;
+              }
+              row.append(line.slice(last));
+            } else {
+              row.append(line);
+            }
+            lines.append(row);
+          });
+          editor.replaceChildren(lines);
+          element("section").scrollTop = 0;
+        }
+        const view = new URL(location.href);
+        view.searchParams.set("file", path);
+        history.replaceState(null, "", view);
+        tree();
+      } catch (error) {
+        if (ticket === revision) editor.textContent = error.message;
+      }
+    }
+
+    async function start() {
+      const wanted =
+        new URLSearchParams(location.search).get("file") || "AGENTS.md";
+      let current = "";
+      for (const part of wanted.split("/")) {
+        const next = current ? current + "/" + part : part;
+        if (!(await list(current)).includes(next)) {
+          await openPath(current);
+          return;
+        }
+        expanded.add(current);
+        current = next;
+      }
+      await openPath(current);
+    }
+    // Refresh visible branches without disturbing selection or keyboard focus on idle polls.
+    let checkingTree = false;
+    async function refreshBranches() {
+      if (document.hidden || checkingTree) return;
+      checkingTree = true;
+      const before = revision;
+      try {
+        let changed = false;
+        for (const path of [...expanded]) {
+          if (!folders.has(path)) continue;
+          const previous = entries.get(path) || [];
+          const children = await list(path, true);
+          if (
+            children.length !== previous.length ||
+            children.some((child, i) => child !== previous[i])
+          )
+            changed = true;
+        }
+        if (changed && before === revision) {
+          if (
+            folders.has(selected) ||
+            !entries
+              .get(selected.split("/").slice(0, -1).join("/"))
+              ?.includes(selected)
+          )
+            await start();
+          else tree();
+        }
+      } catch {
+        /* A subsequent poll retries while the local service restarts. */
+      } finally {
+        checkingTree = false;
+      }
+    }
+    setInterval(refreshBranches, 4000);
+    start().catch((error) => {
+      element(".editor").textContent = error.message;
+    });
+  </script>
+  <script src="/assets/watermark.js"></script>
+  <script src="/assets/work-plan.js"></script>
+</html>

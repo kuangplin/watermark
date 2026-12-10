@@ -1,11 +1,13 @@
 """Read one complete CSV file. Retention uses the original bytes."""
+
 import csv
 from io import BytesIO, TextIOWrapper
 
-from adapters.records import InputError, check_header, typed_row
+from pipelines.common.records import InputError, check_header, typed_row
 
 
 def rows(payload, columns, optional=()):
+    """Decode CSV records into typed rows in the contract's column order."""
     with TextIOWrapper(BytesIO(payload), encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         try:
@@ -13,9 +15,14 @@ def rows(payload, columns, optional=()):
             check_header(header, columns)
             for record in reader:
                 if len(record) != len(header):
-                    raise InputError(f"Unexpected field count at source row {reader.line_num}",
-                                     "input_shape", reader.line_num, expected=len(header), actual=len(record),
-                                     measure="Fields")
+                    raise InputError(
+                        f"Unexpected field count at source row {reader.line_num}",
+                        "input_shape",
+                        reader.line_num,
+                        expected=len(header),
+                        actual=len(record),
+                        measure="Fields",
+                    )
                 values = dict(zip(header, record))
                 for name in optional:
                     if values[name] == "":

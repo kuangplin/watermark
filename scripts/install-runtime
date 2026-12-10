@@ -3,7 +3,10 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/environment/versions.env"
-[ "$(uname -sm)" = 'Darwin arm64' ] || { echo "Use your system Docker Engine or install Colima with your package manager." >&2; exit 1; }
+[ "$(uname -sm)" = 'Darwin arm64' ] || {
+    echo "Use your system Docker Engine or install Colima with your package manager." >&2
+    exit 1
+}
 base="$HOME/.local/share/watermark-runtime"
 legacy="$HOME/.local/share/pipeline-runtime"
 bin="$HOME/.local/bin"
@@ -30,7 +33,11 @@ fi
 for program in colima lima limactl docker; do
     target="$bin/$program"
     if [ -e "$target" ] || [ -L "$target" ]; then
-        case "$(readlink "$target" || true)" in "$base/"*|"$legacy/"*) ;; *) echo "Preserving existing $target"; continue ;; esac
+        case "$(readlink "$target" || true)" in "$base/"* | "$legacy/"*) ;; *)
+            echo "Preserving existing $target"
+            continue
+            ;;
+        esac
     fi
     ln -sfn "$dest/bin/$program" "$target"
 done

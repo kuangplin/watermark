@@ -1,4 +1,5 @@
 """Release packages retain exactly the quality specifications proved by the verifier."""
+
 import copy
 import json
 from pathlib import Path
@@ -11,7 +12,10 @@ from pipelines.common.release import ROOT, bound_release, capture, materialize, 
 
 
 class QualityReleaseTests(unittest.TestCase):
+    """Check that release contents retain the verified layer checks."""
+
     def setUp(self):
+        """Add a raw marker-rejection query to an equipment authoring workspace."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -19,7 +23,7 @@ class QualityReleaseTests(unittest.TestCase):
         copytree(ROOT / "demo/equipment", self.example)
         self.layer = "pipelines/raw/equipment/layer.yaml"
         self.check = "pipelines/raw/equipment/checks/reject_marker.sql"
-        self.query = "SELECT * FROM raw_equipment WHERE reading_id = 'invalid_marker';\n"
+        self.query = "-- Reject readings with the configured marker.\nSELECT *\nFROM raw_equipment\nWHERE reading_id = 'invalid_marker';\n"
         path = self.example / self.check
         path.parent.mkdir(exist_ok=True)
         path.write_text(self.query)
@@ -30,9 +34,11 @@ class QualityReleaseTests(unittest.TestCase):
         self.data = self.root / "data"
 
     def capture(self):
+        """Package the fixture's approved equipment definitions and input."""
         return capture(self.example / "contracts/equipment/contract.yaml", self.example, self.example / "input.csv")
 
     def test_invalid_packages_and_linked_destinations_leave_no_partial_release(self):
+        """Reject malformed bundles and linked destinations without leaving partial release artifacts."""
         bundle = json.loads(self.capture()[0])
         for mutation in ("missing", "extra", "traversal", "weaken factory check"):
             with self.subTest(mutation=mutation):
@@ -60,8 +66,11 @@ class QualityReleaseTests(unittest.TestCase):
         self.assertFalse((self.root / "reject_marker.sql").exists())
 
     def test_verification_uses_custom_sql_and_retries_use_bound_bytes(self):
+        """Retain a delivery's verified custom check bytes when a newer release is promoted."""
         check = self.example / self.check
-        check.write_text("SELECT * FROM raw_equipment WHERE reading_id = 'r1';")
+        check.write_text(
+            "-- Reject readings with the configured marker.\nSELECT *\nFROM raw_equipment\nWHERE reading_id = 'r1';"
+        )
         with self.assertRaisesRegex(ValueError, "reject_marker"):
             publish(self.data, "equipment_raw", *self.capture())
         check.write_text(self.query)
@@ -69,7 +78,9 @@ class QualityReleaseTests(unittest.TestCase):
         old = publish(self.data, "equipment_raw", *self.capture())
         with self.assertRaisesRegex(ValueError, "reject_marker"):
             run_product(self.data, "equipment", "raw", "bad-delivery", 1)
-        check.write_text("SELECT * FROM raw_equipment WHERE reading_id = 'different_marker';")
+        check.write_text(
+            "-- Reject readings with the configured marker.\nSELECT *\nFROM raw_equipment\nWHERE reading_id = 'different_marker';"
+        )
         new = publish(self.data, "equipment_raw", *self.capture())
         self.assertNotEqual(old, new)
         pinned, release_id, _ = bound_release(self.data, "equipment_raw", "bad-delivery", 2)

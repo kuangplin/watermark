@@ -1,4 +1,5 @@
 """Pull one bounded SQLite outbox interval and advance only past a checked raw commit."""
+
 from contextlib import closing
 from datetime import datetime, timezone
 import fcntl
@@ -14,10 +15,12 @@ from pipelines.common.product_runtime import run_stage
 
 
 def _now():
+    """Return the current UTC timestamp for capture evidence."""
     return datetime.now(timezone.utc).isoformat()
 
 
 def _ledger(database):
+    """Open the warehouse's incremental capture ledger."""
     db = sqlite3.connect(str(database) + ".incremental.sqlite", timeout=60)
     db.row_factory = sqlite3.Row
     db.executescript("""
@@ -41,17 +44,23 @@ def incremental_status(database, product):
 
 
 def _health(db, product, info):
+    """Persist the latest capture-health observations for one product."""
     db.execute("INSERT OR REPLACE INTO health VALUES (?,?)", (product, json.dumps(info)))
 
 
 def _acknowledge(db, product, delivery, info):
+    """Advance the consumed interval and persist its capture evidence."""
     with db:
         db.execute("UPDATE pulls SET acknowledged=1 WHERE product=? AND delivery=?", (product, delivery))
-        _health(db, product, dict(info, checkpoint=info["high"], delivery=delivery,
-                                  last_successful_poll=info["observed_at"]))
+        _health(
+            db,
+            product,
+            dict(info, checkpoint=info["high"], delivery=delivery, last_successful_poll=info["observed_at"]),
+        )
 
 
 def _raw_committed(database, product, delivery, release_id, digest):
+    """Check the warehouse for the committed raw delivery."""
     if not database.exists():
         return False
     with open(str(database) + ".product.lock", "a+b") as lock:
@@ -61,13 +70,18 @@ def _raw_committed(database, product, delivery, release_id, digest):
                 WHERE table_schema='watermark_state' AND table_name='stages'""").fetchone()[0]
             if not stages:
                 return False
-            return bool(con.execute("""SELECT 1 FROM watermark_state.deliveries d
+            return bool(
+                con.execute(
+                    """SELECT 1 FROM watermark_state.deliveries d
                 JOIN watermark_state.stages s USING(run_id)
                 WHERE d.product=? AND d.delivery=? AND d.release_id=? AND s.stage='raw' AND sha256(d.payload)=?""",
-                                    [product, delivery, release_id, digest]).fetchone())
+                    [product, delivery, release_id, digest],
+                ).fetchone()
+            )
 
 
 def _freeze(source, contract, spec, low, batch_path):
+    """Capture the next eligible interval from the source change table."""
     changes = quote(spec.get("change_table", contract["source"]["table"]))
     current = quote(spec.get("current_table", "return_lines"))
     state = quote(spec.get("state_table", "return_feed_state"))
@@ -93,11 +107,23 @@ def _freeze(source, contract, spec, low, batch_path):
         if observed < start:
             raise ValueError("Source cursor moved backwards")
         bootstrap = low is None and floor > 0
-        high = observed if bootstrap or limit is None else reader.execute(
-            f"SELECT coalesce(max(id),?) FROM (SELECT {cursor} AS id FROM {changes} AS src WHERE {cursor}>? "
-            f"ORDER BY {cursor} LIMIT ?)", (start, start, limit)).fetchone()[0]
-        rows = (reader.execute(f"SELECT {source_columns} FROM {current} AS src") if bootstrap else reader.execute(
-            f"SELECT {source_columns} FROM {changes} AS src WHERE {cursor}>? AND {cursor}<=? ORDER BY {cursor}", (start, high)))
+        high = (
+            observed
+            if bootstrap or limit is None
+            else reader.execute(
+                f"SELECT coalesce(max(id),?) FROM (SELECT {cursor} AS id FROM {changes} AS src WHERE {cursor}>? "
+                f"ORDER BY {cursor} LIMIT ?)",
+                (start, start, limit),
+            ).fetchone()[0]
+        )
+        rows = (
+            reader.execute(f"SELECT {source_columns} FROM {current} AS src")
+            if bootstrap
+            else reader.execute(
+                f"SELECT {source_columns} FROM {changes} AS src WHERE {cursor}>? AND {cursor}<=? ORDER BY {cursor}",
+                (start, high),
+            )
+        )
         table = quote(contract["source"]["table"])
         with closing(sqlite3.connect(batch_path)) as batch, batch:
             batch.execute(f"CREATE TABLE {table} ({columns})")
@@ -105,14 +131,26 @@ def _freeze(source, contract, spec, low, batch_path):
             count = batch.executemany(f"INSERT INTO {table} VALUES ({values})", rows).rowcount
         backlog_sql = (
             f"SELECT count(*), max(0,(julianday('now')-julianday(min({committed})))*86400) "
-            f"FROM {changes} AS src WHERE {cursor}>?")
+            f"FROM {changes} AS src WHERE {cursor}>?"
+        )
         backlog_before, age_before = reader.execute(backlog_sql, (start,)).fetchone()
         backlog, age = reader.execute(backlog_sql, (high,)).fetchone()
     digest = hashlib.sha256(capture(batch_path, contract["source"]["table"])).hexdigest()
-    return dict(payload_sha256=digest, low=start, high=high, observed_high=observed, retention_floor=floor,
-                mode="bootstrap" if bootstrap else "incremental", rows=count, backlog=backlog,
-                oldest_pending_seconds=age, backlog_before=backlog_before,
-                oldest_pending_before_seconds=age_before, observed_at=_now(), status="captured" if count else "empty")
+    return dict(
+        payload_sha256=digest,
+        low=start,
+        high=high,
+        observed_high=observed,
+        retention_floor=floor,
+        mode="bootstrap" if bootstrap else "incremental",
+        rows=count,
+        backlog=backlog,
+        oldest_pending_seconds=age,
+        backlog_before=backlog_before,
+        oldest_pending_before_seconds=age_before,
+        observed_at=_now(),
+        status="captured" if count else "empty",
+    )
 
 
 def run_incremental_raw(workspace, contract, database, delivery, release_id, source, *, airflow=None, feed=None):
@@ -122,16 +160,26 @@ def run_incremental_raw(workspace, contract, database, delivery, release_id, sou
     with open(str(database) + ".incremental.lock", "a+b") as lock, TemporaryDirectory() as temp:
         fcntl.flock(lock, fcntl.LOCK_EX)
         with closing(_ledger(database)) as db:
-            last = db.execute("SELECT delivery,release_id,source,info FROM pulls WHERE product=? AND acknowledged=1 ORDER BY rowid DESC LIMIT 1",
-                              (product,)).fetchone()
+            last = db.execute(
+                "SELECT delivery,release_id,source,info FROM pulls WHERE product=? AND acknowledged=1 ORDER BY rowid DESC LIMIT 1",
+                (product,),
+            ).fetchone()
             low = json.loads(last["info"])["high"] if last else None
-            if last and not _raw_committed(database, product, last["delivery"], last["release_id"],
-                                           json.loads(last["info"])["payload_sha256"]):
+            if last and not _raw_committed(
+                database, product, last["delivery"], last["release_id"], json.loads(last["info"])["payload_sha256"]
+            ):
                 raise ValueError("Checkpoint has no matching raw receipt in target warehouse")
-            pending = db.execute("SELECT delivery,release_id,source,info FROM pulls WHERE product=? AND acknowledged=0", (product,)).fetchone()
+            pending = db.execute(
+                "SELECT delivery,release_id,source,info FROM pulls WHERE product=? AND acknowledged=0", (product,)
+            ).fetchone()
             if pending and pending["delivery"] != delivery:
-                if not _raw_committed(database, product, pending["delivery"], pending["release_id"],
-                                      json.loads(pending["info"])["payload_sha256"]):
+                if not _raw_committed(
+                    database,
+                    product,
+                    pending["delivery"],
+                    pending["release_id"],
+                    json.loads(pending["info"])["payload_sha256"],
+                ):
                     raise ValueError(f"Retry pending raw delivery {pending['delivery']} first")
                 info = json.loads(pending["info"])
                 _acknowledge(db, product, pending["delivery"], info)
@@ -150,13 +198,23 @@ def run_incremental_raw(workspace, contract, database, delivery, release_id, sou
                     info = _freeze(source, contract, feed or {}, low, path)
                 except (sqlite3.Error, ValueError, OSError) as exc:
                     with db:
-                        _health(db, product, dict(status="source_error", checkpoint=low, error=str(exc),
-                                                  observed_at=_now(), last_successful_poll=(
-                                                      json.loads(last["info"])["observed_at"] if last else None)))
+                        _health(
+                            db,
+                            product,
+                            dict(
+                                status="source_error",
+                                checkpoint=low,
+                                error=str(exc),
+                                observed_at=_now(),
+                                last_successful_poll=(json.loads(last["info"])["observed_at"] if last else None),
+                            ),
+                        )
                     raise
                 with db:
-                    db.execute("INSERT INTO pulls(product,delivery,release_id,source,info,payload) VALUES (?,?,?,?,?,?)",
-                               (product, delivery, release_id, str(source), json.dumps(info), path.read_bytes()))
+                    db.execute(
+                        "INSERT INTO pulls(product,delivery,release_id,source,info,payload) VALUES (?,?,?,?,?,?)",
+                        (product, delivery, release_id, str(source), json.dumps(info), path.read_bytes()),
+                    )
                     _health(db, product, dict(info, checkpoint=low, status="pending_raw", delivery=delivery))
             result = run_stage(workspace, contract, database, "raw", delivery, release_id, path, airflow=airflow)
             if not binding or not binding["acknowledged"]:

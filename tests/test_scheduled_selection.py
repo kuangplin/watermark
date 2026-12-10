@@ -1,4 +1,5 @@
 """A scheduled proof follows a single DAG run independent of viewer history."""
+
 import sqlite3
 import tempfile
 import unittest
@@ -9,7 +10,10 @@ from pipelines.common.airflow_state import recent, wait_for_scheduled
 
 
 class ScheduledSelectionTests(unittest.TestCase):
+    """Select a scheduled run consistently while other scheduler activity continues."""
+
     def setUp(self):
+        """Build a minimal Airflow history database with run and task tables."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
@@ -26,12 +30,15 @@ class ScheduledSelectionTests(unittest.TestCase):
         """)
 
     def insert(self, run, kind="scheduled", state="success"):
+        """Insert fixture history for the supplied scheduled run."""
         with self.db:
-            self.db.execute("INSERT INTO dag_run (dag_id,run_id,run_type,state) VALUES ('equipment_raw',?,?,?)",
-                            (run, kind, state))
+            self.db.execute(
+                "INSERT INTO dag_run (dag_id,run_id,run_type,state) VALUES ('equipment_raw',?,?,?)", (run, kind, state)
+            )
             self.db.execute("INSERT INTO task_instance VALUES ('equipment_raw',?,'raw',?,1)", (run, state))
 
     def test_manual_traffic_cannot_hide_scheduled_proof(self):
+        """Locate scheduled proof independently of intervening manual DAG traffic."""
         self.insert("scheduled_A")
         for n in range(20):
             self.insert(f"manual_{n}", kind="manual")
@@ -41,15 +48,18 @@ class ScheduledSelectionTests(unittest.TestCase):
         self.assertEqual(wait_for_scheduled(self.home, timeout=0, dag="equipment_raw")["run_id"], "scheduled_A")
 
     def test_latest_failed_schedule_cannot_fall_back_to_an_older_success(self):
+        """Report the latest scheduled failure instead of silently selecting a prior success."""
         self.insert("scheduled_A")
         self.insert("scheduled_B", state="failed")
         with self.assertRaisesRegex(ValueError, "Scheduled DAG failed: scheduled_B"):
             wait_for_scheduled(self.home, timeout=0, dag="equipment_raw")
 
     def test_newer_schedule_during_wait_cannot_replace_the_selected_run(self):
+        """Continue waiting for the original run when the scheduler starts a newer one."""
         self.insert("scheduled_A", state="running")
 
         def scheduler_update(_):
+            """Add a competing scheduled run during the history lookup."""
             self.insert("scheduled_B")
             with self.db:
                 self.db.execute("UPDATE dag_run SET state='failed' WHERE run_id='scheduled_A'")
@@ -60,12 +70,18 @@ class ScheduledSelectionTests(unittest.TestCase):
         sleep.assert_called_once()
 
     def test_history_follows_latest_attempt_and_matches_exact_downstream_run(self):
+        """Join downstream history to the exact run and latest task attempt."""
         with self.db:
             for run in ("watermark__A", "watermark__B"):
-                self.db.execute("INSERT INTO dag_run (dag_id,run_id,run_type,state) VALUES "
-                                "('equipment_trusted',?,'operator_triggered','success')", (run,))
-                self.db.executemany("INSERT INTO task_instance VALUES ('equipment_trusted',?,'trusted',?,?)",
-                                    [(run, "failed", 1), (run, "success", 2)])
+                self.db.execute(
+                    "INSERT INTO dag_run (dag_id,run_id,run_type,state) VALUES "
+                    "('equipment_trusted',?,'operator_triggered','success')",
+                    (run,),
+                )
+                self.db.executemany(
+                    "INSERT INTO task_instance VALUES ('equipment_trusted',?,'trusted',?,?)",
+                    [(run, "failed", 1), (run, "success", 2)],
+                )
         self.assertEqual(len(recent(self.home)), 2)
         selected = wait_for_scheduled(self.home, timeout=0, dag="equipment_trusted", run_id="watermark__A")
         self.assertEqual((selected["run_id"], selected["try_number"]), ("watermark__A", 2))

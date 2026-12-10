@@ -1,4 +1,5 @@
 """Execute one product layer against a durable snapshot of its delivery's predecessor."""
+
 import fcntl
 import json
 from itertools import islice
@@ -10,7 +11,13 @@ import sqlglot
 
 from adapters import LocalDelivery
 from adapters.duckdb_analytics import (
-    checked_select, connect, count_rows, different, quote, scalar, schema,
+    checked_select,
+    connect,
+    count_rows,
+    different,
+    quote,
+    scalar,
+    schema,
     verify_output,
 )
 from pipelines.common.errors import QualityError
@@ -24,10 +31,12 @@ PREDECESSOR = {"raw": "incoming", "trusted": "raw", "refined": "trusted"}
 
 
 def _snapshot(stage, run):
+    """Build a private relation name for a delivery's stage snapshot."""
     return "watermark_state." + quote(f"{stage}_{run}")
 
 
 def _initialize(con):
+    """Create the private warehouse schema and delivery bookkeeping tables."""
     con.execute("CREATE SCHEMA IF NOT EXISTS watermark_state")
     con.execute("""CREATE TABLE IF NOT EXISTS watermark_state.deliveries (
       run_id UUID PRIMARY KEY, product VARCHAR, delivery VARCHAR, release_id VARCHAR,
@@ -38,6 +47,7 @@ def _initialize(con):
 
 
 def compile_stage_sql(workspace, contract, stage):
+    """Load and validate the layer's DDL, transform and declared checks."""
     name = contract["id"]
     output = stage + "_" + name
     predecessor = PREDECESSOR[stage] + "_" + name
@@ -45,6 +55,7 @@ def compile_stage_sql(workspace, contract, stage):
     folder = Path("pipelines") / stage / name
 
     def read(filename):
+        """Read a declared stage artifact within the product workspace."""
         return workspace_file(workspace, folder / filename).read_text(encoding="utf-8")
 
     metadata_path = workspace_file(workspace, folder / "layer.yaml")
@@ -54,8 +65,9 @@ def compile_stage_sql(workspace, contract, stage):
     if "schema" in metadata:
         ddl_text, checks_text = effective_layer_sql(contract, stage, metadata, ddl_text, checks_text)
     # The factory owns DDL. Compare its AST to the allowed declaration before executing it.
-    declarations = ", ".join(f"{quote(c)} {kind}" + (" NOT NULL" if declared[c]["required"] else "")
-                             for c, kind in columns.items())
+    declarations = ", ".join(
+        f"{quote(c)} {kind}" + (" NOT NULL" if declared[c]["required"] else "") for c, kind in columns.items()
+    )
     ddl = f"CREATE TABLE IF NOT EXISTS {quote(output)} ({declarations})"
     if sqlglot.parse(ddl_text, read="duckdb") != [sqlglot.parse_one(ddl, read="duckdb")]:
         raise ValueError(f"{output} DDL differs from the declared columns")
@@ -74,8 +86,11 @@ def compile_stage_sql(workspace, contract, stage):
 
 def _bind(con, contract, public, run, delivery, release_id, stage, source):
     """Freeze the input bytes and the pre-append raw baseline before parsing can fail."""
-    existing = con.execute("""SELECT release_id, generation FROM watermark_state.deliveries
-                              WHERE run_id=?""", [run]).fetchone()
+    existing = con.execute(
+        """SELECT release_id, generation FROM watermark_state.deliveries
+                              WHERE run_id=?""",
+        [run],
+    ).fetchone()
     if existing:
         if existing[0] != release_id:
             raise ValueError("Delivery already belongs to a different release")
@@ -85,15 +100,21 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
     reader = LocalDelivery(source, contract)
     payload = reader.capture()
     name = contract["id"]
-    generation = con.execute("SELECT COALESCE(MAX(generation), 0) + 1 FROM watermark_state.deliveries "
-                             "WHERE product=?", [name]).fetchone()[0]
+    generation = con.execute(
+        "SELECT COALESCE(MAX(generation), 0) + 1 FROM watermark_state.deliveries WHERE product=?", [name]
+    ).fetchone()[0]
     raw = "raw_" + name
     snapshot = _snapshot("raw", run)
     con.begin()
-    con.execute("INSERT INTO watermark_state.deliveries VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [run, name, delivery, release_id, generation, reader.name, payload])
-    if con.execute("SELECT 1 FROM information_schema.tables WHERE table_catalog=current_database() "
-                   "AND table_schema='main' AND table_name=?", [raw]).fetchone():
+    con.execute(
+        "INSERT INTO watermark_state.deliveries VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [run, name, delivery, release_id, generation, reader.name, payload],
+    )
+    if con.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_catalog=current_database() "
+        "AND table_schema='main' AND table_name=?",
+        [raw],
+    ).fetchone():
         schema(con, public + quote(raw), contract["columns"])
         con.execute(f"CREATE TABLE {snapshot} AS SELECT * FROM {public}{quote(raw)}")
     else:
@@ -104,8 +125,10 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
 
 
 def _load_incoming(con, run, incoming, contract, optional):
-    source_name, payload = con.execute("SELECT source_name, payload FROM watermark_state.deliveries "
-                                       "WHERE run_id=?", [run]).fetchone()
+    """Decode frozen input bytes into a typed temporary DuckDB table."""
+    source_name, payload = con.execute(
+        "SELECT source_name, payload FROM watermark_state.deliveries WHERE run_id=?", [run]
+    ).fetchone()
     columns = contract["columns"]
     definitions = ", ".join(f"{quote(c)} {t}" for c, t in columns.items())
     con.execute(f"CREATE TEMP TABLE {incoming} ({definitions})")
@@ -116,6 +139,7 @@ def _load_incoming(con, run, incoming, contract, optional):
 
 
 def _compare(trace, result, label, rule, expected, observed, **context):
+    """Record a measured check and reject unexpected results."""
     with trace.operation(f"Run quality check {label}") as facts:
         facts.update(check_name=label, expected=expected, actual=observed, **context)
         if observed != expected:
@@ -124,26 +148,45 @@ def _compare(trace, result, label, rule, expected, observed, **context):
 
 
 def _check_schema(con, declared, trace, result):
+    """Check staged column order and types against the declared schema."""
     table = "_stage_result"
     result["checks"] = []
     actual = dict((row[0], row[1]) for row in con.execute(f"DESCRIBE {table}").fetchall())
 
     _compare(trace, result, "schema_columns", "output_schema", list(declared), list(actual), measure="Ordered columns")
     for column, definition in declared.items():
-        _compare(trace, result, f"schema_type_{column}", "output_schema", definition["type"], actual[column],
-                field=column, measure="Column type")
+        _compare(
+            trace,
+            result,
+            f"schema_type_{column}",
+            "output_schema",
+            definition["type"],
+            actual[column],
+            field=column,
+            measure="Column type",
+        )
 
 
 def _check_required(con, table, required, trace, result):
+    """Measure null violations for columns declared required."""
     if required:
         expressions = ", ".join(f"count(*) FILTER (WHERE {quote(c)} IS NULL)" for c in required)
         null_counts = con.execute(f"SELECT {expressions} FROM {table}").fetchone()
         for column, count in zip(required, null_counts):
-            _compare(trace, result, f"schema_required_{column}", "output_null", 0, count,
-                    field=column, measure="Rows with required nulls")
+            _compare(
+                trace,
+                result,
+                f"schema_required_{column}",
+                "output_null",
+                0,
+                count,
+                field=column,
+                measure="Rows with required nulls",
+            )
 
 
 def _verify_trusted(con, input_table, contract):
+    """Check trusted rows against key conflicts and correction ordering."""
     facts = f"(SELECT DISTINCT * FROM {input_table})"
     keys = [quote(column) for column in contract["key"]]
     policy = contract.get("corrections")
@@ -151,21 +194,34 @@ def _verify_trusted(con, input_table, contract):
     grain = ", ".join(keys + ordering)
     conflicts = count_rows(con, f"(SELECT 1 FROM {facts} GROUP BY {grain} HAVING count(*) > 1)")
     if conflicts:
-        message = "Conflicting facts at the same revision and update time" if policy else "Immutable source key has conflicting facts"
-        raise QualityError(message, "key_conflict", check_name="key_conflict", measure="Conflicting keys", expected=0, actual=conflicts)
+        message = (
+            "Conflicting facts at the same revision and update time"
+            if policy
+            else "Immutable source key has conflicting facts"
+        )
+        raise QualityError(
+            message, "key_conflict", check_name="key_conflict", measure="Conflicting keys", expected=0, actual=conflicts
+        )
     expected, label = facts, "distinct raw facts"
     if policy:
         order = ", ".join(column + " DESC" for column in ordering)
-        expected = (f"(SELECT * FROM {facts} QUALIFY row_number() OVER "
-                    f"(PARTITION BY {', '.join(keys)} ORDER BY {order}) = 1)")
+        expected = (
+            f"(SELECT * FROM {facts} QUALIFY row_number() OVER (PARTITION BY {', '.join(keys)} ORDER BY {order}) = 1)"
+        )
         label = "current raw facts by revision and update time"
     if different(con, "_stage_result", expected):
-        raise QualityError(f"Trusted rows differ from {label}", "trusted_identity",
-                           expected=label.capitalize(), actual="Different row multiset",
-                           expected_rows=count_rows(con, expected), actual_rows=count_rows(con, "_stage_result"))
+        raise QualityError(
+            f"Trusted rows differ from {label}",
+            "trusted_identity",
+            expected=label.capitalize(),
+            actual="Different row multiset",
+            expected_rows=count_rows(con, expected),
+            actual_rows=count_rows(con, "_stage_result"),
+        )
 
 
 def _execute(con, workspace, contract, public, run, stage, generation, before_commit, result, trace):
+    """Build, check and publish one stage within the caller's transaction."""
     name = contract["id"]
     output = quote(stage + "_" + name)
     predecessor = PREDECESSOR[stage]
@@ -188,8 +244,9 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
         if stage == "raw":
             _load_incoming(con, run, input_table, contract, set(columns) - set(required))
         else:
-            if not con.execute("SELECT 1 FROM watermark_state.stages WHERE run_id=? AND stage=?",
-                               [run, predecessor]).fetchone():
+            if not con.execute(
+                "SELECT 1 FROM watermark_state.stages WHERE run_id=? AND stage=?", [run, predecessor]
+            ).fetchone():
                 raise ValueError(f"Delivery requires a committed {predecessor} stage")
             con.execute(f"CREATE TEMP VIEW {input_table} AS SELECT * FROM {_snapshot(predecessor, run)}")
     # Validate the result before any cast into the declared destination column types.
@@ -198,15 +255,28 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
     _check_schema(con, declared, trace, result)
     if stage != "raw":
         _check_required(con, "_stage_result", required, trace, result)
-    trusted_operation = ("Check revisions and snapshot current facts" if contract.get("corrections")
-                         else "Check immutable keys and snapshot facts")
-    with trace.operation({"raw": "Verify source identity and snapshot rows", "trusted": trusted_operation,
-                         "refined": "Validate output grain and snapshot rows"}[stage]):
+    trusted_operation = (
+        "Check revisions and snapshot current facts"
+        if contract.get("corrections")
+        else "Check immutable keys and snapshot facts"
+    )
+    with trace.operation(
+        {
+            "raw": "Verify source identity and snapshot rows",
+            "trusted": trusted_operation,
+            "refined": "Validate output grain and snapshot rows",
+        }[stage]
+    ):
         if stage == "raw":
             if different(con, "_stage_result", input_table):
-                raise QualityError("Raw rows differ from the complete typed delivery", "raw_identity",
-                                   expected="All captured rows including duplicates", actual="Different row multiset",
-                                   expected_rows=count_rows(con, input_table), actual_rows=count_rows(con, "_stage_result"))
+                raise QualityError(
+                    "Raw rows differ from the complete typed delivery",
+                    "raw_identity",
+                    expected="All captured rows including duplicates",
+                    actual="Different row multiset",
+                    expected_rows=count_rows(con, input_table),
+                    actual_rows=count_rows(con, "_stage_result"),
+                )
             result["delivery_rows"] = count_rows(con, "_stage_result")
             con.execute(f"INSERT INTO {snapshot} SELECT * FROM _stage_result")
         else:
@@ -228,8 +298,14 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
                 raise QualityError(f"{label} could not run: {exc}", label, check_name=label) from exc
             facts["actual"] = failures
             if failures:
-                raise QualityError(f"{stage} checks returned failing rows ({label})", label,
-                                   measure="Failing rows", expected=0, actual=failures, check_name=label)
+                raise QualityError(
+                    f"{stage} checks returned failing rows ({label})",
+                    label,
+                    measure="Failing rows",
+                    expected=0,
+                    actual=failures,
+                    check_name=label,
+                )
             result["checks"].append(label)
     result["row_count"] = count_rows(con, snapshot)
     with trace.operation("Commit checked layer"):
@@ -238,8 +314,10 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
             # newer deliveries, while future captures see every successfully appended batch.
             con.execute(f"INSERT INTO {public}{output} SELECT * FROM _stage_result")
         else:
-            newer = con.execute("SELECT 1 FROM watermark_state.stages WHERE product=? AND stage=? "
-                                "AND generation>? LIMIT 1", [name, stage, generation]).fetchone()
+            newer = con.execute(
+                "SELECT 1 FROM watermark_state.stages WHERE product=? AND stage=? AND generation>? LIMIT 1",
+                [name, stage, generation],
+            ).fetchone()
             if not newer:
                 con.execute(f"DELETE FROM {public}{output}")
                 con.execute(f"INSERT INTO {public}{output} SELECT * FROM {snapshot}")
@@ -248,18 +326,32 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
                 if not newer:
                     con.execute("""CREATE TABLE IF NOT EXISTS pipeline_publications (
                         run_id UUID PRIMARY KEY, published_at TIMESTAMPTZ, row_count BIGINT, pipeline_id VARCHAR)""")
-                    con.execute("INSERT INTO pipeline_publications VALUES (?, current_timestamp, ?, ?)",
-                                [run, result["row_count"], name])
-        con.execute("INSERT INTO watermark_state.stages VALUES (?, ?, ?, ?, ?)",
-                    [run, stage, name, generation, json.dumps(result)])
+                    con.execute(
+                        "INSERT INTO pipeline_publications VALUES (?, current_timestamp, ?, ?)",
+                        [run, result["row_count"], name],
+                    )
+        con.execute(
+            "INSERT INTO watermark_state.stages VALUES (?, ?, ?, ?, ?)",
+            [run, stage, name, generation, json.dumps(result)],
+        )
         if before_commit:
             before_commit()
         con.commit()
     return result
 
 
-def run_stage(workspace: Path, contract: dict, database: Path, stage: str,
-              delivery: str, release_id: str, source=None, before_commit=None, *, airflow=None):
+def run_stage(
+    workspace: Path,
+    contract: dict,
+    database: Path,
+    stage: str,
+    delivery: str,
+    release_id: str,
+    source=None,
+    before_commit=None,
+    *,
+    airflow=None,
+):
     """Execute or resume exactly one stage. A completed attempt returns its persisted receipt."""
     workspace = Path(workspace).resolve()
     database = Path(database).resolve()
@@ -273,9 +365,14 @@ def run_stage(workspace: Path, contract: dict, database: Path, stage: str,
     result = dict(run=run, stage=stage, delivery=delivery, release_id=release_id, publication="pending")
     # DuckDB supports one writer process. This local lock also orders captures and visible
     # layer promotion across different products or simultaneous Airflow task processes.
-    trace = DeliveryTrace(database, source or Path(name), name, run_id=run, stage=stage,
-                          context=dict(execution_id=str(uuid4()), delivery=delivery, release_id=release_id,
-                                       airflow=airflow))
+    trace = DeliveryTrace(
+        database,
+        source or Path(name),
+        name,
+        run_id=run,
+        stage=stage,
+        context=dict(execution_id=str(uuid4()), delivery=delivery, release_id=release_id, airflow=airflow),
+    )
     try:
         with open(str(database) + ".product.lock", "a+b") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -284,13 +381,16 @@ def run_stage(workspace: Path, contract: dict, database: Path, stage: str,
                 public = quote(scalar(con, "SELECT current_database()")) + ".main."
                 with trace.operation("Bind delivery to verified release"):
                     generation = _bind(con, contract, public, run, delivery, release_id, stage, source)
-                saved = con.execute("SELECT result FROM watermark_state.stages WHERE run_id=? AND stage=?",
-                                    [run, stage]).fetchone()
+                saved = con.execute(
+                    "SELECT result FROM watermark_state.stages WHERE run_id=? AND stage=?", [run, stage]
+                ).fetchone()
                 if saved:
                     with trace.operation("Reuse committed stage receipt"):
                         result = json.loads(saved[0])
                 else:
-                    result = _execute(con, workspace, contract, public, run, stage, generation, before_commit, result, trace)
+                    result = _execute(
+                        con, workspace, contract, public, run, stage, generation, before_commit, result, trace
+                    )
                 metrics.update(actual_rows=result["row_count"], replay=bool(saved), release_id=release_id)
                 if stage == "raw":
                     metrics.update(delivery_rows=result["delivery_rows"], total_raw_rows=result["row_count"])

@@ -2,7 +2,7 @@
 dialect = duckdb
 templater = raw
 # Uppercase keywords, explicit AS for aliases, and conventional SQL spacing.
-rules = CP01,AL01,AL02,LT01
+rules = CP01,AL01,AL02,LT01,LT02,LT09,LT14
 disable_noqa = True
 large_file_skip_byte_limit = 0
 encoding = utf-8
@@ -15,3 +15,21 @@ aliasing = explicit
 
 [sqlfluff:rules:aliasing.column]
 aliasing = explicit
+
+[sqlfluff:layout:type:from_clause]
+keyword_line_position = leading:strict
+
+[sqlfluff:layout:type:where_clause]
+keyword_line_position = leading:strict
+
+[sqlfluff:layout:type:groupby_clause]
+keyword_line_position = leading:strict
+
+[sqlfluff:layout:type:having_clause]
+keyword_line_position = leading:strict
+
+[sqlfluff:layout:type:orderby_clause]
+keyword_line_position = leading:strict
+
+[sqlfluff:layout:type:qualify_clause]
+keyword_line_position = leading:strict

@@ -1,9 +1,11 @@
 """Build a canonical product workspace for tests with domain-specific contracts."""
+
 from harness.metadata import yaml_text
 from pipelines.common.product_layout import generated_files
 
 
 def write_product(root, contract):
+    """Materialize canonical layer files for the supplied test contract."""
     files = generated_files(contract)
     files[f"contracts/{contract['id']}/contract.yaml"] = yaml_text(contract)
     for relative, content in files.items():

@@ -1,4 +1,5 @@
 """Read delivery traces by exact identity and assemble stage executions in journal order."""
+
 from collections import defaultdict
 from contextlib import closing
 import re
@@ -10,10 +11,33 @@ from pipelines.common.release import product_token
 
 
 PRODUCT_STAGES = ("raw", "trusted", "refined")
-FAILURE_FACTS = ("error_type", "rule", "expected", "actual", "measure", "field", "source_row",
-                 "expected_rows", "actual_rows")
-RESERVED = {"run", "stage", "event", "at", "source", "database", "pipeline", "job", "attempt",
-            "execution_id", "airflow", "delivery", "duration_ms", *FAILURE_FACTS}
+FAILURE_FACTS = (
+    "error_type",
+    "rule",
+    "expected",
+    "actual",
+    "measure",
+    "field",
+    "source_row",
+    "expected_rows",
+    "actual_rows",
+)
+RESERVED = {
+    "run",
+    "stage",
+    "event",
+    "at",
+    "source",
+    "database",
+    "pipeline",
+    "job",
+    "attempt",
+    "execution_id",
+    "airflow",
+    "delivery",
+    "duration_ms",
+    *FAILURE_FACTS,
+}
 
 
 def find_airflow_delivery(journal, database, dag_id, dag_run_id):
@@ -21,9 +45,12 @@ def find_airflow_delivery(journal, database, dag_id, dag_run_id):
     if journal.is_file():
         with closing(sqlite3.connect(journal.resolve().as_uri() + "?mode=ro", uri=True)) as con:
             if con.execute("SELECT 1 FROM sqlite_master WHERE name='events'").fetchone():
-                hits = con.execute("""SELECT DISTINCT run FROM events WHERE event='started'
+                hits = con.execute(
+                    """SELECT DISTINCT run FROM events WHERE event='started'
                     AND json_extract(facts,'$.airflow.dag_id')=? AND json_extract(facts,'$.airflow.run_id')=?
-                    LIMIT 2""", [dag_id, dag_run_id]).fetchall()
+                    LIMIT 2""",
+                    [dag_id, dag_run_id],
+                ).fetchall()
                 if hits:
                     return hits[0][0] if len(hits) == 1 else None
     # V2 journals before attempt IDs have a deterministic raw token and triggered run IDs.
@@ -33,15 +60,17 @@ def find_airflow_delivery(journal, database, dag_id, dag_run_id):
     if stage == "raw":
         delivery = product_token(dag_id, dag_run_id, "")["delivery"]
     elif re.fullmatch(r"watermark__[a-f0-9]{64}", dag_run_id):
-        delivery = dag_run_id[len("watermark__"):]
+        delivery = dag_run_id[len("watermark__") :]
     else:
         return None
     with duckdb.connect(str(database), read_only=True, config={"enable_external_access": "false"}) as con:
-        if not con.execute("SELECT 1 FROM information_schema.tables WHERE table_schema='watermark_state' "
-                           "AND table_name='deliveries'").fetchone():
+        if not con.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_schema='watermark_state' AND table_name='deliveries'"
+        ).fetchone():
             return None
-        row = con.execute("SELECT run_id::VARCHAR FROM watermark_state.deliveries WHERE product=? AND delivery=?",
-                          [name, delivery]).fetchone()
+        row = con.execute(
+            "SELECT run_id::VARCHAR FROM watermark_state.deliveries WHERE product=? AND delivery=?", [name, delivery]
+        ).fetchone()
         return row[0] if row else None
 
 
@@ -65,9 +94,19 @@ def stage_timeline(events, run):
             continue
         attempt = keyed.get((stage, execution)) if execution else last.get(stage)
         if attempt is None or (not execution and kind == "stage_started"):
-            attempt = dict(execution_id=execution, stage=stage, attempt=len(groups[stage]) + 1,
-                           status="unfinished", started=e["at"], ended=None, duration_ms=None,
-                           airflow=e.get("airflow"), metrics={}, failure=None, events=[])
+            attempt = dict(
+                execution_id=execution,
+                stage=stage,
+                attempt=len(groups[stage]) + 1,
+                status="unfinished",
+                started=e["at"],
+                ended=None,
+                duration_ms=None,
+                airflow=e.get("airflow"),
+                metrics={},
+                failure=None,
+                events=[],
+            )
             groups[stage].append(attempt)
             if execution:
                 keyed[stage, execution] = attempt
@@ -96,5 +135,7 @@ def stage_timeline(events, run):
                 if field in e:
                     attempt["metrics"][field] = e[field]
     # Preserve stages introduced by other compatible runtimes as well.
-    return [dict(stage=stage, status=groups[stage][-1]["status"] if groups[stage] else "pending",
-                 attempts=groups[stage]) for stage in dict.fromkeys([*PRODUCT_STAGES, *groups])]
+    return [
+        dict(stage=stage, status=groups[stage][-1]["status"] if groups[stage] else "pending", attempts=groups[stage])
+        for stage in dict.fromkeys([*PRODUCT_STAGES, *groups])
+    ]

@@ -1,4 +1,5 @@
 """Verified artifacts and durable Airflow run bindings for the local scheduler."""
+
 import hashlib
 import json
 import os
@@ -63,8 +64,10 @@ def materialize(workspace, manifest):
     if contract["version"] != 2 or contract["id"] != name:
         raise ValueError("Scheduled product contract differs from its release")
     if "input_mode" in manifest and (
-        manifest["input_mode"] != "sqlite_outbox" or contract["source"]["kind"] != "sqlite"
-        or manifest["input_name"] != name + ".sqlite" or manifest["input_sha256"] != digest(b"")
+        manifest["input_mode"] != "sqlite_outbox"
+        or contract["source"]["kind"] != "sqlite"
+        or manifest["input_name"] != name + ".sqlite"
+        or manifest["input_sha256"] != digest(b"")
     ):
         raise ValueError("Invalid scheduled input mode for this contract")
     expected = {relative, *modules(contract).values(), *generated_files(contract)}
@@ -96,9 +99,12 @@ def materialize(workspace, manifest):
 
 def pipe(workspace, *args):
     """Use the same CLI as interactive runs, with private locks for this snapshot."""
-    result = subprocess.run([sys.executable, str(ROOT / "cli.py"), "--workspace", str(workspace), *args],
-                            env={**os.environ, "PIPE_STATE_DIR": str(workspace.parent / "state")},
-                            capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "cli.py"), "--workspace", str(workspace), *args],
+        env={**os.environ, "PIPE_STATE_DIR": str(workspace.parent / "state")},
+        capture_output=True,
+        text=True,
+    )
     if result.returncode:
         raise ValueError(f"Pipeline {args[0]} failed: {result.stdout.strip()} {result.stderr.strip()}")
     return json.loads(result.stdout)
@@ -146,13 +152,18 @@ def publish(data, dag, manifest_bytes, source_bytes):
             CREATE TRIGGER IF NOT EXISTS bindings_retained BEFORE DELETE ON assignments
                 BEGIN SELECT RAISE(ABORT,'Run binding is immutable'); END;
         """)
-        con.execute("INSERT INTO releases VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                    (release_id, manifest_bytes, source_bytes, input_hash, json.dumps(receipt)))
+        con.execute(
+            "INSERT INTO releases VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+            (release_id, manifest_bytes, source_bytes, input_hash, json.dumps(receipt)),
+        )
         stored = con.execute("SELECT manifest,input,input_sha256 FROM releases WHERE id=?", (release_id,)).fetchone()
         if stored != (manifest_bytes, source_bytes, input_hash):
             raise ValueError("Stored scheduled release differs from its verified artifacts")
-        con.execute("""INSERT INTO active VALUES (?,?) ON CONFLICT(dag)
-                       DO UPDATE SET release_id=excluded.release_id""", (dag, release_id))
+        con.execute(
+            """INSERT INTO active VALUES (?,?) ON CONFLICT(dag)
+                       DO UPDATE SET release_id=excluded.release_id""",
+            (dag, release_id),
+        )
     install_product_dags(data, manifest)
     return release_id
 
@@ -164,8 +175,9 @@ def install_product_dags(data, manifest):
         relative = f"pipelines/{stage}/{name}/dag.py"
         target = data / "airflow-dags" / f"{name}_{stage}.py"
         target.parent.mkdir(parents=True, exist_ok=True)
-        content = manifest["files"][relative].replace("from environment.product_dags import make_dag",
-                                                       "from pipelines.common.product_dags import make_dag")
+        content = manifest["files"][relative].replace(
+            "from environment.product_dags import make_dag", "from pipelines.common.product_dags import make_dag"
+        )
         original = manifest["files"][relative]
         if original != content:
             authored = workspace_file(product_paths(data)[0].resolve(), relative)
@@ -181,11 +193,17 @@ def current_releases(data):
     if not catalog.exists():
         return {}
     with closing(sqlite3.connect(catalog.resolve().as_uri() + "?mode=ro", uri=True)) as con:
-        rows = con.execute("SELECT a.dag, r.id, r.manifest, r.receipt FROM active a JOIN releases r ON r.id=a.release_id")
+        rows = con.execute(
+            "SELECT a.dag, r.id, r.manifest, r.receipt FROM active a JOIN releases r ON r.id=a.release_id"
+        )
         result = {}
         for dag, release_id, manifest_bytes, receipt_text in rows:
             receipt = json.loads(receipt_text)
-            if digest(manifest_bytes) != release_id or receipt.get("release_id") != release_id or not receipt.get("passed"):
+            if (
+                digest(manifest_bytes) != release_id
+                or receipt.get("release_id") != release_id
+                or not receipt.get("passed")
+            ):
                 raise ValueError("Active scheduled package has no matching verification receipt")
             result[dag] = json.loads(manifest_bytes)
         return result
@@ -217,15 +235,22 @@ def bound_release(data, dag, run, attempt, *, bind=True):
         raise ValueError("Invalid Airflow task attempt")
     with closing(sqlite3.connect((data / CATALOG).as_uri() + "?mode=rw", uri=True, timeout=30)) as con:
         with con:
-            con.execute("""INSERT INTO assignments (dag,run,release_id,input_sha256)
+            con.execute(
+                """INSERT INTO assignments (dag,run,release_id,input_sha256)
                            SELECT a.dag,?,r.id,r.input_sha256 FROM active a JOIN releases r ON r.id=a.release_id
-                           WHERE a.dag=? AND ?=1 ON CONFLICT(dag,run) DO NOTHING""", (run, dag, attempt if bind else 0))
-            row = con.execute("""SELECT a.release_id,a.input_sha256,r.manifest,r.input FROM assignments a
+                           WHERE a.dag=? AND ?=1 ON CONFLICT(dag,run) DO NOTHING""",
+                (run, dag, attempt if bind else 0),
+            )
+            row = con.execute(
+                """SELECT a.release_id,a.input_sha256,r.manifest,r.input FROM assignments a
                                  JOIN releases r ON r.id=a.release_id WHERE a.dag=? AND a.run=?""",
-                              (dag, run)).fetchone()
+                (dag, run),
+            ).fetchone()
     if row is None:
-        raise ValueError(f"No verified release binding for {dag}/{run} on attempt {attempt}. "
-                         "Start a new DAG run if the first attempt predates release pinning.")
+        raise ValueError(
+            f"No verified release binding for {dag}/{run} on attempt {attempt}. "
+            "Start a new DAG run if the first attempt predates release pinning."
+        )
     release_id, input_hash, manifest_bytes, source_bytes = row
     if digest(manifest_bytes) != release_id or digest(source_bytes) != input_hash:
         raise ValueError("Scheduled release integrity check failed")
@@ -277,16 +302,16 @@ def run_product(data, name, stage, run, attempt, upstream=None):
             from pipelines.common.incremental import run_incremental_raw
 
             source = data / "sources" / manifest["input_name"]
-            run_incremental_raw(workspace, contract, database, token["delivery"], release_id, source,
-                                airflow=airflow)
+            run_incremental_raw(workspace, contract, database, token["delivery"], release_id, source, airflow=airflow)
         else:
             source = None
             if stage == "raw":
                 source = Path(temp) / "input" / manifest["input_name"]
                 source.parent.mkdir()
                 source.write_bytes(source_bytes)
-            run_stage(workspace, contract, database, stage, token["delivery"], release_id, source=source,
-                      airflow=airflow)
+            run_stage(
+                workspace, contract, database, stage, token["delivery"], release_id, source=source, airflow=airflow
+            )
     return token
 
 

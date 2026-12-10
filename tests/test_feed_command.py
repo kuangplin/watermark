@@ -1,4 +1,5 @@
 """The operator command displays recorded capture evidence without polling the source."""
+
 import unittest
 from unittest.mock import patch
 
@@ -6,7 +7,10 @@ import cli
 
 
 class FeedCommandTests(unittest.TestCase):
+    """Check the feed status command against persisted capture evidence."""
+
     def test_status_returns_the_same_evidence_as_the_capture_journal(self):
+        """Return the checkpoint and health observations recorded for the selected pipeline."""
         evidence = {"checkpoint": 12, "backlog": 3}
         args = ["pipe", "feed-status", "returns", "--database", "store.duckdb"]
         with patch("sys.argv", args), patch("cli.emit") as emit:

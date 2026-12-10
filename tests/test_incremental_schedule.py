@@ -1,4 +1,5 @@
 """The scheduled product uses a live source only during its raw capture."""
+
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,12 +9,16 @@ from pipelines.common.release import ROOT, capture, materialize
 
 
 class IncrementalScheduleTests(unittest.TestCase):
+    """Check live versus pinned inputs across scheduled stages."""
+
     def test_fixed_input_release_requires_input_file(self):
+        """Require an input file when capturing an immutable scheduled package."""
         example = ROOT / "demo/equipment"
         with self.assertRaisesRegex(ValueError, "requires an input file"):
             capture(example / "contracts/equipment/contract.yaml", example, None)
 
     def test_immutable_product_cannot_claim_live_source_binding(self):
+        """Reject a package that declares live capture for an immutable product."""
         example = ROOT / "demo/equipment"
         manifest, _ = capture(example / "contracts/equipment/contract.yaml", example, example / "input.csv")
         package = {**json.loads(manifest), "input_mode": "sqlite_outbox"}
@@ -21,6 +26,7 @@ class IncrementalScheduleTests(unittest.TestCase):
             materialize(Path(temp), package)
 
     def test_new_hour_reads_changed_source_and_retry_preserves_original_batch(self):
+        """Bind retries to frozen source rows and let the next scheduled hour capture fresh changes."""
         import sqlite3
         import duckdb
         from demo.store_returns.setup import bootstrap

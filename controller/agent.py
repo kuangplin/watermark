@@ -1,4 +1,5 @@
 """Build the provider-independent request for a model proposed SQL revision."""
+
 from pathlib import Path
 from typing import Protocol
 
@@ -9,30 +10,39 @@ PROCEDURE = ".agents/skills/pipeline-diagnostics/SKILL.md"
 
 
 class Generator(Protocol):
+    """Describe a worker that proposes edits from an approved job context."""
+
     def __call__(self, job: Path, context: dict) -> dict:
         """Return a repair, an owner question, or a blocker for this pipeline."""
         ...
 
 
 def generation_request(job, contract, queries, failure, clarification, model_guidance):
+    """Assemble approved definitions and failure evidence for the worker."""
     approved = read_files(job / "approved", contract, require_models=False)
-    quality_files = {path: text for path, text in approved.items()
-                     if path.endswith("/layer.yaml") or "/checks/" in path}
+    quality_files = {
+        path: text for path, text in approved.items() if path.endswith("/layer.yaml") or "/checks/" in path
+    }
     return {
         "quality_definitions": quality_files,
-        "contract": contract, "models": modules(contract),
+        "contract": contract,
+        "models": modules(contract),
         "required_inputs": model_inputs(contract),
-        "instructions": ("Return the complete contents of each missing or faulty module. "
-                         "Use the failed baseline receipt to identify the failing behavior. Apply the smallest model change that satisfies the same approved case. Use the approved contract and declared inputs. "
-                         "Ask the owner when a business decision is unresolved. " + model_guidance),
+        "instructions": (
+            "Return the complete contents of each missing or faulty module. "
+            "Use the failed baseline receipt to identify the failing behavior. Apply the smallest model change that satisfies the same approved case. Use the approved contract and declared inputs. "
+            "Ask the owner when a business decision is unresolved. " + model_guidance
+        ),
         "sql_style": (job / "approved" / ".sqlfluff").read_text(),
-        "candidate": queries, "acceptance_failure": failure,
+        "candidate": queries,
+        "acceptance_failure": failure,
         "approved_clarification": clarification,
         "diagnostic_procedure": (job / "approved" / PROCEDURE).read_text(),
     }
 
 
 def validate_response(response):
+    """Validate the proposed action and restrict edits to approved models."""
     if not isinstance(response, dict) or response.keys() != {"action", "message", "edits"}:
         raise ValueError("Worker must return an object with action, message, and edits")
     action, message, edits = response["action"], response["message"], response["edits"]

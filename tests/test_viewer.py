@@ -1,3 +1,5 @@
+"""Check console inspection APIs against a minimal workspace and warehouse."""
+
 import json
 from functools import partial
 from http.client import HTTPConnection
@@ -15,7 +17,10 @@ from watermark_console.server import Handler, Watermark, viewer_revision
 
 
 class WatermarkTests(unittest.TestCase):
+    """Exercise viewer path validation, table queries and execution evidence."""
+
     def setUp(self):
+        """Create a sample refined model and bind the viewer to its workspace."""
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name).resolve()
@@ -26,6 +31,7 @@ class WatermarkTests(unittest.TestCase):
             self.viewer = Watermark(root, root / "sample.duckdb")
 
     def test_watermark_redirect_preserves_file_and_plan_and_serves_current_revision(self):
+        """Carry file and plan selections across the redirect and serve assets for the current revision."""
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, watermark=self.viewer)) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -48,6 +54,7 @@ class WatermarkTests(unittest.TestCase):
                 thread.join()
 
     def test_projection_and_read_only_table_pages(self):
+        """Page warehouse rows without creating a database and restrict browsing to visible paths."""
         self.assertFalse(self.viewer.tables("", 0)["tables"])
         self.assertFalse(self.viewer.database.exists())
         self.assertIn({"path": "pipelines", "folder": True}, self.viewer.tree(""))
@@ -65,6 +72,7 @@ class WatermarkTests(unittest.TestCase):
             self.viewer.tables("unknown", 0)
 
     def test_deliveries_have_their_own_timeline(self):
+        """Return only events associated with the selected delivery identity."""
         self.assertEqual(self.viewer.deliveries("")["runs"], [])
         for pipeline in ("sample", "other"):
             trace = DeliveryTrace(self.viewer.database, Path("input.csv"), pipeline)
@@ -75,9 +83,11 @@ class WatermarkTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(result))["events"][-1]["publication"], "committed")
 
     def test_pinned_delivery_shows_product_scoped_latest_feed_health(self):
+        """Attach current feed health for the selected delivery's own product."""
         trace = DeliveryTrace(self.viewer.database, Path("input.sqlite"), "returns")
         trace.mark("finished", publication="committed")
-        with patch("pipelines.common.incremental.incremental_status",
-                   return_value={"checkpoint": 7, "status": "empty"}) as read:
+        with patch(
+            "pipelines.common.incremental.incremental_status", return_value={"checkpoint": 7, "status": "empty"}
+        ) as read:
             self.assertEqual(self.viewer.deliveries(trace.id)["feed"]["checkpoint"], 7)
             read.assert_called_once_with(self.viewer.database, "returns")

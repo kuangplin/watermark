@@ -1,4 +1,5 @@
 """Install the hourly store returns example and its writable SQLite source."""
+
 import os
 from pathlib import Path
 

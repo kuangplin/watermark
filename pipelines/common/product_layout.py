@@ -1,4 +1,6 @@
 """Version-two product bundles and their contract-derived, layer-local definitions."""
+
+import json
 from pathlib import Path
 
 from harness.contracts import identifier, mapping, modules, read_contract, validate
@@ -42,7 +44,7 @@ def layer_checks(metadata):
         sql = check["sql"]
         if not isinstance(sql, str) or not sql.startswith("checks/") or not sql.endswith(".sql"):
             raise ValueError("Custom check sql must be a relative checks/*.sql path")
-        identifier(sql[len("checks/"):-len(".sql")])
+        identifier(sql[len("checks/") : -len(".sql")])
         if name in names or sql in paths:
             raise ValueError(f"Duplicate custom check name or path: {name}, {sql}")
         names.add(name)
@@ -63,27 +65,49 @@ def custom_check_paths(contract, files):
     return paths
 
 
-def _schema_sql(contract, stage, schema):
+def _schema_sql(contract, stage, schema, *, legacy=False):
+    """Generate the layer table declaration from ordered contract columns."""
     table = f"{stage}_{contract['id']}"
-    fields = ",\n    ".join(f'"{column}" {field["type"]}' + (" NOT NULL" if field["required"] else "")
-                            for column, field in schema.items())
+    fields = ",\n    ".join(
+        f'"{column}" {field["type"]}' + (" NOT NULL" if field["required"] else "") for column, field in schema.items()
+    )
     ddl = f'CREATE TABLE IF NOT EXISTS "{table}" (\n    {fields}\n);\n'
-    nulls = " OR ".join(f'"{column}" IS NULL' for column, field in schema.items() if field["required"])
-    if stage == "raw":
-        checks = f"WHERE {nulls}"
-    else:
+    required = [f'"{column}" IS NULL' for column, field in schema.items() if field["required"]]
+    predicates = list(required)
+    clause = "WHERE" if stage == "raw" else "QUALIFY"
+    if stage != "raw":
         spec = contract["output"] if stage == "refined" else contract
         key = ", ".join(f'"{column}"' for column in spec["key"])
-        checks = f"QUALIFY {nulls}\n    OR COUNT(*) OVER (PARTITION BY {key}) > 1"
-    return ddl, f'SELECT *\nFROM "{table}"\n{checks};\n'
+        predicates.append(f"COUNT(*) OVER (PARTITION BY {key}) > 1")
+
+    if legacy:
+        conditions = " OR ".join(required)
+        if stage != "raw":
+            conditions += "\n    OR " + predicates[-1]
+        return ddl, f'SELECT *\nFROM "{table}"\n{clause} {conditions};\n'
+
+    purpose = (
+        "Find rows missing required source fields."
+        if stage == "raw"
+        else "Find rows with missing required fields or duplicate keys."
+    )
+    conditions = "\n    OR ".join(predicates)
+    separator = "\n    " if len(predicates) > 1 else " "
+    checks = f'-- {purpose}\nSELECT *\nFROM "{table}"\n{clause}{separator}{conditions};\n'
+    return f"-- Create {table} with the column types and nullability approved for this layer.\n" + ddl, checks
 
 
 def effective_layer_sql(contract, stage, metadata, ddl_text, checks_text):
     """Accept factory SQL from the original registration or the declared layer schema."""
     effective = _schema_sql(contract, stage, layer_schema(contract, stage, metadata))
     defaults = _schema_sql(contract, stage, layer_schema(contract, stage, {}))
-    for filename, actual, old, current in zip(("ddl.sql", "checks.sql"), (ddl_text, checks_text), defaults, effective):
-        if actual not in (old, current):
+    # Compare exact factory renderings, including bytes archived before SQL documentation was required.
+    legacy_defaults = _schema_sql(contract, stage, layer_schema(contract, stage, {}), legacy=True)
+    legacy_schema = _schema_sql(contract, stage, layer_schema(contract, stage, metadata), legacy=True)
+    for filename, actual, variants in zip(
+        ("ddl.sql", "checks.sql"), (ddl_text, checks_text), zip(defaults, effective, legacy_defaults, legacy_schema)
+    ):
+        if actual not in variants:
             raise ValueError(f"{stage}_{contract['id']} product definition differs from approved contract: {filename}")
     return effective
 
@@ -111,20 +135,34 @@ def generated_files(contract, schemas=None):
             configured = contract.get("schedule", {"cron": "0 0 * * *", "timezone": "UTC"})
             schedule = {"cron": configured["cron"], "timezone": configured["timezone"]}
             selection = ",\n    ".join(columns)
-            files[f"{folder}/transform.sql"] = f'SELECT\n    {selection}\nFROM "{source}";\n'
+            select = f"SELECT\n    {selection}" if len(columns) > 1 else f"SELECT {selection}"
+            files[f"{folder}/transform.sql"] = (
+                f'-- Copy approved source fields into {table} in contract order.\n{select}\nFROM "{source}";\n'
+            )
         else:
             schedule = {"upstream_dag": f"{name}_{previous}", "on": "success"}
+        arguments = "\n".join(f"        {json.dumps(key)}: {json.dumps(value)}," for key, value in schedule.items())
         files[f"{folder}/dag.py"] = (
-            f'"""Airflow DAG for the {table} product."""\n'
-            'from pipelines.common.product_dags import make_dag\n\n'
-            f'dag = make_dag("{name}", "{stage}", {schedule!r})\n'
+            f'"""Airflow DAG for the {table} product."""\n\n'
+            "from pipelines.common.product_dags import make_dag\n\n"
+            f'dag = make_dag(\n    "{name}",\n    "{stage}",\n    {{\n{arguments}\n    }},\n)\n'
         )
-        files[metadata] = yaml_text({
-            "version": 2, "pipeline": name, "layer": stage, "relation": table, "input": source,
-            "dag_id": f"{name}_{stage}", "schedule": schedule,
-            "schema": schema,
-            "dag": "dag.py", "ddl": "ddl.sql", "transform": "transform.sql", "checks": "checks.sql",
-        })
+        files[metadata] = yaml_text(
+            {
+                "version": 2,
+                "pipeline": name,
+                "layer": stage,
+                "relation": table,
+                "input": source,
+                "dag_id": f"{name}_{stage}",
+                "schedule": schedule,
+                "schema": schema,
+                "dag": "dag.py",
+                "ddl": "ddl.sql",
+                "transform": "transform.sql",
+                "checks": "checks.sql",
+            }
+        )
         previous = stage
     files[f"pipelines/manifests/{name}.yaml"] = yaml_text(index)
     return files
@@ -157,9 +195,11 @@ def read_files(root, contract, *, initialize=False, require_models=True):
     approved = workspace_file(root, contract_name)
     if approved.exists():
         registered = read_contract(approved)
-        if (registered != contract or
-                list(registered["columns"]) != list(contract["columns"]) or
-                list(registered["output"]["columns"]) != list(contract["output"]["columns"])):
+        if (
+            registered != contract
+            or list(registered["columns"]) != list(contract["columns"])
+            or list(registered["output"]["columns"]) != list(contract["output"]["columns"])
+        ):
             raise ValueError(f"Registered contract differs from supplied contract: {contract_name}")
     elif not initialize:
         raise ValueError(f"Missing product contract: {contract_name}")
@@ -188,8 +228,20 @@ def read_files(root, contract, *, initialize=False, require_models=True):
             matches = equivalent(parse_yaml(actual), parse_yaml(content))
         else:
             matches = path.name in ("ddl.sql", "checks.sql") or actual == content
-        if path.name == "dag.py" and actual == content.replace("pipelines.common.product_dags", "environment.product_dags"):
-            matches = True  # Previously verified releases retain their original bytes.
+        if path.name == "transform.sql":
+            selection = ",\n    ".join(f'"{column}"' for column in contract["columns"])
+            matches = (
+                matches or actual == f'SELECT\n    {selection}\nFROM "incoming_{name}";\n'
+            )  # Archived raw transforms predate the purpose comment.
+        if path.name == "dag.py" and not matches:
+            stage = path.parent.parent.name
+            schedule = parse_yaml(expected[str(Path(relative).with_name("layer.yaml"))])["schedule"]
+            legacy = (
+                f'"""Airflow DAG for the {stage}_{name} product."""\n'
+                "from pipelines.common.product_dags import make_dag\n\n"
+                f'dag = make_dag("{name}", "{stage}", {schedule!r})\n'
+            )
+            matches = actual in (legacy, legacy.replace("pipelines.common.product_dags", "environment.product_dags"))
         if not matches:
             raise ValueError(f"Product definition differs from approved contract: {relative}")
         files[relative] = actual

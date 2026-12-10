@@ -119,6 +119,10 @@ Use `build NAME --contract FILE` for the complete flow. To run in the background
 
 The budget counts model turns. Apply after `status` reports `accepted`. A `needs_input` job shows the question to take to the owner. Use `resume JOB --answer 'agreed clarification'` for an answer within the existing contract. `resume JOB` restarts an interrupted worker. A change of business meaning calls for an updated contract, approval and a new job. Use `--workspace DIR` before the subcommand on every invocation for that workspace.
 
+## Source formatting and documentation
+
+Run `./scripts/format-code` to check authored code in your checkout, including new files. Run `./scripts/format-code --write` to apply mechanical formatting. Write the explanation yourself when a documentation check fails. The Git hook checks the index, so stage the corrected source before committing. See the [verification guide](docs/verification.md) for setup and scope.
+
 ## Checks and evidence
 
 For agent and human contributors, activate the repository hook after installing the host dependencies:
@@ -162,6 +166,8 @@ Start the read-only Watermark Console from the checkout with the workspace and D
 ```
 
 Open the printed localhost address. The left pane browses the current factory source and the chosen workspace's contracts and installed SQL. Markdown opens as a formatted document. Select a table in the upper-right DuckDB pane to page through its rows. The lower-right activity pane follows deliveries or coding jobs. Select a specific run to hold that selection while new events arrive. Data and activity refresh every four seconds while the tab is visible. Use Refresh to reload the source tree and selected file too.
+
+Drag the center vertical divider to resize both columns or the horizontal divider to resize both rows. The four quadrants stay aligned, and the browser remembers each proportion on reload. Focus either divider and use its arrow keys to move it, or double-click to restore an even split. Narrow screens stack the panels.
 
 The upper-right quadrant stacks the source inspector above DuckDB. Choose a scheduled product to see its verified CSV or NDJSON input, or select a table in its live SQLite feed. The horizontal divider supports dragging and arrow keys. Each inspector keeps its own selection as data refreshes. To inspect an additional local file, pass `--source /path/to/input.csv` or `--source /path/to/store.sqlite` when starting the standalone console. Repeat the option for multiple sources. Previews show up to 40 rows and 48 columns.
 

@@ -16,6 +16,6 @@ Return a single JSON object on standard output. Put diagnostic messages on stand
 {"action":"needs_input","message":"Should a day with zero observations produce an output row?","edits":[]}
 ```
 
-For a version 2 contract, the allowed edits are `trusted_NAME` and `refined_NAME`. Both map to `transform.sql` in the corresponding product folder. The approved bundle pins the layer metadata, DAGs, DDL, checks and raw transformation. The refined result is the analyst-facing table.
+For a version 2 contract, the allowed edits are `trusted_NAME` and `refined_NAME`. Both map to `transform.sql` in the corresponding product folder. The approved bundle pins the layer metadata, DAGs, DDL, checks and raw transformation. The refined result is the analyst-facing table. Begin each SQL file with a `--` comment explaining its purpose, such as the trusted key or refined aggregation grain. Put each major clause on its own line and indent multiple projection targets on separate lines using four spaces. The verifier checks the same SQLFluff configuration for transforms, DDL and quality checks.
 
 The controller validates the reply, writes the proposed modules to a snapshot, then launches the independent verifier. A worker exit, a malformed reply and exhaustion of the turn budget are visible as job blockers. Interruptions resume using the job's original command. Changing providers requires a new job.

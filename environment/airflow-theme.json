@@ -2,7 +2,7 @@
   "tokens": {
     "colors": {
       "brand": {
-        "50":  { "value": "oklch(0.9808 0.0142 169.26)" },
+        "50": { "value": "oklch(0.9808 0.0142 169.26)" },
         "100": { "value": "oklch(0.9442 0.0367 168.37)" },
         "200": { "value": "oklch(0.8967 0.0583 168.61)" },
         "300": { "value": "oklch(0.8564 0.1047 165.92)" },
@@ -15,7 +15,7 @@
         "950": { "value": "oklch(0.2722 0.0312 171.47)" }
       },
       "gray": {
-        "50":  { "value": "oklch(0.9773 0.0025 165.08)" },
+        "50": { "value": "oklch(0.9773 0.0025 165.08)" },
         "100": { "value": "oklch(0.9292 0.0066 185.26)" },
         "200": { "value": "oklch(0.8452 0.0088 196.99)" },
         "300": { "value": "oklch(0.7675 0.0137 208.76)" },
@@ -32,7 +32,11 @@
     }
   },
   "globalCss": {
-    "body": { "fontFamily": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
-    "pre, code": { "fontFamily": "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" }
+    "body": {
+      "fontFamily": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    },
+    "pre, code": {
+      "fontFamily": "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+    }
   }
 }

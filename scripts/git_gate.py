@@ -1,4 +1,5 @@
 """Run Watermark's fast checks against the content Git will commit."""
+
 import json
 import os
 import subprocess
@@ -9,10 +10,12 @@ from tempfile import TemporaryDirectory
 
 
 def git(*args):
+    """Read raw command output from the current Git repository."""
     return subprocess.check_output(["git", *args])
 
 
 def product(path):
+    """Identify the workspace and pipeline owning a staged product path."""
     parts = path.parts
     workspace = Path(".")
     if parts[:1] == ("demo",) and len(parts) >= 3:
@@ -32,8 +35,7 @@ def export_index(root):
     """Read blobs directly to avoid worktree filters, eol conversion and index writes."""
     products = set()
     records = git("ls-files", "--stage", "-z").split(b"\0")
-    with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE) as blobs:
+    with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as blobs:
         try:
             for record in filter(None, records):
                 header, raw_path = record.split(b"\t", 1)
@@ -71,6 +73,7 @@ def export_index(root):
 
 
 def selected_products(products, changed):
+    """Determine which product checks a staged change requires."""
     selected = set()
     for path in changed:
         owner = product(path)
@@ -83,25 +86,50 @@ def selected_products(products, changed):
     return products & selected
 
 
-def check_snapshot(root, products):
+def check_snapshot(root, products, changed, tool_root):
     # -I and a fresh interpreter keep working-tree modules out of staged checks.
+    """Load the exported tree and run its static feedback gates."""
     sys.path.insert(0, str(root))
     from harness.standards import product_check, python_check
 
-    issues = python_check(root)
+    from harness.repository_style import check_files
+
+    paths = [Path(name) for name in changed]
+    policy_files = {
+        ".sqlfluff",
+        "package-lock.json",
+        "package.json",
+        "requirements.txt",
+        "requirements-format-assets.txt",
+        "scripts/format-assets",
+        "scripts/format-code",
+        "scripts/git_gate.py",
+        "harness/code_docs.py",
+        "harness/sqlite_style.py",
+        "harness/metadata.py",
+        "harness/repository_style.py",
+        "harness/asset_style.py",
+        "harness/architecture_rules.py",
+        "harness/standards.py",
+    }
+    if any(str(path) in policy_files for path in paths):
+        paths = sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file())
+    issues = check_files(root, paths, tool_root=tool_root)
+    issues.extend(python_check(root))
     for workspace, name in products:
         for issue in product_check(root / workspace, name):
             issues.append({**issue, "workspace": workspace, "pipeline": name})
-    print(json.dumps({"pipelines": [str(Path(w) / n) for w, n in products],
-                      "diagnostics": issues}, indent=2))
+    print(json.dumps({"pipelines": [str(Path(w) / n) for w, n in products], "diagnostics": issues}, indent=2))
     return int(bool(issues))
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--snapshot":
-        return check_snapshot(Path.cwd(), json.loads(sys.argv[2]))
-    changed = [Path(os.fsdecode(p)) for p in
-               git("diff", "--cached", "--no-renames", "--name-only", "-z").split(b"\0") if p]
+    """Export the index or check a previously exported snapshot."""
+    if len(sys.argv) == 5 and sys.argv[1] == "--snapshot":
+        return check_snapshot(Path.cwd(), json.loads(sys.argv[2]), json.loads(sys.argv[3]), Path(sys.argv[4]))
+    changed = [
+        Path(os.fsdecode(p)) for p in git("diff", "--cached", "--no-renames", "--name-only", "-z").split(b"\0") if p
+    ]
     if not changed:
         print("Watermark: no staged changes.")
         return 0
@@ -110,8 +138,21 @@ def main():
         root = Path(temp).resolve()
         products = selected_products(export_index(root), changed)
         selected = sorted((str(w), n) for w, n in products)
-        result = subprocess.run([sys.executable, "-I", __file__, "--snapshot", json.dumps(selected)],
-                                cwd=root)
+        checkout = Path(__file__).resolve().parents[1]
+        primary = Path(os.fsdecode(git("worktree", "list", "--porcelain", "-z").split(b"\0")[0][9:]))
+        tools = checkout if (checkout / "node_modules").is_dir() else primary
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(root / "scripts/git_gate.py"),
+                "--snapshot",
+                json.dumps(selected),
+                json.dumps(list(map(str, changed))),
+                str(tools),
+            ],
+            cwd=root,
+        )
     print(f"Watermark staged checks took {time.monotonic() - start:.2f}s.")
     return result.returncode
 

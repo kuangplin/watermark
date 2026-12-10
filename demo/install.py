@@ -1,4 +1,5 @@
 """Install worked examples into the scheduled workspace."""
+
 import json
 
 from cli import register

@@ -1,0 +1,99 @@
+"""Check and format authored repository files using the same paths in Git and the working tree."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+from harness.standards import python_format
+
+
+def working_paths(root):
+    """Return tracked and new, nonignored regular files within this checkout."""
+    output = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root)
+    return sorted({Path(os.fsdecode(name)) for name in output.split(b"\0") if name})
+
+
+def check_files(root, paths, *, write=False, tool_root=None):
+    """Apply each language policy only to real authored files in the selected tree."""
+    from harness.architecture_rules import check_architecture
+    from harness.code_docs import check_python_docs
+    from harness.sqlite_style import format_sqlite, is_sqlite_source, sqlite_format_issues
+    from harness.standards import _sql_paths, format_duckdb_paths, sql_documentation_issue
+
+    tool_root = tool_root or root
+    files = [
+        p
+        for p in paths
+        if not (root / p).is_symlink()
+        and (root / p).is_file()
+        and root.resolve() in (root / p).resolve().parents
+        and not p.is_relative_to("watermark_console/assets/markdown-it")
+    ]
+    python = [p for p in files if p.suffix == ".py"]
+    issues = python_format(root, python, write=write)
+    issues.extend(check_python_docs(root, python))
+    issues.extend(check_architecture(root, python))
+    warehouse = []
+    for path in files:
+        if path.suffix != ".sql":
+            continue
+        if not is_sqlite_source(path):
+            warehouse.append(str(path))
+            continue
+        sql = (root / path).read_text()
+        if write:
+            try:
+                formatted = format_sqlite(sql, tool_root=tool_root)
+            except ValueError as exc:
+                issues.append(
+                    dict(
+                        tool="sqlite-format",
+                        code="SQLITE_FORMAT_PARSE",
+                        path=str(path),
+                        line=1,
+                        column=1,
+                        message=str(exc),
+                    )
+                )
+                continue
+            if formatted != sql:
+                (root / path).write_text(formatted)
+                sql = formatted
+        issues.extend(sqlite_format_issues(path, sql, tool_root=tool_root))
+        doc_issue = sql_documentation_issue(str(path), sql)
+        if doc_issue:
+            issues.append(doc_issue)
+    if warehouse:
+        issues.extend((format_duckdb_paths if write else _sql_paths)(root, warehouse))
+    if files:
+        args = [str(root / "scripts/format-assets"), *(["--write"] if write else []), "--", *map(str, files)]
+        result = subprocess.run(
+            args,
+            cwd=root,
+            env={**os.environ, "WATERMARK_FORMAT_TOOLS": str(tool_root), "WATERMARK_PYTHON": sys.executable},
+            text=True,
+            capture_output=True,
+        )
+        if result.returncode:
+            issues.append(dict(tool="asset-format", code="FORMAT", message=(result.stderr + result.stdout).strip()))
+    return issues
+
+
+def main():
+    """Report diagnostics for the working checkout and optionally apply mechanical formatting."""
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true", help="format source files before checking documentation")
+    options = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    issues = check_files(root, working_paths(root), write=options.write)
+    print(json.dumps({"diagnostics": issues}, indent=2))
+    return int(bool(issues))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

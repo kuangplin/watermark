@@ -1,3 +1,4 @@
+-- Reconcile published totals with current return lines, including missing store and product pairs.
 WITH expected AS (
     SELECT
         store,

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Use the installed checkout's tools while operating on files in the selected tree.
+set -eu
+repository=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+checkout=${WATERMARK_FORMAT_TOOLS:-$repository}
+PYTHONPATH="$repository" exec "${WATERMARK_PYTHON:-$checkout/.venv/bin/python}" -m harness.asset_style "$@"

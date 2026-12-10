@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run the shared source policy with this checkout's pinned development interpreter.
+set -eu
+cd "$(dirname "$0")/.."
+exec "${WATERMARK_PYTHON:-.venv/bin/python}" -m harness.repository_style "$@"

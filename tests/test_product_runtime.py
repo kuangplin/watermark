@@ -1,4 +1,5 @@
 """Cross-process layer handoffs, immutable batches and transactional visibility."""
+
 import json
 from pathlib import Path
 import subprocess
@@ -24,7 +25,10 @@ run_stage(work, json.loads(sys.argv[2]), work/'warehouse.duckdb', sys.argv[3], '
 
 
 class ProductRuntimeTests(unittest.TestCase):
+    """Exercise sensor layer isolation, replay and transaction boundaries."""
+
     def setUp(self):
+        """Create a sensor CSV and install all three layer definitions."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
@@ -33,11 +37,18 @@ class ProductRuntimeTests(unittest.TestCase):
         self.source.write_text("device,reading\nx,11\n")
         columns = {"device": "VARCHAR", "reading": "BIGINT"}
         output = {"device": "VARCHAR", "peak": "BIGINT"}
-        self.contract = dict(id="sensors", source={"kind": "csv"}, columns=columns, key=["device"],
-                             output=dict(columns=output, key=["device"]))
+        self.contract = dict(
+            id="sensors",
+            source={"kind": "csv"},
+            columns=columns,
+            key=["device"],
+            output=dict(columns=output, key=["device"]),
+        )
         for stage, source, select in (
-                ("raw", "incoming", "*"), ("trusted", "raw", "DISTINCT *"),
-                ("refined", "trusted", "device, reading AS peak")):
+            ("raw", "incoming", "*"),
+            ("trusted", "raw", "DISTINCT *"),
+            ("refined", "trusted", "device, reading AS peak"),
+        ):
             destination = stage + "_sensors"
             cols = output if stage == "refined" else columns
             definitions = ", ".join(f'"{c}" {t} NOT NULL' for c, t in cols.items())
@@ -46,32 +57,45 @@ class ProductRuntimeTests(unittest.TestCase):
             self.write(stage, "checks", f'SELECT * FROM "{destination}" WHERE false;')
 
     def write(self, stage, file, sql):
+        """Replace one sensor layer artifact with scenario-specific SQL."""
         path = self.work / "pipelines" / stage / "sensors" / (file + ".sql")
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text(sql)
 
     def stage(self, stage, delivery="A", release="one", **kwargs):
-        return run_stage(self.work, self.contract, self.db, stage, delivery, release,
-                         self.source if stage == "raw" else None, **kwargs)
+        """Run a sensor stage with the selected delivery and release."""
+        return run_stage(
+            self.work,
+            self.contract,
+            self.db,
+            stage,
+            delivery,
+            release,
+            self.source if stage == "raw" else None,
+            **kwargs,
+        )
 
     def query(self, sql):
+        """Read persisted stage evidence from a separate warehouse connection."""
         with connect(self.db) as con:
             return con.execute(sql).fetchall()
 
     def test_trusted_conflict_identifies_failing_operation(self):
+        """Attach conflict evidence to trusted verification before the transaction reaches commit."""
         self.source.write_text("device,reading\nx,11\nx,12\n")
         run = self.stage("raw")["run"]
         with self.assertRaises(QualityError):
             self.stage("trusted")
         events = read_events(journal_for(self.db), run)
-        failure, = [e for e in events if e["event"] == "operation_failed"]
-        self.assertEqual((failure["stage"], failure["operation"], failure["rule"],
-                          failure["expected"], failure["actual"]),
-                         ("trusted", "Check immutable keys and snapshot facts", "key_conflict", 0, 1))
-        self.assertFalse(any(e["stage"] == "trusted" and e.get("operation") == "Commit checked layer"
-                             for e in events))
+        (failure,) = [e for e in events if e["event"] == "operation_failed"]
+        self.assertEqual(
+            (failure["stage"], failure["operation"], failure["rule"], failure["expected"], failure["actual"]),
+            ("trusted", "Check immutable keys and snapshot facts", "key_conflict", 0, 1),
+        )
+        self.assertFalse(any(e["stage"] == "trusted" and e.get("operation") == "Commit checked layer" for e in events))
 
     def test_independent_delivery_snapshots_and_out_of_order_retries(self):
+        """Keep earlier snapshots stable across interleaved deliveries and reject a mismatched release."""
         first = self.stage("raw")
         history = summaries(read_events(journal_for(self.db), first["run"]))
         reconcile_publication(self.db, history)
@@ -91,16 +115,20 @@ class ProductRuntimeTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT * FROM trusted_sensors ORDER BY device"), [("x", 11), ("y", 12)])
         self.assertEqual(self.query("SELECT * FROM refined_sensors ORDER BY device"), [("x", 11), ("y", 12)])
         self.assertEqual(self.query("SELECT run_id::VARCHAR FROM pipeline_publications"), [(latest["run"],)])
-        self.assertEqual(self.query("SELECT table_name FROM information_schema.tables WHERE table_schema='main' "
-                                    "ORDER BY 1"), [("pipeline_publications",), ("raw_sensors",),
-                                                    ("refined_sensors",), ("trusted_sensors",)])
+        self.assertEqual(
+            self.query("SELECT table_name FROM information_schema.tables WHERE table_schema='main' ORDER BY 1"),
+            [("pipeline_publications",), ("raw_sensors",), ("refined_sensors",), ("trusted_sensors",)],
+        )
         self.source.unlink()
         self.assertEqual(first, self.stage("raw"))
         with self.assertRaisesRegex(ValueError, "different release"):
             self.stage("raw", release="two")
 
     def test_late_raw_completion_appends_once_and_preserves_original_baseline(self):
+        """Append a resumed raw batch once while retaining the snapshot established for each delivery."""
+
         def interrupt():
+            """Raise an interruption before the raw stage can commit."""
             raise RuntimeError("interrupted raw")
 
         with self.assertRaisesRegex(RuntimeError, "interrupted raw"):
@@ -119,10 +147,17 @@ class ProductRuntimeTests(unittest.TestCase):
             self.assertEqual(self.stage(stage, "C")["row_count"], 3)
 
     def test_concurrent_processes_resume_same_single_commit(self):
+        """Converge simultaneous processes on a single committed result per stage."""
         for stage in ("raw", "trusted", "refined"):
-            processes = [subprocess.Popen([sys.executable, "-c", CHILD_STAGE, str(self.work),
-                                           json.dumps(self.contract), stage, "commit"], cwd=ROOT,
-                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+            processes = [
+                subprocess.Popen(
+                    [sys.executable, "-c", CHILD_STAGE, str(self.work), json.dumps(self.contract), stage, "commit"],
+                    cwd=ROOT,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                for _ in range(2)
+            ]
             for process in processes:
                 with process:
                     _, error = process.communicate(timeout=30)
@@ -132,6 +167,7 @@ class ProductRuntimeTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT count(*) FROM watermark_state.stages"), [(3,)])
 
     def test_raw_replay_vs_new_delivery_and_conflict(self):
+        """Separate a repeated delivery from a new conflicting input and retain the published sensor row."""
         for delivery in ("A", "B"):
             raw = self.stage("raw", delivery)
             self.assertEqual(raw, self.stage("raw", delivery))
@@ -148,6 +184,7 @@ class ProductRuntimeTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT * FROM refined_sensors"), [("x", 11)])
 
     def test_failed_raw_retains_input_and_rolls_back(self):
+        """Record the type failure while preserving frozen input and rolling back raw output."""
         payload = b"device,reading\nx,11\ny,bad\n"
         self.source.write_bytes(payload)
         for attempt in range(2):
@@ -162,20 +199,25 @@ class ProductRuntimeTests(unittest.TestCase):
         self.assertEqual(events[-2]["rule"], "input_type")
 
     def test_process_death_at_each_commit_boundary_and_pinned_retry(self):
+        """Restart around each commit boundary without duplicating the publication marker."""
         for stage in ("raw", "trusted", "refined"):
             with self.subTest(stage=stage):
-                crash = subprocess.run([sys.executable, "-c", CHILD_STAGE, str(self.work),
-                                        json.dumps(self.contract), stage, "crash"], cwd=ROOT,
-                                       capture_output=True, text=True, timeout=30)
+                crash = subprocess.run(
+                    [sys.executable, "-c", CHILD_STAGE, str(self.work), json.dumps(self.contract), stage, "crash"],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
                 self.assertEqual(crash.returncode, 79, crash.stderr)
-                self.assertEqual(self.query("SELECT stage FROM watermark_state.stages "
-                                            f"WHERE stage='{stage}'"), [])
+                self.assertEqual(self.query(f"SELECT stage FROM watermark_state.stages WHERE stage='{stage}'"), [])
                 self.source.write_text("device,reading\ny,18\n")
                 self.assertEqual(self.stage(stage)["row_count"], 1)
         self.assertEqual(self.query("SELECT * FROM refined_sensors"), [("x", 11)])
         self.assertEqual(self.query("SELECT count(*) FROM pipeline_publications"), [(1,)])
 
     def test_independent_constraints_even_with_empty_checks(self):
+        """Enforce output schema and grain even when the authored checks return no violations."""
         self.write("raw", "transform", "SELECT * FROM incoming_sensors WHERE false")
         with self.assertRaisesRegex(QualityError, "complete typed delivery"):
             self.stage("raw")
@@ -187,15 +229,17 @@ class ProductRuntimeTests(unittest.TestCase):
         self.write("trusted", "transform", "SELECT DISTINCT * FROM raw_sensors")
         self.stage("trusted")
         for model, rule in (
-                ("SELECT device, reading::INTEGER AS peak FROM trusted_sensors", "output_schema"),
-                ("SELECT device, NULL::BIGINT AS peak FROM trusted_sensors", "output_null"),
-                ("SELECT device, reading AS peak FROM trusted_sensors, (VALUES (1), (2)) v(x)", "output_grain")):
+            ("SELECT device, reading::INTEGER AS peak FROM trusted_sensors", "output_schema"),
+            ("SELECT device, NULL::BIGINT AS peak FROM trusted_sensors", "output_null"),
+            ("SELECT device, reading AS peak FROM trusted_sensors, (VALUES (1), (2)) v(x)", "output_grain"),
+        ):
             self.write("refined", "transform", model)
             with self.assertRaises(QualityError) as caught:
                 self.stage("refined")
             self.assertEqual(caught.exception.diagnostic["rule"], rule)
 
     def test_stage_check_and_sql_lineage_reject_before_visibility(self):
+        """Reject invalid layer checks, dependencies and DDL before exposing a stage result."""
         self.stage("raw")
         self.write("trusted", "checks", "SELECT * FROM trusted_sensors")
         with self.assertRaisesRegex(QualityError, "checks returned failing rows"):
