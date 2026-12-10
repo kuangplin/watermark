@@ -19,8 +19,8 @@ class WatermarkTests(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name).resolve()
-        (root / "pipelines/refined").mkdir(parents=True)
-        sql = root / "pipelines/refined/sample.sql"
+        (root / "pipelines/refined/sample").mkdir(parents=True)
+        sql = root / "pipelines/refined/sample/transform.sql"
         sql.write_text("SELECT 1")
         with patch.dict("os.environ", PIPE_STATE_DIR=str(root / "state")):
             self.viewer = Watermark(root, root / "sample.duckdb")
@@ -32,7 +32,7 @@ class WatermarkTests(unittest.TestCase):
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
                 self.addCleanup(client.close)
-                query = "?file=contracts%2Fdemo.json&plan=demo"
+                query = "?file=contracts%2Fdemo%2Fcontract.yaml&plan=demo"
                 for old in ("/", "/repo-explorer.html"):
                     client.request("GET", old + query)
                     response = client.getresponse()
@@ -51,13 +51,13 @@ class WatermarkTests(unittest.TestCase):
         self.assertFalse(self.viewer.tables("", 0)["tables"])
         self.assertFalse(self.viewer.database.exists())
         self.assertIn({"path": "pipelines", "folder": True}, self.viewer.tree(""))
-        self.assertEqual(self.viewer.source("pipelines/refined/sample.sql").read_text(), "SELECT 1")
+        self.assertEqual(self.viewer.source("pipelines/refined/sample/transform.sql").read_text(), "SELECT 1")
         with self.assertRaises(ValueError):
             self.viewer.source("pipelines/../README.md")
         with duckdb.connect(str(self.viewer.database)) as con:
-            con.execute("CREATE TABLE published_sample AS SELECT range AS id FROM range(41)")
+            con.execute("CREATE TABLE refined_sample AS SELECT range AS id FROM range(41)")
         first = self.viewer.tables("", 0)
-        self.assertEqual(first["table"], "published_sample")
+        self.assertEqual(first["table"], "refined_sample")
         self.assertEqual(len(first["rows"]), 40)
         self.assertTrue(first["more"])
         self.assertFalse(self.viewer.tables(first["table"], 40)["more"])
@@ -73,3 +73,11 @@ class WatermarkTests(unittest.TestCase):
         self.assertEqual(len(result["runs"]), 2)
         self.assertEqual({e["run"] for e in result["events"]}, {trace.id})
         self.assertEqual(json.loads(json.dumps(result))["events"][-1]["publication"], "committed")
+
+    def test_pinned_delivery_shows_product_scoped_latest_feed_health(self):
+        trace = DeliveryTrace(self.viewer.database, Path("input.sqlite"), "returns")
+        trace.mark("finished", publication="committed")
+        with patch("pipelines.common.incremental.incremental_status",
+                   return_value={"checkpoint": 7, "status": "empty"}) as read:
+            self.assertEqual(self.viewer.deliveries(trace.id)["feed"]["checkpoint"], 7)
+            read.assert_called_once_with(self.viewer.database, "returns")

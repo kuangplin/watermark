@@ -11,7 +11,7 @@ def unique_keys(pairs):
     return mapping
 
 
-def rows(payload, columns):
+def rows(payload, columns, optional=()):
     for number, line in enumerate(payload.splitlines(), 1):
         try:
             envelope = json.loads(line.decode("utf-8"), object_pairs_hook=unique_keys)
@@ -20,4 +20,4 @@ def rows(payload, columns):
         if (not isinstance(envelope, dict) or envelope.keys() != {"message_id", "data"} or
                 not isinstance(envelope["message_id"], str) or not envelope["message_id"].strip()):
             raise InputError(f"Invalid Pub/Sub envelope at line {number}", "pubsub_envelope", number)
-        yield typed_row(envelope["data"], columns, number)
+        yield typed_row(envelope["data"], columns, number, optional)

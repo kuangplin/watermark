@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+previous=$(git config --get core.hooksPath || :)
+case "$previous" in
+    .githooks) echo "Watermark Git hooks already installed"; exit 0 ;;
+    '') ;;
+    *) echo "Existing core.hooksPath is $previous. Add scripts/check-staged to its pre-commit hook." >&2; exit 1 ;;
+esac
+hooks=$(git rev-parse --git-path hooks)
+for hook in "$hooks"/*; do
+    case "$hook" in *.sample) continue ;; esac
+    if [ -f "$hook" ] && [ -x "$hook" ]; then
+        echo "Existing hook $hook would be disabled. Add scripts/check-staged to your pre-commit hook." >&2
+        exit 1
+    fi
+done
+test -x .githooks/pre-commit
+git config --local core.hooksPath .githooks
+echo "Installed Watermark Git hooks for this repository."

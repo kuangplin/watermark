@@ -1,0 +1,35 @@
+version: 2
+pipeline: store_returns
+layer: raw
+relation: raw_store_returns
+input: incoming_store_returns
+dag_id: store_returns_raw
+schedule:
+  cron: 0 * * * *
+  timezone: UTC
+schema:
+  store:
+    type: VARCHAR
+    required: true
+  return_id:
+    type: BIGINT
+    required: true
+  line_no:
+    type: BIGINT
+    required: true
+  product:
+    type: VARCHAR
+    required: true
+  quantity:
+    type: BIGINT
+    required: true
+  revision:
+    type: BIGINT
+    required: true
+  updated_at:
+    type: BIGINT
+    required: true
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql

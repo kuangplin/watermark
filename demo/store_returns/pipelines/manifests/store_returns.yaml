@@ -1,0 +1,7 @@
+version: 2
+pipeline: store_returns
+contract: contracts/store_returns/contract.yaml
+layers:
+  raw: pipelines/raw/store_returns/layer.yaml
+  trusted: pipelines/trusted/store_returns/layer.yaml
+  refined: pipelines/refined/store_returns/layer.yaml

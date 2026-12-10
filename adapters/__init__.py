@@ -8,9 +8,9 @@ def capture(source, spec):
     return source.read_bytes()
 
 
-def rows(payload, contract):
+def rows(payload, contract, optional=()):
     reader = {"csv": csv_file, "sqlite": sqlite_snapshot, "pubsub": pubsub}[contract["source"]["kind"]]
-    return reader.rows(payload, contract["columns"])
+    return reader.rows(payload, contract["columns"], optional)
 
 
 class LocalDelivery:
@@ -23,5 +23,5 @@ class LocalDelivery:
     def capture(self):
         return capture(self.path, self.contract["source"])
 
-    def rows(self, payload):
-        return rows(payload, self.contract)
+    def rows(self, payload, optional=()):
+        return rows(payload, self.contract, optional)

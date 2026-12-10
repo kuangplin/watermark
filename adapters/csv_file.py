@@ -5,7 +5,7 @@ from io import BytesIO, TextIOWrapper
 from adapters.records import InputError, check_header, typed_row
 
 
-def rows(payload, columns):
+def rows(payload, columns, optional=()):
     with TextIOWrapper(BytesIO(payload), encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         try:
@@ -16,6 +16,10 @@ def rows(payload, columns):
                     raise InputError(f"Unexpected field count at source row {reader.line_num}",
                                      "input_shape", reader.line_num, expected=len(header), actual=len(record),
                                      measure="Fields")
-                yield typed_row(dict(zip(header, record)), columns, reader.line_num)
+                values = dict(zip(header, record))
+                for name in optional:
+                    if values[name] == "":
+                        values[name] = None
+                yield typed_row(values, columns, reader.line_num, optional)
         except (UnicodeDecodeError, csv.Error) as exc:
             raise InputError("Invalid UTF-8 CSV", "csv_format", reader.line_num) from exc

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+python=${WATERMARK_PYTHON:-"$PWD/.venv/bin/python"}
+if [ -z "${WATERMARK_PYTHON:-}" ] && [ ! -x "$python" ]; then
+    primary=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+    python="$primary/.venv/bin/python"
+fi
+if [ ! -x "$python" ]; then
+    echo "Install the Watermark virtual environment or set WATERMARK_PYTHON to its Python executable." >&2
+    exit 1
+fi
+exec "$python" -I scripts/git_gate.py

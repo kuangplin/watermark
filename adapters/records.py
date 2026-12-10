@@ -12,7 +12,7 @@ class InputError(ValueError):
 def check_header(header, columns):
     if len(header) != len(columns) or set(header) != set(columns):
         raise InputError("Source columns differ from the approved columns", "input_columns",
-                         expected=list(columns), actual="Headers differ from approved columns")
+                         expected=list(columns), actual="Headers differ from approved columns", check_name="schema_columns")
 
 
 def typed_value(value, kind):
@@ -37,15 +37,21 @@ def typed_value(value, kind):
     raise ValueError("invalid value")
 
 
-def typed_row(record, columns, number):
+def typed_row(record, columns, number, optional=()):
     if not isinstance(record, dict) or record.keys() != columns.keys():
-        raise InputError(f"Unexpected fields at source row {number}", "input_shape", number)
+        raise InputError(f"Unexpected fields at source row {number}", "input_shape", number, check_name="schema_columns")
     result = []
     for name, kind in columns.items():
+        if record[name] is None:
+            if name not in optional:
+                raise InputError(f"Required {name} is null at source row {number}", "input_type", number,
+                                 name, expected=kind, actual="NULL", check_name=f"schema_required_{name}")
+            result.append(None)
+            continue
         try:
             result.append(typed_value(record[name], kind))
         except (ValueError, OverflowError) as exc:
             raise InputError(f"Invalid {name} at source row {number} (expected {kind})",
                              "input_type", number, name, expected=kind,
-                             actual=f"Invalid {type(record[name]).__name__} value") from exc
+                             actual=f"Invalid {type(record[name]).__name__} value", check_name=f"schema_type_{name}") from exc
     return tuple(result)

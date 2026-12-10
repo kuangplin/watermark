@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Protocol
 
 from harness.contracts import model_inputs, modules
+from pipelines.common.product_layout import read_files
 
 PROCEDURE = ".agents/skills/pipeline-diagnostics/SKILL.md"
 
@@ -14,11 +15,15 @@ class Generator(Protocol):
 
 
 def generation_request(job, contract, queries, failure, clarification, model_guidance):
+    approved = read_files(job / "approved", contract, require_models=False)
+    quality_files = {path: text for path, text in approved.items()
+                     if path.endswith("/layer.yaml") or "/checks/" in path}
     return {
+        "quality_definitions": quality_files,
         "contract": contract, "models": modules(contract),
         "required_inputs": model_inputs(contract),
         "instructions": ("Return the complete contents of each missing or faulty module. "
-                         "Use the approved contract, declared inputs and verification evidence. "
+                         "Use the failed baseline receipt to identify the failing behavior. Apply the smallest model change that satisfies the same approved case. Use the approved contract and declared inputs. "
                          "Ask the owner when a business decision is unresolved. " + model_guidance),
         "sql_style": (job / "approved" / ".sqlfluff").read_text(),
         "candidate": queries, "acceptance_failure": failure,

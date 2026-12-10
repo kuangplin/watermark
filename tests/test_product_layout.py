@@ -13,10 +13,10 @@ from cli import register
 from controller import jobs, runner
 from harness.contracts import model_inputs, modules, read_contract
 from harness.metadata import parse_yaml
-from harness.product_layout import generated_files, read_files
+from pipelines.common.product_layout import generated_files, read_files
 
 
-EQUIPMENT = Path(__file__).resolve().parents[1] / "examples/golden/equipment"
+EQUIPMENT = Path(__file__).resolve().parents[1] / "demo/equipment"
 
 
 class ProductLayoutTests(unittest.TestCase):
@@ -27,8 +27,11 @@ class ProductLayoutTests(unittest.TestCase):
         self.source = EQUIPMENT / "contracts/equipment/contract.yaml"
         self.contract = read_contract(self.source)
 
-    def test_golden_product_is_a_complete_workspace(self):
-        self.assertEqual(read_files(EQUIPMENT, self.contract), generated_files(self.contract))
+    def test_equipment_demo_is_a_complete_workspace(self):
+        files = read_files(EQUIPMENT, self.contract)
+        custom = "pipelines/refined/equipment/checks/positive_reading_count.sql"
+        self.assertEqual(set(files), set(generated_files(self.contract)) | {custom})
+        self.assertEqual(files[custom], (EQUIPMENT / custom).read_text())
         self.assertEqual(model_inputs(self.contract), {"trusted_equipment": "raw_equipment",
                                                        "refined_equipment": "trusted_equipment"})
         index = parse_yaml((EQUIPMENT / "pipelines/manifests/equipment.yaml").read_text())

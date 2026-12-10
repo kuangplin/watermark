@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from tests.product_fixture import write_product
 from controller import jobs, runner
 from harness.contracts import modules
 
@@ -23,7 +24,7 @@ class GenericControllerTests(unittest.TestCase):
         self.root = base / "workspace"
         self.state = jobs.directory(self.root)
         self.contract = {
-            "version": 1, "id": "meters", "intent": "Publish the highest wattage per room.",
+            "version": 2, "id": "meters", "intent": "Publish the highest wattage per room.",
             "source": {"kind": "csv"}, "columns": {"id": "BIGINT", "room": "VARCHAR", "watts": "BIGINT"},
             "key": ["id"], "output": {"columns": {"room": "VARCHAR", "peak": "BIGINT"}, "key": ["room"]},
             "cases": [{"name": "separate rooms and a replay", "deliveries": [
@@ -33,10 +34,9 @@ class GenericControllerTests(unittest.TestCase):
         self.sql = {
             "trusted_meters": "SELECT DISTINCT id, room, watts FROM raw_meters\n",
             "refined_meters": "SELECT room, MAX(watts) AS peak FROM trusted_meters GROUP BY room\n",
-            "published_meters": "SELECT room, peak FROM refined_meters\n",
         }
-        runner.save_files(self.root, {"contracts/meters/contract.json": json.dumps(self.contract),
-                                      "contracts/other/contract.json": "{}"})
+        write_product(self.root, self.contract)
+        runner.save_files(self.root, {"contracts/other/contract.yaml": "{}"})
 
     def start(self):
         return runner.start(self.root, self.state, "meters", 3, "owner-approved")
@@ -71,6 +71,11 @@ class GenericControllerTests(unittest.TestCase):
         receipt = json.loads((job / "receipt-1.json").read_text())
         self.assertTrue(receipt["passed"])
         self.assertEqual(receipt["candidate"], row["candidate_hash"])
+        red = json.loads((job / "receipt-0.json").read_text())
+        self.assertFalse(red["passed"])
+        self.assertEqual(receipt["previous_failure"], {
+            "attempt": red["attempt"], "candidate": red["candidate"], "failed": red["failed"]})
+
         self.assertEqual(runner.candidate_files(self.root, self.contract), {})
 
         first = self.root / modules(self.contract)["trusted_meters"]
@@ -97,7 +102,7 @@ class GenericControllerTests(unittest.TestCase):
                 self.fail("Interrupted installations cannot be read as complete revisions")
 
         # Even a contract edit during recovery must leave the workspace usable.
-        contract_path = self.root / "contracts/meters/contract.json"
+        contract_path = self.root / "contracts/meters/contract.yaml"
         original_contract = contract_path.read_bytes()
         contract_path.write_bytes(original_contract + b"\n")
         with self.assertRaisesRegex(ValueError, "Approved contract or application changed"):
@@ -110,7 +115,7 @@ class GenericControllerTests(unittest.TestCase):
         runner.apply(self.root, self.state, job_id)
         for model, path in modules(self.contract).items():
             self.assertEqual((self.root / path).read_text(), self.sql[model])
-        self.assertEqual((self.root / "contracts/other/contract.json").read_text(), "{}")
+        self.assertEqual((self.root / "contracts/other/contract.yaml").read_text(), "{}")
 
         (job / "receipt-1.json").write_text(json.dumps(dict(receipt, candidate="modified")))
         with self.assertRaisesRegex(ValueError, "receipt does not match"):
@@ -179,6 +184,40 @@ print(json.dumps(reply))
         self.assertFalse(failed["passed"])
         self.assertIn("expected", failed["error"])
         self.assertNotEqual(failed["candidate"], row["candidate_hash"])
+
+        green = json.loads(row["detail"])
+        self.assertEqual(failed["seed"], green["seed"])
+        self.assertEqual(failed["failed"], green["previous_failure"]["failed"])
+        self.assertIn(failed["failed"], green["checks"])
+
+    def test_unchanged_candidate_cannot_be_reported_as_a_repair(self):
+        broken = dict(self.sql, refined_meters=self.sql["refined_meters"].replace("MAX", "MIN"))
+        runner.save_files(self.root, {modules(self.contract)[name]: sql for name, sql in broken.items()})
+        job_id = self.start()
+        worker = Mock(return_value={"action": "repair", "message": "Try again.",
+                                   "edits": [{"model": "refined_meters", "sql": broken["refined_meters"]}]})
+        # A flaky verifier returning green on an identical candidate must never
+        # turn a no-op into evidence of a repair.
+        checker = Mock(side_effect=[
+            subprocess.CompletedProcess([], 1, '{"passed":false,"failed":"approved rows","seed":42}', ""),
+            subprocess.CompletedProcess([], 0, '{"passed":true,"checks":["approved rows"],"seed":42}', ""),
+        ])
+        runner.run(self.state, job_id, generate=worker, verify_candidate=checker)
+        self.assertEqual(jobs.read(self.state, job_id)["status"], "blocked")
+        self.assertEqual(checker.call_count, 1)
+
+    def test_foreign_failure_cannot_be_used_as_red_evidence(self):
+        job_id = self.start()
+        def worker(job, context):
+            path = job / "receipt-0.json"
+            prior = json.loads(path.read_text())
+            path.write_text(json.dumps(dict(prior, job="other-job")))
+            return {"action": "repair", "message": "Implement the approved queries.",
+                    "edits": [{"model": model, "sql": sql} for model, sql in self.sql.items()]}
+        runner.run(self.state, job_id, generate=worker)
+        row = jobs.read(self.state, job_id)
+        self.assertEqual(row["status"], "blocked")
+        self.assertIn("failure receipt", row["detail"])
 
     def test_verifier_transport_cannot_claim_success_with_a_failing_exit_code(self):
         job_id = self.start()

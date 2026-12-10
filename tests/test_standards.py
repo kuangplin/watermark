@@ -13,7 +13,7 @@ class StandardsTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.contract = {"id": "inventory"}
+        self.contract = {"version": 2, "id": "inventory"}
         self.models = modules(self.contract)
         for name in self.models.values():
             path = self.root / name
@@ -41,7 +41,7 @@ class StandardsTests(unittest.TestCase):
                          ("INLINE_CONFIG", name, 1))
 
     def test_missing_model_and_parse_error_have_distinct_diagnostics(self):
-        missing = self.models["published_inventory"]
+        missing = self.models["trusted_inventory"]
         (self.root / missing).unlink()
         bad = self.models["refined_inventory"]
         (self.root / bad).write_text("SELECT )\n")

@@ -15,9 +15,15 @@
 <div class="panelhead controls airflow-toolbar"><h2>Airflow</h2><select id="airflow-view" aria-label="Airflow view"><option value="native">Airflow UI</option><option value="history">Run history</option></select><a id="airflow-link" target="_blank" rel="noopener" hidden>Open Airflow ↗</a><button type="button" id="airflow-expand" disabled aria-expanded="false" aria-controls="orchestration">Expand</button></div>
 <div id="dag-runs" class="panelbody">Waiting for scheduler history…</div>
 <div id="airflow-viewport" hidden><iframe id="airflow-frame" title="Apache Airflow web interface"></iframe></div></section><div id="observations">
+<div id="inspectors">
+<section class="panel" aria-label="Source inspector" id="source-inspector">
+<div class="panelhead"><h2>Source inspector</h2><span id="input-origin"></span></div>
+<div class="controls"><button type="button" class="inspector-choice" id="input-source" aria-label="Choose data source" popovertarget="input-source-menu" aria-controls="input-source-menu">Choose data source</button><div popover id="input-source-menu" class="inspector-options" role="group" aria-label="Choose data source"></div><button type="button" class="inspector-choice" id="input-table" aria-label="Choose source table" popovertarget="input-table-menu" aria-controls="input-table-menu">Choose source table</button><div popover id="input-table-menu" class="inspector-options" role="group" aria-label="Choose source table"></div></div>
+<div class="panelbody" id="input-data"></div></section>
+<div id="inspector-divider" role="separator" tabindex="0" aria-label="Source inspector height" aria-controls="source-inspector" aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
 <section class="panel" aria-label="DuckDB viewer"><div class="panelhead"><h2>DuckDB table inspector</h2><span id="db-name"></span></div>
-<div class="controls"><span>Table</span><details id="table-picker"><summary id="table-choice" aria-label="Choose DuckDB table">Choose table</summary><div id="table-list" role="group" aria-label="DuckDB tables"></div></details><span id="range"></span><button id="previous" aria-label="Previous rows">‹</button><button id="next" aria-label="Next rows">›</button></div>
-<div class="panelbody" id="data"></div></section>
+<div class="controls"><span>Table</span><button type="button" class="inspector-choice" id="table-choice" aria-label="Choose DuckDB table" popovertarget="table-choice-menu" aria-controls="table-choice-menu">Choose DuckDB table</button><div popover id="table-choice-menu" class="inspector-options" role="group" aria-label="Choose DuckDB table"></div><span id="range"></span><button id="previous" aria-label="Previous rows">‹</button><button id="next" aria-label="Next rows">›</button></div>
+<div class="panelbody" id="data"></div></section></div>
 <section class="panel" aria-label="Activity logs"><div class="panelhead"><h2>Activity logs</h2><label><select id="route" aria-label="Log source"><option value="deliveries">Pipeline deliveries</option><option value="builds">Coding jobs</option></select></label></div>
 <div class="controls"><label id="run-label" for="runs">Delivery</label><select id="runs"></select><span id="log-state"></span></div>
 <div class="panelbody" id="activity"></div></section></div></main><footer><span id="source-status"></span><span id="sync-status"></span></footer>
@@ -30,8 +36,9 @@
   <ol id="plan-steps"></ol>
   <a id="plan-file" hidden>Open plan file ↗</a>
 </div>
+<button id="plan-resize" type="button" aria-label="Resize work plan, drag or use arrow keys" title="Resize work plan">◢</button>
 </section><script src="assets/markdown-it/markdown-it.umd.min.js"></script><script>
-const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'examples', 'factory_core', 'harness', 'pipelines', 'tests', 'environment', 'scripts', 'watermark_console']);
+const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'demo', 'harness', 'pipelines', 'tests', 'environment', 'scripts', 'watermark_console']);
 const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'pipe', 'watermark', 'requirements.txt', '.sqlfluff']);
 const element = selector => document.querySelector(selector);
 const entries = new Map();
@@ -47,13 +54,23 @@ async function getText(path) {
   return response.text();
 }
 
-async function list(path) {
-  if (entries.has(path)) return entries.get(path);
+async function list(path, refresh = false) {
+  if (!refresh && entries.has(path)) return entries.get(path);
   const response = await fetch('/api/tree?' + new URLSearchParams({path}), {cache: 'no-store'});
   if (!response.ok) throw Error('Unable to list repository files');
   const items = await response.json();
   const children = items.map(item => item.path);
-  for (const item of items) if (item.folder) folders.add(item.path);
+  for (const previous of entries.get(path) || []) {
+    if (!children.includes(previous)) {
+      for (const key of [...folders]) if (key === previous || key.startsWith(previous + '/')) {
+        folders.delete(key); expanded.delete(key); entries.delete(key);
+      }
+    }
+  }
+  for (const item of items) {
+    if (item.folder) folders.add(item.path);
+    else folders.delete(item.path);
+  }
   entries.set(path, children);
   return children;
 }
@@ -164,10 +181,32 @@ async function start() {
   let current = '';
   for (const part of wanted.split('/')) {
     const next = current ? current + '/' + part : part;
-    if (!(await list(current)).includes(next)) { await openPath('AGENTS.md'); return; }
+    if (!(await list(current)).includes(next)) { await openPath(current); return; }
     expanded.add(current); current = next;
   }
   await openPath(current);
 }
+// Refresh visible branches without disturbing selection or keyboard focus on idle polls.
+let checkingTree = false;
+async function refreshBranches() {
+  if (document.hidden || checkingTree) return;
+  checkingTree = true;
+  const before = revision;
+  try {
+    let changed = false;
+    for (const path of [...expanded]) {
+      if (!folders.has(path)) continue;
+      const previous = entries.get(path) || [];
+      const children = await list(path, true);
+      if (children.length !== previous.length || children.some((child,i) => child !== previous[i])) changed = true;
+    }
+    if (changed && before === revision) {
+      if (folders.has(selected) || !entries.get(selected.split('/').slice(0,-1).join('/'))?.includes(selected)) await start();
+      else tree();
+    }
+  } catch { /* A subsequent poll retries while the local service restarts. */ }
+  finally { checkingTree = false; }
+}
+setInterval(refreshBranches, 4000);
 start().catch(error => { element('.editor').textContent = error.message; });
 </script><script src="/assets/watermark.js"></script><script src="/assets/work-plan.js"></script></html>

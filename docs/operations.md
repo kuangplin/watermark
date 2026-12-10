@@ -26,10 +26,10 @@ Use a persistent workspace for regular work. Omitting `--workspace` selects the 
 
 ## 2. Register, build and apply
 
-First agree on the source grain and immutable key, the output grain and units, and expected values for representative inputs. Keep examples that distinguish two plausible interpretations. The equipment fixture is a complete worked contract. For your own source, use the [contract guide](contracts.md) and [source conventions](sources.md).
+First agree on the source grain, identity key and correction policy, the output grain and units, and expected values for representative inputs. Keep examples that distinguish two plausible interpretations. The equipment fixture is a complete worked contract. For your own source, use the [contract guide](contracts.md) and [source conventions](sources.md).
 
 ```sh
-./pipe --workspace "$work" build equipment --contract examples/golden/equipment/contracts/equipment/contract.yaml
+./pipe --workspace "$work" build equipment --contract demo/equipment/contracts/equipment/contract.yaml
 ```
 
 This registers the contract, checks factory Python, launches or reuses a job, waits, then applies an accepted candidate. Look for `job`, `pipeline` and the `installed` paths on success. A build can also exit with a pending question or a blocked job. The emitting terminal prints the job ID to standard error when it starts waiting. Keep standard output available for the JSON result.
@@ -37,7 +37,7 @@ This registers the contract, checks factory Python, launches or reuses a job, wa
 To control the apply boundary, use this sequence in a fresh workspace or with an already registered, matching contract.
 
 ```sh
-./pipe --workspace "$work" create equipment --contract examples/golden/equipment/contracts/equipment/contract.yaml
+./pipe --workspace "$work" create equipment --contract demo/equipment/contracts/equipment/contract.yaml
 ./pipe --workspace "$work" run equipment --budget 3 --request first-approved-build
 ```
 
@@ -59,7 +59,7 @@ After a successful build, this sequence imports the example file and queries the
 
 ```sh
 db="$work/equipment.duckdb"
-./pipe --workspace "$work" ingest equipment examples/golden/equipment/input.csv "$db"
+./pipe --workspace "$work" ingest equipment demo/equipment/input.csv "$db"
 .venv/bin/python - "$db" <<'PY'
 import sys
 import duckdb
@@ -99,7 +99,7 @@ PY
 
 ## 5. Investigate an unexpected result
 
-In the console, select an Airflow run in the embedded UI or Run history to pin its delivery in Activity logs. Open a stage to see its attempts in journal order. A failed attempt shows the recorded quality rule and the expected and observed values when available. **Task log** opens the Airflow log for that exact try. A stage with no completion record may still be running or may have been interrupted. Use the delivery publication status to establish whether refined committed. **All events** exposes the underlying journal. Older deliveries may lack Airflow attempt identifiers. Use the delivery selector to return to **Follow latest delivery**.
+In the console, select an Airflow run in the embedded UI or Run history to pin its delivery in Activity logs. Open a stage to see its attempts in journal order. A failed attempt shows the recorded quality rule and the expected and observed values when available. **DAG task logs** shows the local log for the selected stage attempt and its sibling tasks, including downstream triggers. Use **Load more** for long logs or **Open in Airflow** for the native task view. A stage with no completion record may still be running or may have been interrupted. Use the delivery publication status to establish whether refined committed. **All events** exposes the underlying journal. Older deliveries may lack Airflow attempt identifiers. Use the delivery selector to return to **Follow latest delivery**.
 
 Start from the route that produced the result. `runs` summarizes the most recent 20 matching deliveries. `logs` returns their ordered stage events. Pass a known `--run` to select that specific delivery, including one older than the last twenty. Replace the capitalized placeholders below with values from command output.
 
@@ -110,13 +110,13 @@ Start from the route that produced the result. `runs` summarizes the most recent
 | Which approved case failed? | `verify equipment --seed SEED`, then `runs equipment --journal JOURNAL` and `logs equipment --journal JOURNAL --run RUN` | Check the named scenario, expected and actual result and any SQL diagnostics. Some passing scenarios intentionally produce failed deliveries. |
 | What happened during a build? | `status JOB`, then `runs equipment --job JOB --attempt N` and `logs equipment --job JOB --attempt N --run RUN` | Read that attempt's receipt. Missing SQL and static violations can fail before a single input is delivered. Without `--attempt`, the job route chooses the most recent existing attempt journal. |
 
-Suppose two deliveries each contain the same three equipment readings. On the second, raw can report `delivery_rows=3` and `total_raw_rows=6`. Trusted should report three distinct rows. Refined should contain two sites. If north has the wrong peak on a valid delivery, compare the refined SQL to the measure in the contract and run a case with the higher reading first. Counts alone cannot catch a minimum substituted for a maximum.
+Suppose two deliveries each contain the same three equipment readings. On the second, raw can report `delivery_rows=3` and `row_count=6`. Trusted should report three distinct rows. Refined should contain two sites. If north has the wrong peak on a valid delivery, compare the refined SQL to the measure in the contract and run a case with the higher reading first. Counts alone cannot catch a minimum substituted for a maximum.
 
-A failed raw validation leaves the captured payload available if landing succeeded. Correct the input and submit a new delivery. If the rule is `key_conflict`, both typed versions already exist in raw history. Retrying the same input keeps the conflict present and holds later publications for that pipeline. Establish the authoritative facts with the owner, preserve the affected database, and validate a replay of the approved input history into a fresh target. Changing the immutable-key rule requires a revised contract. For output-schema, trusted-identity or publication-identity failures, use the observed stage and candidate revision to reproduce the defect and verify the revised SQL.
+A failed raw validation leaves the captured payload available if landing succeeded. Correct the input and submit a new delivery. If the rule is `key_conflict`, both typed versions already exist in raw history. Retrying the same input keeps the conflict present and holds later publications for that pipeline. Establish the authoritative facts with the owner, preserve the affected database, and validate a replay of the approved input history into a fresh target. Changing the immutable-key rule requires a revised contract. For output-schema, trusted-identity or layer-check failures, use the observed stage and candidate revision to reproduce the defect and verify the revised SQL.
 
 The viewer and the database-backed CLI consult the same transaction markers. A matching marker confirms a commit even when the process died before its final log event. An explicit failed delivery with no marker can be reported as `not_committed`; an interrupted delivery with no observed marker is `unconfirmed`. If the database is unreadable, its status is `unconfirmed` even if a journal entry claimed a commit. Journal-only commands display recorded evidence.
 
-On an interrupted trace, an open `publish` stage alone leaves the outcome uncertain. Supply the original database for reconciliation. If it is inaccessible, report what the last event shows and mark publication unconfirmed. A warning about an unavailable trace journal can coexist with a successful data commit. Where needed, inspect the database from a read-only connection and look up the delivery UUID in `pipeline_publications`.
+On an interrupted trace, an unfinished refined stage leaves the outcome uncertain. Supply the original database for reconciliation. If it is inaccessible, report what the last event shows and mark publication unconfirmed. A warning about an unavailable trace journal can coexist with a successful data commit. Where needed, inspect the database from a read-only connection and look up the delivery UUID in `pipeline_publications`.
 
 ## 6. Recover a build
 
@@ -129,4 +129,4 @@ On an interrupted trace, an open `publish` stage alone leaves the outcome uncert
 
 ## Operating limits
 
-V1 accepts bounded local deliveries of immutable facts. Each delivery is captured in memory and the derived tables are rebuilt from accumulated raw history. Complete SQLite snapshots are appended as evidence, and simulated Pub/Sub uses local input files. Capacity planning for a particular history size, broker acknowledgment, multi-host scheduling, retroactive corrections and schema migrations require additional work. The [architecture](architecture.md) describes where each extension belongs. For the exact receipt checks and their coverage, read [verification](verification.md).
+Watermark accepts bounded deliveries with an immutable-key policy or an ordered per-key correction policy. Each delivery is captured in memory and the derived tables are rebuilt from accumulated raw history. SQLite sources can use complete snapshots or a transactional outbox inspected with `./pipe feed-status NAME --database PATH`. Raw freezes each incremental batch before loading and acknowledges its cursor after the warehouse commit. An expired cursor stops capture for an explicit recovery decision. Simulated Pub/Sub uses local input files. Capacity planning for a particular history size, broker acknowledgment, multi-host scheduling and schema migrations require additional work. The [architecture](architecture.md) describes where each extension belongs. For the exact receipt checks and their coverage, read [verification](verification.md).

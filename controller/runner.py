@@ -10,8 +10,7 @@ from typing import Optional
 from adapters import codex_worker, command_worker
 from controller import agent, jobs, verifier
 from harness.contracts import contract_path, load_contract, modules
-from harness.layout import DAG, LEGACY_DAG_SOURCE, read_artifacts
-from harness.product_layout import read_files
+from pipelines.common.product_layout import read_files
 from harness.pipeline import model_guidance
 from harness.telemetry import read_events, summaries
 
@@ -35,16 +34,10 @@ def bundle(root, name):
     files = {relative: source_text(file_at(root, relative)),
              agent.PROCEDURE: source_text(APP / agent.PROCEDURE)}
     contract = load_contract(root, name)
-    if contract["version"] == 2:
-        files.update(read_files(root, contract, require_models=False))
-        runtime = "environment/product_dags.py"
-        files[runtime] = source_text(APP / runtime)
-    else:
-        files.update(read_artifacts(root, contract))
-        files[DAG] = source_text(APP / LEGACY_DAG_SOURCE)
+    files.update(read_files(root, contract, require_models=False))
     for name in (".sqlfluff", "requirements.txt"):
         files[name] = source_text(APP / name)
-    for folder in ("adapters", "harness", "controller", "factory_core"):
+    for folder in ("adapters", "harness", "controller", "pipelines/common"):
         for path in (APP / folder).rglob("*.py"):
             files[str(path.relative_to(APP))] = source_text(path)
     return files
@@ -157,6 +150,20 @@ def verify(job, row, contract, candidate, verify_candidate):
         report["failed_stage"] = next((e for e in events if e["event"] == "stage_failed"), None)
     report.update(candidate=revision, approved=row["trusted_hash"], pipeline=row["pipeline"],
                   job=row["id"], attempt=row["attempts"], snapshot=str(snapshot), pipeline_journal=str(journal))
+    if report["passed"] and row["attempts"]:
+        for attempt in reversed(range(row["attempts"])):
+            previous = job / f"receipt-{attempt}.json"
+            if previous.is_file():
+                baseline = json.loads(previous.read_text())
+                if (baseline.get("passed") is not False or baseline.get("job") != row["id"]
+                        or baseline.get("approved") != row["trusted_hash"] or baseline.get("attempt") != attempt
+                        or baseline.get("pipeline") != row["pipeline"] or baseline.get("seed") != report.get("seed")):
+                    raise ValueError("Prior failure receipt does not match this verification")
+                snapshot_files(job, baseline["candidate"], contract)
+                report["previous_failure"] = {key: baseline.get(key) for key in ("attempt", "candidate", "failed")}
+                break
+        else:
+            raise ValueError("Missing prior failure receipt for repaired candidate")
     receipt = json.dumps(report)
     jobs.atomic(job / f"receipt-{row['attempts']}.json", receipt)
     return report["passed"], receipt
@@ -195,6 +202,9 @@ def edit(directory, job, row, contract, candidate, generate):
         edits[allowed[model]] = sql
     candidate.update(edits)
     revision = jobs.digest(candidate)
+    if revision == row["candidate_hash"]:
+        # Keep the original red evidence for the next bounded repair turn.
+        return
     save_files(job / "snapshots" / revision, candidate)
     jobs.update(directory, row["id"], status="verifying", candidate_hash=revision)
 

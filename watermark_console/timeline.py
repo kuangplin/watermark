@@ -6,11 +6,10 @@ import sqlite3
 
 import duckdb
 
-from environment.release import product_token
+from pipelines.common.release import product_token
 
 
 PRODUCT_STAGES = ("raw", "trusted", "refined")
-LEGACY_STAGES = ("plan", "land", "raw", "trusted", "refined", "publish")
 FAILURE_FACTS = ("error_type", "rule", "expected", "actual", "measure", "field", "source_row",
                  "expected_rows", "actual_rows")
 RESERVED = {"run", "stage", "event", "at", "source", "database", "pipeline", "job", "attempt",
@@ -51,13 +50,6 @@ def stage_timeline(events, run):
     events = [event for event in events if event["run"] == run]
     if not events:
         return []
-    is_product = any(e.get("execution_id") or e["event"] == "layer_committed" for e in events)
-    # Before execution IDs, product stages each emitted intake.started and then their own
-    # stage_started. V1 entered plan and land first and used a single intake for the run.
-    if not is_product:
-        first_stage = next((e["stage"] for e in events if e["event"] == "stage_started"), None)
-        is_product = first_stage in PRODUCT_STAGES
-
     groups = defaultdict(list)
     keyed = {}
     last = {}
@@ -103,7 +95,6 @@ def stage_timeline(events, run):
             for field in ("expected_rows", "actual_rows"):
                 if field in e:
                     attempt["metrics"][field] = e[field]
-    order = PRODUCT_STAGES if is_product else LEGACY_STAGES
     # Preserve stages introduced by other compatible runtimes as well.
     return [dict(stage=stage, status=groups[stage][-1]["status"] if groups[stage] else "pending",
-                 attempts=groups[stage]) for stage in dict.fromkeys([*order, *groups])]
+                 attempts=groups[stage]) for stage in dict.fromkeys([*PRODUCT_STAGES, *groups])]

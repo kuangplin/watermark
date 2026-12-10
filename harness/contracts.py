@@ -3,12 +3,12 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from harness.metadata import parse_yaml, resolve_file
 
 IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
 TYPES = {"VARCHAR", "BIGINT", "DATE", "BOOLEAN"}
-LAYERS = {"trusted": "trusted", "refined": "refined", "publish": "published"}
 
 
 def identifier(value):
@@ -50,21 +50,23 @@ def cell_ok(value, dtype):
     return type(value) is (str if dtype == "VARCHAR" else bool)
 
 
-def rows_ok(rows, columns, label):
+def rows_ok(rows, columns, key, label):
     if not isinstance(rows, list):
         raise ValueError(f"{label}: expected a list of rows")
     for i, row in enumerate(rows):
         if not isinstance(row, list) or len(row) != len(columns):
             raise ValueError(f"{label} row {i+1}: expected {len(columns)} cells")
         for (column, dtype), value in zip(columns.items(), row):
+            if value is None and column not in key:
+                continue
             if not cell_ok(value, dtype):
                 raise ValueError(f"{label} row {i+1}: {column} must be {dtype}")
 
 
 def validate(c):
-    mapping(c, ["version", "id", "intent", "source", "columns", "key", "output", "cases"], "contract")
-    if type(c["version"]) is not int or c["version"] not in (1, 2):
-        raise ValueError("Supported contract versions are 1 and 2")
+    mapping(c, ["version", "id", "intent", "source", "columns", "key", "output", "cases"], "contract", ["rejections", "corrections", "schedule"])
+    if type(c["version"]) is not int or c["version"] != 2:
+        raise ValueError("Expected contract version 2")
     identifier(c["id"])
     if not isinstance(c["intent"], str) or not c["intent"].strip():
         raise ValueError("Describe the desired output in intent")
@@ -77,6 +79,24 @@ def validate(c):
     elif "table" in c["source"]:
         raise ValueError("source.table applies only to sqlite")
     fields(c["columns"], c["key"], "input")
+    if "schedule" in c:
+        schedule = c["schedule"]
+        mapping(schedule, ["cron", "timezone"], "schedule")
+        cron = schedule["cron"]
+        if not isinstance(cron, str) or len(cron.split()) != 5:
+            raise ValueError("schedule.cron requires a five-field cron expression")
+        try:
+            ZoneInfo(schedule["timezone"])
+        except (TypeError, ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError("schedule.timezone must name an IANA time zone") from exc
+    if "corrections" in c:
+        policy = c["corrections"]
+        mapping(policy, ["revision", "updated_at"], "corrections")
+        for column in policy.values():
+            if not isinstance(column, str) or c["columns"].get(column) != "BIGINT" or column in c["key"]:
+                raise ValueError("corrections ordering columns must be declared non-key BIGINT fields")
+        if policy["revision"] == policy["updated_at"]:
+            raise ValueError("corrections ordering columns must be distinct")
     output = c["output"]
     mapping(output, ["columns", "key"], "output")
     fields(output["columns"], output["key"], "output")
@@ -92,12 +112,28 @@ def validate(c):
         if not isinstance(case["deliveries"], list) or not case["deliveries"]:
             raise ValueError(f"{name}: supply at least one delivery")
         for batch in case["deliveries"]:
-            rows_ok(batch, c["columns"], name)
-        rows_ok(case["expected"], output["columns"], name)
+            rows_ok(batch, c["columns"], c["key"], name)
+        rows_ok(case["expected"], output["columns"], output["key"], name)
         positions = [list(output["columns"]).index(k) for k in output["key"]]
         keys = [tuple(row[i] for i in positions) for row in case["expected"]]
         if len(keys) != len(set(keys)):
             raise ValueError(f"{name}: expected rows violate declared output key")
+    rejections = c.get("rejections", [])
+    if not isinstance(rejections, list):
+        raise ValueError("rejections must be a list")
+    case_names = names.copy()
+    for fixture in rejections:
+        mapping(fixture, ["name", "baseline", "delivery", "stage", "check"], "rejection")
+        name = fixture["name"]
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError("Rejections require distinct, nonempty names")
+        names.add(name)
+        if not isinstance(fixture["baseline"], str) or fixture["baseline"] not in case_names:
+            raise ValueError(f"{name}: baseline must name an approved case")
+        if fixture["stage"] not in ("raw", "trusted", "refined"):
+            raise ValueError(f"{name}: expected a raw, trusted or refined stage")
+        identifier(fixture["check"])
+        rows_ok(fixture["delivery"], c["columns"], c["key"], name)
     return c
 
 
@@ -134,9 +170,7 @@ def load_contract(root, name):
 
 def modules(contract):
     name = identifier(contract["id"])
-    if contract.get("version", 1) == 2:
-        return {f"{stage}_{name}": f"pipelines/{stage}/{name}/transform.sql" for stage in ("trusted", "refined")}
-    return {f"{table}_{name}": f"pipelines/{layer}/{name}.sql" for layer, table in LAYERS.items()}
+    return {f"{stage}_{name}": f"pipelines/{stage}/{name}/transform.sql" for stage in ("trusted", "refined")}
 
 
 def model_inputs(contract):

@@ -1,0 +1,71 @@
+version: 2
+id: store_returns
+intent: >
+  Sum the latest returned units per store and product. A store and return ID identify
+  the header, and a stable line number identifies its child. Order corrections by
+  revision then source update time (Unix UTC microseconds). Missing lines carry
+  forward. Zero explicitly cancels a line and preserves a zero-total group. Identical
+  observations count once. Conflicting payloads at an exact ordering tie hold
+  publication. No observations yield no report rows.
+source: {kind: sqlite, table: return_changes}
+schedule: {cron: '0 * * * *', timezone: UTC}
+columns:
+  store: VARCHAR
+  return_id: BIGINT
+  line_no: BIGINT
+  product: VARCHAR
+  quantity: BIGINT
+  revision: BIGINT
+  updated_at: BIGINT
+key: [store, return_id, line_no]
+corrections: {revision: revision, updated_at: updated_at}
+output:
+  columns: {store: VARCHAR, product: VARCHAR, total_units: BIGINT}
+  key: [store, product]
+cases:
+  - name: empty hour before any sales returns
+    deliveries: [[]]
+    expected: []
+  - name: distinct stores and returns with identical deliveries
+    deliveries:
+      - [[Downtown, 101, 1, kettle, 1, 1, 100], [Downtown, 102, 1, kettle, 1, 1, 100], [Uptown, 101, 1, kettle, 1, 1, 100]]
+      - [[Downtown, 101, 1, kettle, 1, 1, 100]]
+    expected: [[Downtown, kettle, 2], [Uptown, kettle, 1]]
+  - name: corrected kettle and omitted sibling
+    deliveries:
+      - [[Downtown, 101, 1, kettle, 1, 1, 100], [Downtown, 101, 2, toaster, 1, 1, 100], [Downtown, 102, 1, kettle, 1, 1, 100]]
+      - [[Downtown, 101, 1, kettle, 2, 2, 90]]
+      - [[Downtown, 101, 1, kettle, 1, 1, 100]]
+    expected: [[Downtown, kettle, 3], [Downtown, toaster, 1]]
+  - name: latest store time resolves equal revisions
+    deliveries:
+      - [[Downtown, 101, 1, kettle, 1, 1, 100], [Downtown, 102, 1, kettle, 1, 1, 100], [Uptown, 101, 1, kettle, 1, 1, 100]]
+      - [[Downtown, 101, 1, kettle, 2, 2, 36000000000]]
+      - [[Downtown, 101, 1, kettle, 3, 2, 36300000000], [Downtown, 101, 1, kettle, 3, 2, 36300000000]]
+      - [[Downtown, 101, 1, kettle, 2, 2, 36000000000]]
+    expected: [[Downtown, kettle, 4], [Uptown, kettle, 1]]
+  - name: cancelled kettle with sibling and second return
+    deliveries:
+      - [[Downtown, 101, 1, kettle, 2, 2, 90], [Downtown, 101, 2, toaster, 1, 1, 100], [Downtown, 102, 1, kettle, 1, 1, 100]]
+      - [[Downtown, 101, 1, kettle, 0, 3, 200]]
+      - [[Downtown, 101, 1, kettle, 2, 2, 90]]
+    expected: [[Downtown, kettle, 1], [Downtown, toaster, 1]]
+  - name: cancelled last toaster remains visible after replay
+    deliveries:
+      - [[Downtown, 101, 1, kettle, 1, 1, 100], [Downtown, 101, 2, toaster, 1, 1, 100]]
+      - [[Downtown, 101, 1, kettle, 2, 2, 90]]
+      - [[Downtown, 101, 2, toaster, 0, 2, 200]]
+      - [[Downtown, 101, 2, toaster, 1, 1, 100]]
+      - []
+    expected: [[Downtown, kettle, 2], [Downtown, toaster, 0]]
+rejections:
+  - name: conflicting kettle quantity at identical revision and time
+    baseline: latest store time resolves equal revisions
+    delivery: [[Downtown, 101, 1, kettle, 9, 2, 36300000000]]
+    stage: trusted
+    check: key_conflict
+  - name: missing required return quantity
+    baseline: latest store time resolves equal revisions
+    delivery: [[Downtown, 103, 1, kettle, null, 1, 100]]
+    stage: raw
+    check: schema_required_quantity

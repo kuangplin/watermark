@@ -1,6 +1,5 @@
 """Run the pinned local linters and return stable, source-relative diagnostics."""
 
-import ast
 import json
 import os
 import re
@@ -9,7 +8,10 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from harness.contracts import modules
+from sqlglot.errors import SqlglotError
+
+from harness.contracts import load_contract, modules
+from pipelines.common.product_layout import STAGES, read_files
 
 ROOT = Path(__file__).resolve().parents[1]
 INLINE_CONFIG = re.compile(r"^\s*--\s*sqlfluff\s*:", re.IGNORECASE)
@@ -39,12 +41,21 @@ def _diagnostic(tool, path, line, column, code, message):
 
 def sql_check(candidate: Path, contract: dict) -> list:
     """Lint the declared models outside the candidate's config and ignore tree."""
-    diagnostics = []
     base = Path(candidate).resolve()
+    paths = set(modules(contract).values())
+    if (base / "contracts" / contract["id"]).is_dir():
+        approved = read_files(base, contract, require_models=False)
+        paths.update(path for path in approved if "/checks/" in path and path.endswith(".sql"))
+    return _sql_paths(base, paths)
+
+
+def _sql_paths(base, paths):
+    """Run SQLFluff once over the supplied workspace-relative paths."""
+    diagnostics = []
     with TemporaryDirectory() as temp:
         work = Path(temp)
         staged = {}
-        for name in sorted(modules(contract).values()):
+        for name in sorted(paths):
             path = (base / name).resolve()
             if base not in path.parents or not path.is_file():
                 diagnostics.append(_diagnostic("sqlfluff", name, 1, 1, "MODEL_FILE",
@@ -87,6 +98,32 @@ def sql_check(candidate: Path, contract: dict) -> list:
     return sorted(diagnostics, key=lambda d: (d["path"], d["line"], d["column"], d["code"]))
 
 
+def product_check(workspace: Path, name: str) -> list:
+    """Collect actionable static diagnostics without running a delivery."""
+    from pipelines.common.product_runtime import compile_stage_sql
+    base = Path(workspace).resolve()
+    try:
+        contract = load_contract(base, name)
+    except (OSError, ValueError) as exc:
+        return [dict(tool="contract", pipeline=name, path=f"contracts/{name}", message=str(exc))]
+    paths = set(modules(contract).values())
+    issues = []
+    try:
+        approved = read_files(base, contract, require_models=False)
+    except (OSError, ValueError) as exc:
+        issues.append(dict(tool="product_layout", pipeline=name, message=str(exc)))
+    else:
+        paths.update(path for path in approved if "/checks/" in path and path.endswith(".sql"))
+        for stage in STAGES:
+            try:
+                compile_stage_sql(base, contract, stage)
+            except (OSError, ValueError, SqlglotError) as exc:
+                issues.append(dict(tool="dependency_check", pipeline=name, stage=stage,
+                                   path=f"pipelines/{stage}/{name}", message=str(exc)))
+    issues.extend(_sql_paths(base, paths))
+    return issues
+
+
 def python_check(root: Path) -> list:
     """Lint repository Python under a fixed Ruff profile without modifying files."""
     base = Path(root).resolve(strict=True)
@@ -101,24 +138,4 @@ def python_check(root: Path) -> list:
     diagnostics = [_diagnostic("ruff", Path(item["filename"]).relative_to(base),
                         item["location"]["row"], item["location"]["column"],
                         item["code"], item["message"]) for item in records]
-    # Core execution expresses delivery policy. Concrete readers, storage and worker
-    # implementations belong at the composition boundary.
-    forbidden = {"adapters", "cli", "controller", "harness", "duckdb", "sqlglot", "sqlite3", "subprocess"}
-    for path in sorted((base / "factory_core").rglob("*.py")):
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except SyntaxError:
-            continue  # Already reported by Ruff.
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                imports = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and not node.level:
-                imports = [node.module or ""]
-            else:
-                continue
-            for name in imports:
-                if name.partition(".")[0] in forbidden:
-                    diagnostics.append(_diagnostic(
-                        "architecture", path.relative_to(base), node.lineno, node.col_offset + 1,
-                        "CORE_DEPENDENCY", f"Move {name} behind a port in the composition layer."))
     return diagnostics

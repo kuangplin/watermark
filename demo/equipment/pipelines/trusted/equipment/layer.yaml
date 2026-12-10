@@ -1,0 +1,23 @@
+version: 2
+pipeline: equipment
+layer: trusted
+relation: trusted_equipment
+input: raw_equipment
+dag_id: equipment_trusted
+schedule:
+  upstream_dag: equipment_raw
+  'on': success
+schema:
+  reading_id:
+    type: VARCHAR
+    required: true
+  site:
+    type: VARCHAR
+    required: true
+  temperature:
+    type: BIGINT
+    required: true
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql

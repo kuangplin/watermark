@@ -17,15 +17,16 @@ from urllib.parse import parse_qs, urlsplit
 import duckdb
 
 from controller import jobs
-from environment.airflow_state import recent
+from pipelines.common.airflow_state import recent
 from harness.pipeline import reconcile_publication
 from harness.telemetry import journal_for, read_events, summaries
+from watermark_console import inputs
 from watermark_console.timeline import find_airflow_delivery, stage_timeline
 
 CONSOLE = Path(__file__).resolve().parent
 ROOT = CONSOLE.parent
-DIRECTORIES = {".agents", "adapters", "contracts", "controller", "docs", "examples",
-               "watermark_console", "factory_core", "harness", "pipelines", "tests", "environment", "scripts"}
+DIRECTORIES = {"demo", ".agents", "adapters", "contracts", "controller", "docs",
+               "watermark_console", "harness", "pipelines", "tests", "environment", "scripts"}
 ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "pipe", "requirements.txt", ".sqlfluff", "watermark"}
 SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
 PAGE_SIZE = 40
@@ -48,7 +49,9 @@ def airflow_ready():
 
 
 class Watermark:
-    def __init__(self, workspace, database, journal=None):
+    def __init__(self, workspace, database, journal=None, sources=()):
+        self.sources = tuple(Path(path).absolute() for path in sources)
+        self.source_data = Path(os.environ["WATERMARK_DATA"]) if "WATERMARK_DATA" in os.environ else None
         self.workspace = workspace.resolve()
         self.database = database.resolve()
         self.journal = journal or journal_for(self.database)
@@ -65,7 +68,10 @@ class Watermark:
             any(p.startswith(".") or p == "__pycache__" for p in parts[1:])
         ):
             raise ValueError("Unknown repository path")
-        base = self.workspace if parts[0] in {"contracts", "pipelines"} else ROOT
+        workspace_path = parts[0] in {"contracts", "pipelines"} and parts[:2] != ("pipelines", "common")
+        base = self.workspace if workspace_path else ROOT
+        if name == "pipelines" and not (base / name).exists():
+            base = ROOT
         path = base / name
         if path.resolve() != path or not path.exists():
             raise ValueError("Repository path is unavailable")
@@ -78,6 +84,8 @@ class Watermark:
 
     def tree(self, name):
         candidates = sorted(p.name for p in self.source(name).iterdir()) if name else sorted(DIRECTORIES | ROOT_FILES)
+        if name == "pipelines" and "common" not in candidates:
+            candidates.append("common")
         result = []
         for item in candidates:
             child = f"{name}/{item}" if name else item
@@ -87,6 +95,10 @@ class Watermark:
                 continue
             result.append({"path": child, "folder": path.is_dir()})
         return sorted(result, key=lambda p: (not p["folder"], p["path"]))
+
+    def inputs(self, selected, table):
+        """Preview an explicit source or the selected scheduled product's input."""
+        return inputs.preview(self.source_data, self.sources, selected, table)
 
     def tables(self, table, offset):
         from adapters.duckdb_analytics import quote
@@ -104,7 +116,7 @@ class Watermark:
             if not tables:
                 return dict(result, message="No tables in the main schema.")
             if not table:
-                table = next((t for prefix in ("published_", "refined_") for t in tables if t.startswith(prefix)), tables[0])
+                table = next((t for t in tables if t.startswith("refined_")), tables[0])
             if table not in tables:
                 raise ValueError("Unknown table")
             relation = f"main.{quote(table)}"
@@ -143,8 +155,48 @@ class Watermark:
             events = read_events(self.journal, run=run)
             runs.extend(summaries(events))
         reconcile_publication(self.database, runs)
-        return dict(runs=runs, run=active, events=events, timeline=stage_timeline(events, active),
+        from pipelines.common.incremental import incremental_status
+        product = next((r["pipeline"] for r in runs if r["run"] == active), None)
+        if not product and by_dag:
+            product = dag_id.rpartition("_")[0]
+        health = incremental_status(self.database, product) if product else {}
+        feed = health if health and health["status"] != "never_polled" else None
+        return dict(runs=runs, run=active, events=events, feed=feed, timeline=stage_timeline(events, active),
                     delivery=next((e["delivery"] for e in events if e.get("delivery")), None))
+
+    def task_logs(self, run, execution, offset):
+        """Page through Airflow task files belonging to this recorded stage execution."""
+        events = read_events(self.journal, run=run) if run and execution else []
+        ref = next((e["airflow"] for e in events if e.get("execution_id") == execution and e.get("airflow")), None)
+        if not ref or offset < 0:
+            raise ValueError("Unknown task execution or log offset")
+        root = Path(os.environ["AIRFLOW_HOME"]) / "logs"
+        folder = root / ("dag_id=" + ref["dag_id"]) / ("run_id=" + ref["run_id"])
+        if folder.resolve() != folder or folder.parent.parent != root:
+            raise ValueError("Invalid Airflow run directory")
+        parts = []
+        remaining = 65536
+        for path in sorted(folder.glob("task_id=*/attempt=*.log")):
+            if path.resolve() != path or not path.is_file():
+                continue
+            task = path.parent.name[8:]
+            if task == ref["task_id"] and path.name != f"attempt={ref['try_number']}.log":
+                continue
+            size = path.stat().st_size
+            if offset >= size:
+                offset -= size
+                continue
+            with path.open("rb") as handle:
+                handle.seek(offset)
+                chunk = handle.read(remaining)
+            offset = 0
+            if not chunk:
+                continue
+            parts.append(dict(task=task, attempt=path.stem, text=chunk.decode(errors="replace")))
+            remaining -= len(chunk)
+            if not remaining:
+                break
+        return dict(parts=parts, bytes=65536-remaining, more=not remaining)
 
     def builds(self):
         path = self.state / "jobs.sqlite"
@@ -206,12 +258,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(self.watermark.tree(path))
             elif url.path == "/api/source":
                 self.send_content(self.watermark.source(path).read_bytes(), "text/plain; charset=utf-8")
+            elif url.path == "/api/inputs":
+                self.send_json(self.watermark.inputs(query.get("source", [""])[0], query.get("table", [""])[0]))
             elif url.path == "/api/database":
                 self.send_json(self.watermark.tables(query.get("table", [""])[0], int(query.get("offset", ["0"])[0])))
             elif url.path == "/api/deliveries":
                 self.send_json(self.watermark.deliveries(query.get("run", [""])[0],
                                                          dag_id=query.get("dag_id", [""])[0],
                                                          dag_run_id=query.get("dag_run_id", [""])[0]))
+            elif url.path == "/api/task-logs":
+                self.send_json(self.watermark.task_logs(query.get("run", [""])[0], query.get("execution", [""])[0],
+                                                        int(query.get("offset", ["0"])[0])))
             elif url.path == "/api/builds":
                 self.send_json(self.watermark.builds())
             elif url.path in {"/", "/repo-explorer.html"}:
@@ -239,10 +296,11 @@ def main():
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--workspace", default=ROOT, type=Path)
     parser.add_argument("--journal", type=Path)
+    parser.add_argument("--source", action="append", type=Path, default=[], help="Repeat for each local source to inspect")
     parser.add_argument("--bind", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=58173)
     args = parser.parse_args()
-    watermark = Watermark(args.workspace, args.database, args.journal)
+    watermark = Watermark(args.workspace, args.database, args.journal, args.source)
     with ThreadingHTTPServer((args.bind, args.port), partial(Handler, watermark=watermark)) as server:
         print(f"Watermark: http://127.0.0.1:{server.server_port}/watermark", flush=True)
         server.serve_forever()

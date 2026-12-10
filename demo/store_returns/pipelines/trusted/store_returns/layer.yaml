@@ -1,0 +1,35 @@
+version: 2
+pipeline: store_returns
+layer: trusted
+relation: trusted_store_returns
+input: raw_store_returns
+dag_id: store_returns_trusted
+schedule:
+  upstream_dag: store_returns_raw
+  'on': success
+schema:
+  store:
+    type: VARCHAR
+    required: true
+  return_id:
+    type: BIGINT
+    required: true
+  line_no:
+    type: BIGINT
+    required: true
+  product:
+    type: VARCHAR
+    required: true
+  quantity:
+    type: BIGINT
+    required: true
+  revision:
+    type: BIGINT
+    required: true
+  updated_at:
+    type: BIGINT
+    required: true
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql

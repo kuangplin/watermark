@@ -1,0 +1,26 @@
+version: 2
+pipeline: equipment
+layer: refined
+relation: refined_equipment
+input: trusted_equipment
+dag_id: equipment_refined
+schedule:
+  upstream_dag: equipment_trusted
+  'on': success
+schema:
+  site:
+    type: VARCHAR
+    required: true
+  reading_count:
+    type: BIGINT
+    required: true
+  peak_temp:
+    type: BIGINT
+    required: true
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql
+custom_checks:
+- name: positive_reading_count
+  sql: checks/positive_reading_count.sql

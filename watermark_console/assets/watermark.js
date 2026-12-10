@@ -5,6 +5,7 @@
   let table = initial.get('table') || '', offset = 0, run = initial.get('run') || '', build = '', pending = false, generation = 0;
   let airflowOrigin = '', selectedDag = null;
   const signatures = new Map();
+  let source = initial.get('input') || '', sourceTable = initial.get('inputTable') || '';
 
   function pinDelivery(value) {
     run = value;
@@ -72,33 +73,23 @@
   function renderDatabase(data) {
     table = data.table || '';
     byId('db-name').textContent = data.database;
-    const picker = byId('table-picker');
-    if (!picker.open && changed('table-options', [data.tables, table])) {
-      byId('table-choice').textContent = table || 'Choose table';
-      byId('table-list').replaceChildren(...data.tables.map(name => {
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.textContent = name;
-        if (name === table) option.setAttribute('aria-current', 'true');
-        option.onclick = () => {
-          table = name;
-          offset = 0;
-          picker.open = false;
-          byId('table-choice').textContent = name;
-          byId('table-choice').focus();
-          refresh(true);
-        };
-        return option;
-      }));
-    }
+    inspectorOptions('table-choice', data.tables.map(name => [name, name]), table, value => {
+      table = value;
+      offset = 0;
+      refresh(true);
+    });
     byId('previous').disabled = offset === 0;
     byId('next').disabled = !data.more;
     byId('range').textContent = data.rows.length ? (offset + 1) + '–' + (offset + data.rows.length) : '';
     if (!changed('data', data)) return;
     const pane = byId('data');
     if (!table) { pane.textContent = data.message; return; }
+    renderRows(pane, data, table);
+  }
+
+  function renderRows(pane, data, label) {
     const grid = document.createElement('table');
-    grid.setAttribute('aria-label', table);
+    grid.setAttribute('aria-label', label);
     const header = grid.createTHead().insertRow();
     for (const name of data.columns) {
       const th = document.createElement('th'); th.textContent = name; header.append(th);
@@ -115,6 +106,102 @@
     pane.replaceChildren(grid);
     if (!data.rows.length) pane.append('No rows.');
   }
+
+  function renderInputs(data) {
+    source = data.source;
+    sourceTable = data.table || '';
+    inspectorOptions('input-source', data.sources, source, value => selectInput(value, ''));
+    inspectorOptions('input-table', data.tables.map(name => [name, name]), sourceTable, value => selectInput(source, value));
+    byId('input-table').hidden = !data.tables.length;
+    byId('input-origin').textContent = data.origin || '';
+    if (!changed('input-data', data)) return;
+    const pane = byId('input-data');
+    if (data.message) { pane.textContent = data.message; return; }
+    renderRows(pane, data, sourceTable || 'Source records');
+    if (data.more) {
+      const limit = document.createElement('small');
+      limit.className = 'preview-limit';
+      limit.textContent = 'Bounded preview · additional data omitted';
+      pane.append(limit);
+    }
+  }
+
+  function selectInput(nextSource, nextTable) {
+    source = nextSource;
+    sourceTable = nextTable;
+    const url = new URL(location.href);
+    url.searchParams.set('input', source);
+    if (sourceTable) url.searchParams.set('inputTable', sourceTable);
+    else url.searchParams.delete('inputTable');
+    history.replaceState(null, '', url);
+    refresh(true);
+  }
+
+  function inspectorOptions(id, choices, selected, choose) {
+    const button = byId(id), menu = byId(id + '-menu');
+    if (menu.matches(':popover-open') || !changed(id + '-choices', [choices, selected])) return;
+    button.textContent = choices.find(([key]) => key === selected)?.[1] || button.ariaLabel;
+    button.title = button.textContent;
+    button.disabled = !choices.length;
+    menu.replaceChildren(...choices.map(([key, label]) => {
+      const option = document.createElement('button');
+      option.textContent = label;
+      if (key === selected) option.setAttribute('aria-current', 'true');
+      option.onclick = () => {
+        menu.hidePopover();
+        button.focus();
+        choose(key);
+      };
+      return option;
+    }));
+    function position() {
+      const rect = button.getBoundingClientRect();
+      const below = innerHeight - rect.bottom - 8;
+      const above = rect.top - 8;
+      const upwards = below < 180 && above > below;
+      Object.assign(menu.style, {
+        minWidth: rect.width + 'px', left: '0px', top: 'auto', bottom: 'auto',
+        maxHeight: Math.min(260, upwards ? above : below) + 'px',
+        [upwards ? 'bottom' : 'top']: (upwards ? innerHeight - rect.top + 2 : rect.bottom + 2) + 'px'
+      });
+      menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 4)) + 'px';
+    }
+    menu.ontoggle = () => {
+      if (menu.matches(':popover-open')) {
+        position();
+        (menu.querySelector('[aria-current]') || menu.firstElementChild)?.focus({preventScroll:true});
+      }
+    };
+    menu.onkeydown = event => {
+      const options = Array.from(menu.children);
+      const current = options.indexOf(document.activeElement);
+      const index = {ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: options.length - 1}[event.key];
+      if (index === undefined) return;
+      event.preventDefault();
+      options[Math.max(0, Math.min(index, options.length - 1))]?.focus();
+    };
+  }
+
+  const inspectorDivider = byId('inspector-divider'), inspectors = byId('inspectors');
+  function resizeInspectors(percent) {
+    const size = Math.round(Math.max(25, Math.min(75, percent)));
+    inspectors.style.setProperty('--source-share', size + '%');
+    inspectorDivider.setAttribute('aria-valuenow', size);
+  }
+  inspectorDivider.onpointerdown = event => {
+    inspectorDivider.setPointerCapture(event.pointerId);
+  };
+  inspectorDivider.onpointermove = event => {
+    if (!inspectorDivider.hasPointerCapture(event.pointerId)) return;
+    const bounds = inspectors.getBoundingClientRect();
+    resizeInspectors(100 * (event.clientY - bounds.top) / bounds.height);
+  };
+  inspectorDivider.onkeydown = event => {
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const value = Number(inspectorDivider.getAttribute('aria-valuenow'));
+    resizeInspectors(({ArrowUp: value - 5, ArrowDown: value + 5, Home: 25, End: 75})[event.key]);
+  };
 
   function renderEvent(e) {
     const names = {plan:'Validate model dependencies', land:'Retain source payload', raw:'Append typed raw rows',
@@ -138,6 +225,41 @@
     return url.href;
   }
 
+  function formatLogRecord(line) {
+    let record;
+    try { record = JSON.parse(line); } catch { /* Some task output is plain text. */ }
+    const row = document.createElement('details');
+    row.className = 'log-record';
+    const summary = document.createElement('summary');
+    const time = document.createElement('time');
+    const stamp = new Date(record?.timestamp);
+    time.textContent = Number.isNaN(stamp.getTime()) ? '—' : stamp.toLocaleTimeString();
+    const level = document.createElement('b');
+    level.textContent = String(record?.level || 'text').toUpperCase();
+    level.dataset.level = level.textContent;
+    const message = document.createElement('span');
+    message.textContent = String(record?.event ?? line).replace(/^::group::/, '').replace(/^::endgroup::$/, 'End group');
+    summary.append(time, level, message);
+    const source = document.createElement('pre');
+    const json = JSON.stringify(record, null, 2);
+    if (json === undefined) source.textContent = line;
+    else {
+      const tokens = /("(?:\\.|[^"\\])*")(:?)|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+      let cursor = 0;
+      for (const match of json.matchAll(tokens)) {
+        source.append(json.slice(cursor, match.index));
+        const token = document.createElement('span');
+        token.className = match[2] ? 'log-key' : match[1] ? 'log-string' : 'log-literal';
+        token.textContent = match[0];
+        source.append(token);
+        cursor = match.index + match[0].length;
+      }
+      source.append(json.slice(cursor));
+    }
+    row.append(summary, source);
+    return row;
+  }
+
   function stageTimeline(groups, active, opened) {
     const statusText = {pending:'Pending', unfinished:'No completion recorded', failed:'Failed', completed:'Passed'};
     const items = [];
@@ -153,6 +275,10 @@
       state.dataset.status = group.status;
       state.textContent = statusText[group.status] || group.status;
       if (group.attempts.length > 1) state.textContent += ' · ' + group.attempts.length + ' attempts';
+      const last = group.attempts.at(-1);
+      if (last?.metrics.actual_rows != null) state.textContent += ' · ' + last.metrics.actual_rows + ' rows';
+      const failedOp = last?.events.find(e => e.event === 'operation_failed');
+      if (failedOp) state.textContent += ' · ' + failedOp.operation;
       header.append(name, state);
       row.append(header);
       for (const [index, attempt] of group.attempts.entries()) {
@@ -171,7 +297,53 @@
             event.preventDefault();
             showAirflow(true, link.href);
           };
+          link.textContent = 'Open in Airflow';
           card.append(link);
+          if (attempt.execution_id) {
+            const logs = document.createElement('details');
+            logs.className = 'inline-task-logs';
+            const label = document.createElement('summary');
+            label.textContent = 'DAG task logs';
+            const output = document.createElement('div');
+            output.className = 'task-records';
+            const chunks = new Map();
+            const next = document.createElement('button');
+            next.textContent = 'Load more';
+            let offset = 0;
+            async function load() {
+              next.disabled = true;
+              try {
+                const result = await query('task-logs', {run:active.run, execution:attempt.execution_id, offset});
+                for (const part of result.parts) {
+                  const key = part.task + ' · ' + part.attempt.replace('attempt=', 'Attempt ');
+                  if (!chunks.has(key)) {
+                    const title = document.createElement('h4');
+                    title.textContent = key;
+                    const body = document.createElement('div');
+                    output.append(title, body);
+                    chunks.set(key, {body, text:''});
+                  }
+                  const chunk = chunks.get(key);
+                  chunk.text += part.text;
+                  chunk.body.replaceChildren(...chunk.text.split(/\r?\n/).filter(Boolean).map(formatLogRecord));
+                }
+                if (!offset && !result.bytes) output.textContent = 'No task output recorded yet.';
+                offset += result.bytes;
+                next.hidden = !result.more && offset > 0;
+              } catch (err) { output.append(err.message); }
+              finally { next.disabled = false; }
+            }
+            next.onclick = load;
+            logs.ontoggle = () => { if (logs.open && !offset && !next.disabled) {output.textContent = ''; load();} };
+            logs.append(label, output, next);
+            card.append(logs);
+          }
+        }
+        for (const e of attempt.events.filter(e => e.event.startsWith('operation_'))) {
+          if (e.event === 'operation_started' && attempt.events.some(end => end.operation === e.operation && end.event !== 'operation_started')) continue;
+          const info = ['rule','expected','actual','error_type'].filter(k => e[k] != null).map(k => k + ': ' + e[k]);
+          if (e.duration_ms != null) info.push(e.duration_ms + ' ms');
+          card.append(entry(e.at, e.operation + ' · ' + e.event.slice(10), info.join(' · '), e.event === 'operation_failed' ? 'error' : ''));
         }
         row.append(card);
       }
@@ -191,8 +363,13 @@
     byId('log-state').dataset.state = active ? active.publication : '';
     const pane = byId('activity');
     if (!changed('activity', ['deliveries',data,airflowOrigin,selectedDag])) return;
+    const feed = data.feed;
+    const feedRows = feed ? [entry(feed.observed_at, 'Latest source poll · ' + feed.status,
+      [['Checkpoint', feed.checkpoint], ['Pending changes at poll', feed.backlog],
+       ['Oldest pending (seconds)', feed.oldest_pending_seconds], ['Last successful poll', feed.last_successful_poll]]
+        .filter(([, value]) => value != null).map(([key, value]) => key + ' ' + value).join(' · '))] : [];
     if (selectedDag && !data.run) {
-      pane.textContent = 'No delivery recorded for this Airflow run yet.';
+      pane.replaceChildren(...feedRows, document.createTextNode('No delivery recorded for this Airflow run yet.'));
       return;
     }
     if (!data.events.length) { pane.textContent = 'No recorded delivery events.'; return; }
@@ -205,9 +382,15 @@
       const label = document.createElement('summary');
       label.textContent = 'All events · ' + data.events.length;
       raw.append(label, ...data.events.slice().reverse().map(renderEvent));
-      pane.replaceChildren(...stageTimeline(data.timeline, active, opened), raw);
+      const counts = data.timeline.map(group => {
+        const metrics = group.attempts.at(-1)?.metrics;
+        const count = group.stage === 'raw' ? metrics?.delivery_rows : metrics?.actual_rows;
+        return count == null ? null : group.stage + ' ' + count;
+      }).filter(Boolean);
+      const outcome = entry(null, (active.pipeline || 'Delivery') + ' · ' + active.publication, counts.join(' → '));
+      pane.replaceChildren(outcome, ...feedRows, ...stageTimeline(data.timeline, active, opened), raw);
     } else {
-      pane.replaceChildren(...data.events.slice().reverse().map(renderEvent));
+      pane.replaceChildren(...feedRows, ...data.events.slice().reverse().map(renderEvent));
     }
   }
 
@@ -325,6 +508,7 @@
       }
     }
     await Promise.all([
+      update('inputs', {source, table: sourceTable}, renderInputs, 'input-data'),
       update('database', {table,offset}, renderDatabase, 'data'),
       update('airflow', {}, renderAirflow, 'dag-runs'),
       delivery ? update('deliveries', run ? {run} : selectedDag || {}, renderDeliveries, 'activity') :
@@ -337,27 +521,7 @@
   }
 
   byId('refresh').onclick = () => { entries.clear(); start(); refresh(true); };
-  const picker = byId('table-picker');
-  document.addEventListener('pointerdown', e => {
-    if (picker.open && !picker.contains(e.target)) picker.open = false;
-  });
-  picker.onkeydown = e => {
-    if (e.key === 'Escape') {
-      picker.open = false;
-      byId('table-choice').focus();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      picker.open = true;
-      const options = Array.from(byId('table-list').children);
-      const current = options.indexOf(document.activeElement);
-      const next = current < 0 ? (e.key === 'ArrowDown' ? 0 : options.length - 1)
-        : (current + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-      options[next]?.focus();
-    }
-  };
-  picker.addEventListener('focusout', e => {
-    if (e.relatedTarget && !picker.contains(e.relatedTarget)) picker.open = false;
-  });
+
   byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
   byId('next').onclick = () => { offset += 40; refresh(true); };
   byId('airflow-view').onchange = () => showAirflow(false);

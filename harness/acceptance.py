@@ -15,8 +15,11 @@ from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from harness.metadata import parse_yaml
+from pipelines.common.product_layout import layer_checks
 from harness.pipeline import connect, product_revision, run_delivery
 from harness.standards import sql_check
+from harness.telemetry import journal_for, read_events
 
 
 CRASH_EXIT = 73
@@ -76,6 +79,28 @@ def by_key(rows, columns, key, label):
     return indexed
 
 
+def trusted_reference(contract, rows):
+    columns = list(contract["columns"])
+    unique = dict.fromkeys(map(tuple, rows))
+    corrections = contract.get("corrections")
+    if not corrections:
+        return by_key(unique, columns, contract["key"], "input")
+
+    keys = [columns.index(name) for name in contract["key"]]
+    order = [columns.index(corrections[name]) for name in ("revision", "updated_at")]
+    versions = set()
+    winners = {}
+    for row in unique:
+        key = tuple(row[i] for i in keys)
+        rank = tuple(row[i] for i in order)
+        if (key, rank) in versions:
+            raise AssertionError(f"key_conflict: different input rows at {key}, {rank}")
+        versions.add((key, rank))
+        if key not in winners or rank > winners[key][0]:
+            winners[key] = (rank, row)
+    return {key: row for key, (_, row) in winners.items()}
+
+
 def shuffle_variant(items, rng):
     result = list(items)
     rng.shuffle(result)
@@ -117,66 +142,74 @@ class Trial:
             raw = table_rows(reader, f"raw_{name}", contract["columns"])
             compare(Counter(raw), Counter(self.raw), "retained raw rows")
             trusted = table_rows(reader, f"trusted_{name}", contract["columns"])
-            reference = by_key(dict.fromkeys(self.raw), contract["columns"], contract["key"], "input")
+            reference = trusted_reference(contract, self.raw)
             compare(by_key(trusted, contract["columns"], contract["key"], "trusted"), reference,
                     "trusted rows")
             expected = by_key(case["expected"], output["columns"], output["key"], "approved output")
-            layers = ("refined",) if contract["version"] == 2 else ("refined", "published")
-            for layer in layers:
-                rows = table_rows(reader, f"{layer}_{name}", output["columns"])
-                compare(by_key(rows, output["columns"], output["key"], layer), expected, f"{layer} rows")
+            rows = table_rows(reader, f"refined_{name}", output["columns"])
+            compare(by_key(rows, output["columns"], output["key"], "refined"), expected, "refined rows")
 
     def publication(self):
         with connect(self.db) as reader:
             name = self.contract["id"]
-            final_layer = "refined" if self.contract["version"] == 2 else "published"
-            rows = table_rows(reader, f"{final_layer}_{name}", self.contract["output"]["columns"])
+            rows = table_rows(reader, f"refined_{name}", self.contract["output"]["columns"])
             markers = reader.execute(
                 "SELECT run_id, row_count FROM pipeline_publications WHERE pipeline_id=? ORDER BY run_id",
                 [name],
             ).fetchall()
             return Counter(rows), markers
 
-    def reject(self, source, rules, extra_raw=()):
+    def reject(self, source, rules, extra_raw=(), early_checks=()):
         previous = self.publication()
         try:
             self.run_id = run_delivery(self.db, source, self.candidate, self.contract)
         except ValueError as exc:
             self.run_id = getattr(exc, "pipeline_run", None)
-            rule = getattr(exc, "diagnostic", {}).get("rule")
-            if rule not in rules:
+            diagnostic = getattr(exc, "diagnostic", {})
+            rule = diagnostic.get("rule")
+            if rule in early_checks and diagnostic.get("check_name") == rule:
+                extra_raw = ()
+            elif rule not in rules:
                 raise AssertionError(f"expected rejection {sorted(rules)}, got {rule}: {exc}") from exc
         else:
             raise AssertionError(f"expected rejection {sorted(rules)}, delivery succeeded")
         compare(self.publication(), previous, "publication after rejection")
-        landed = quoted(f"landed_{self.contract['id']}")
         with connect(self.db) as reader:
-            if self.contract["version"] == 1:
-                retained = reader.execute(
-                    f"SELECT payload FROM {landed} WHERE delivery_id=? AND source_name=?",
-                    [self.run_id, source.name],
-                ).fetchall()
             raw = table_rows(reader, f"raw_{self.contract['id']}", self.contract["columns"])
             compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)),
                     "raw rows after rejection")
-        if self.contract["version"] == 2:
-            return
-        compare(len(retained), 1, "retained rejected delivery")
-        if self.contract["source"]["kind"] != "sqlite":
-            compare(retained[0][0], source.read_bytes(), "retained rejected bytes")
-        elif not retained[0][0]:
-            raise AssertionError("rejected SQLite snapshot is empty")
+        return rule
+
+    def named_rejection(self, fixture, baseline):
+        for rows in baseline["deliveries"]:
+            self.deliver(rows)
+        self.check_result(baseline)
+        previous = self.publication()
+        if (self.run_id, len(baseline["expected"])) not in {
+            (str(run), count) for run, count in previous[1]
+        }:
+            raise AssertionError("Baseline has no matching publication marker")
+        expected = (fixture["stage"], fixture["check"])
+        try:
+            self.deliver(fixture["delivery"])
+        except ValueError as exc:
+            self.run_id = getattr(exc, "pipeline_run", None)
+            events = read_events(journal_for(self.db), self.run_id) if self.run_id else []
+            failures = [e for e in events if e["event"] == "stage_failed"]
+            failure = failures[-1] if failures else {}
+            actual = (failure.get("stage"), failure.get("check_name"))
+            if actual != expected or "actual" not in failure or failure.get("expected") == failure["actual"]:
+                raise AssertionError(f"expected a measured rejection by {expected}, got {actual}: {exc}") from exc
+        else:
+            raise AssertionError(f"expected rejection by {expected}, delivery succeeded")
+        compare(self.publication(), previous, "refined rows and commit markers after named rejection")
 
     def crash_and_recover(self, contract_path, case):
-        # Withhold a distinct approved fact when available, so the pending batch
-        # can change the analyst's result. The final expectation stays owner-supplied.
-        records = list(dict.fromkeys(tuple(row) for rows in case["deliveries"] for row in rows))
-        if len(records) > 1:
-            self.deliver(records[:-1])
-            rows = records[-1:]
-        else:
-            rows = records
+        # Reuse the sole approved batch if the case has no earlier publication.
+        batches = case["deliveries"]
+        for rows in batches[:-1] or batches:
             self.deliver(rows)
+        rows = batches[-1]
         previous = self.publication()
         previous_rows, previous_markers = previous
         rows_published = sum(previous_rows.values())
@@ -197,46 +230,34 @@ class Trial:
                 raise AssertionError(f"crash worker failed: {failure.get('error')}")
             raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: "
                                  f"{child.stderr[-600:]}")
-        if self.contract["version"] == 2:
-            compare(self.publication(), previous, "last refined output after process death")
-            self.run_id = run_delivery(self.db, source, self.candidate, self.contract, delivery_id="recovery-attempt")
-            self.raw.extend(map(tuple, rows))
-        else:
-            self._recover_legacy(rows, source, previous)
+        compare(self.publication(), previous, "last refined output after process death")
+        self.run_id = run_delivery(self.db, source, self.candidate, self.contract, delivery_id="recovery-attempt")
+        self.raw.extend(map(tuple, rows))
         self.check_result(case)
         _, recovered_markers = self.publication()
         compare({(str(run), count) for run, count in recovered_markers},
                 {(str(run), count) for run, count in previous_markers}
                 | {(self.run_id, len(case["expected"]))}, "commit markers after recovery")
 
-    def _recover_legacy(self, rows, source, previous):
-        with connect(self.db) as reader:
-            landed = quoted(f"landed_{self.contract['id']}")
-            retained = reader.execute(f"SELECT delivery_id FROM {landed} WHERE source_name=?",
-                                      [source.name]).fetchone()
-            if retained is None:
-                raise AssertionError("No retained delivery from crash worker")
-            self.run_id = str(retained[0])
-        self.raw.extend(map(tuple, rows))  # landing and raw precede the publish transaction
-        compare(self.publication(), previous, "last committed publication after process death")
-        self.deliver(rows, source)
-
 
 def check_stage_handoffs(trial, case):
     """Finish an older handoff after newer data arrived without overwriting newer results."""
-    from harness.product_runtime import run_stage
+    from pipelines.common.product_runtime import run_stage
     workspace, contract, database = trial.candidate, trial.contract, trial.db
     release = product_revision(workspace, contract)
     batches = case["deliveries"]
     older = batches[0]
-    newer = [row for batch in batches[1:] for row in batch]
+    newer_batches = batches[1:] or [older]
     run_stage(workspace, contract, database, "raw", "older", release, source=trial.source(older))
-    run_stage(workspace, contract, database, "raw", "newer", release, source=trial.source(newer))
+    for index, rows in enumerate(newer_batches):
+        run_stage(workspace, contract, database, "raw", f"newer-{index}", release, source=trial.source(rows))
     trusted = run_stage(workspace, contract, database, "trusted", "older", release)
-    compare(trusted["row_count"], len(set(map(tuple, older))), "trusted reads original raw snapshot")
-    run_stage(workspace, contract, database, "trusted", "newer", release)
-    run_stage(workspace, contract, database, "refined", "newer", release)
-    trial.raw = list(map(tuple, older + newer))
+    compare(trusted["row_count"], len(trusted_reference(contract, older)), "trusted reads original raw snapshot")
+    for index in range(len(newer_batches)):
+        delivery = f"newer-{index}"
+        run_stage(workspace, contract, database, "trusted", delivery, release)
+        run_stage(workspace, contract, database, "refined", delivery, release)
+    trial.raw = [tuple(row) for batch in [older, *newer_batches] for row in batch]
     trial.check_result(case)
     previous = trial.publication()
     old = run_stage(workspace, contract, database, "refined", "older", release)
@@ -244,14 +265,15 @@ def check_stage_handoffs(trial, case):
     compare(trial.publication(), previous, "current refined result and commit marker")
 
 
-def malformed_source(trial, record):
+def malformed_source(trial, batch):
     columns = trial.contract["columns"]
-    if record is not None:
+    if batch:
+        record = batch[0]
         for index, kind in enumerate(columns.values()):
             if kind != "VARCHAR":
                 row = list(record)
                 row[index] = "invalid-value"
-                return trial.source([row]), {"input_type"}
+                return trial.source([row, *batch[1:]]), {"input_type"}
     # An extra field also works for all-string schemas and empty approved inputs.
     extra_columns = [*columns, "__unexpected"]
     return trial.source([["bad"] * len(extra_columns)], extra_columns), {"input_columns", "input_shape"}
@@ -260,17 +282,17 @@ def malformed_source(trial, record):
 def conflicting_row(contract, record):
     row = list(record)
     for index, (name, kind) in enumerate(contract["columns"].items()):
-        if name in contract["key"]:
+        if name in contract["key"] or name in contract.get("corrections", {}).values():
             continue
         value = row[index]
         if kind == "BIGINT":
-            row[index] = value - 1 if value > 0 else value + 1
+            row[index] = 0 if value is None else (value - 1 if value > 0 else value + 1)
         elif kind == "BOOLEAN":
             row[index] = not value
         elif kind == "DATE":
             row[index] = "2000-01-02" if value == "2000-01-01" else "2000-01-01"
         else:
-            row[index] = value + "-changed"
+            row[index] = (value or "") + "-changed"
         return row
     return None
 
@@ -312,12 +334,18 @@ def verify(candidate, contract, seed=None):
                 trial.check_result(case)
                 passed.append(stage)
 
-            case = max(cases, key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}))
-            if contract["version"] == 2:
-                stage = f"{case['name']} / independent stage handoffs and stale retry"
-                trial = Trial(work, "handoff", contract, candidate)
-                check_stage_handoffs(trial, case)
+            baselines = {case["name"]: case for case in cases}
+            for index, fixture in enumerate(contract.get("rejections", [])):
+                stage = f"{fixture['name']} / {fixture['stage']}.{fixture['check']} retains publication"
+                trial = Trial(work, f"rejection-{index + 1}", contract, candidate)
+                trial.named_rejection(fixture, baselines[fixture["baseline"]])
                 passed.append(stage)
+
+            case = max(cases, key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}))
+            stage = f"{case['name']} / independent stage handoffs and stale retry"
+            trial = Trial(work, "handoff", contract, candidate)
+            check_stage_handoffs(trial, case)
+            passed.append(stage)
             stage = f"{case['name']} / publication process kill, restart and recovery"
             trial = Trial(work, "recovery", contract, candidate)
             pinned = work / "approved-contract.json"
@@ -326,8 +354,9 @@ def verify(candidate, contract, seed=None):
             passed.append(stage)
 
             stage = f"{case['name']} / malformed input retains publication"
-            record = next((row for delivery in case["deliveries"] for row in delivery), None)
-            bad_source, rules = malformed_source(trial, record)
+            batch = next((rows for rows in case["deliveries"] if rows), [])
+            record = batch[0] if batch else None
+            bad_source, rules = malformed_source(trial, batch)
             trial.reject(bad_source, rules)
             trial.check_result(case)
             passed.append(stage)
@@ -335,8 +364,11 @@ def verify(candidate, contract, seed=None):
             conflict = conflicting_row(contract, record) if record is not None else None
             if conflict is not None:
                 stage = f"{case['name']} / conflicting key retains publication"
-                trial.reject(trial.source([conflict]), {"key_conflict"}, [conflict])
-                passed.append(stage)
+                conflict_batch = [conflict, *batch[1:]]
+                raw_layer = candidate / "pipelines" / "raw" / contract["id"] / "layer.yaml"
+                early_checks = {check["name"] for check in layer_checks(parse_yaml(raw_layer.read_text()))}
+                rejected_by = trial.reject(trial.source(conflict_batch), {"key_conflict"}, conflict_batch, early_checks)
+                passed.append(f"{stage} (rejected by {rejected_by})")
     except Exception as exc:
         return {"passed": False, "seed": seed, "checks": passed, "failed": stage,
                 "diagnostics": diagnostics, "error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)
@@ -348,6 +380,7 @@ def verify(candidate, contract, seed=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--crash-worker", nargs=4, metavar=("CONTRACT", "DB", "SOURCE", "SNAPSHOT"))
+    parser.add_argument("--seed", type=int)
     parser.add_argument("pipeline", nargs="?")
     parser.add_argument("snapshot", type=Path, nargs="?")
     args = parser.parse_args()
@@ -364,7 +397,7 @@ def main():
     if not args.pipeline or args.snapshot is None:
         parser.error("provide PIPELINE SNAPSHOT")
     from harness.contracts import load_contract
-    report = verify(args.snapshot, load_contract(Path.cwd(), args.pipeline))
+    report = verify(args.snapshot, load_contract(Path.cwd(), args.pipeline), args.seed)
     print(json.dumps(report))
     return int(not report["passed"])
 

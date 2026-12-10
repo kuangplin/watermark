@@ -18,7 +18,7 @@ from watermark_console.server import Watermark
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / "tests/fixtures/equipment_v1"
+EXAMPLE = ROOT / "demo/equipment"
 
 # Exit the real ingestion process at the chosen side of the DuckDB COMMIT.
 # Neither interruption has an opportunity to write a terminal journal event.
@@ -26,18 +26,20 @@ CRASH_AT_COMMIT = """
 import os
 import sys
 from pathlib import Path
-from adapters.duckdb_analytics import DuckDBSession
+from harness.telemetry import DeliveryTrace
 from harness.contracts import read_contract
 from harness.pipeline import run_delivery
 
 db, source, example = map(Path, sys.argv[1:4])
-commit = DuckDBSession.commit_publication
-def interrupt(session):
-    if sys.argv[4] == 'after':
-        commit(session)
-    os._exit(73)
-DuckDBSession.commit_publication = interrupt
-run_delivery(db, source, example, read_contract(example / 'contract.yaml'))
+mark = DeliveryTrace.mark
+def interrupt(trace, event, **facts):
+    if (sys.argv[4] == "after" and trace.stage == "refined" and event == "operation_completed"
+            and facts.get("operation") == "Commit checked layer"):
+        os._exit(73)
+    mark(trace, event, **facts)
+DeliveryTrace.mark = interrupt
+run_delivery(db, source, example, read_contract(example / "contracts/equipment/contract.yaml"),
+             before_commit=(lambda: os._exit(73)) if sys.argv[4] == "before" else None)
 """
 
 
@@ -53,7 +55,7 @@ class PublicationStatusTests(unittest.TestCase):
         env = patch.dict(os.environ, PIPE_STATE_DIR=str(self.work / "jobs"), PIPE_TRACE_DB=str(journal))
         env.start()
         self.addCleanup(env.stop)
-        self.contract = read_contract(EXAMPLE / "contract.yaml")
+        self.contract = read_contract(EXAMPLE / "contracts/equipment/contract.yaml")
         self.first = run_delivery(self.db, EXAMPLE / "input.csv", EXAMPLE, self.contract)
         self.viewer = Watermark(self.work, self.db)
 
@@ -73,20 +75,20 @@ class PublicationStatusTests(unittest.TestCase):
                                   str(EXAMPLE), side], cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(process.returncode, 73, process.stderr)
         events = read_events(journal_for(self.db), limit=1)
-        self.assertEqual((events[-1]["stage"], events[-1]["event"]), ("publish", "stage_started"))
+        self.assertEqual((events[-1]["stage"], events[-1]["event"]), ("refined", "operation_started"))
         return events[-1]["run"]
 
     def test_crash_before_commit_does_not_confirm_publication(self):
         run = self.interrupted("before")
         self.assert_status(run, "unconfirmed", "No committed publication marker observed")
         with connect(self.db) as reader:
-            self.assertEqual(reader.execute("SELECT count(*) FROM published_equipment WHERE site='west'").fetchone(), (0,))
+            self.assertEqual(reader.execute("SELECT count(*) FROM refined_equipment WHERE site='west'").fetchone(), (0,))
 
     def test_crash_after_commit_confirms_publication(self):
         run = self.interrupted("after")
         self.assert_status(run, "committed", "DuckDB transaction marker")
         with connect(self.db) as reader:
-            self.assertEqual(reader.execute("SELECT peak_temp FROM published_equipment WHERE site='west'").fetchone(), (24,))
+            self.assertEqual(reader.execute("SELECT peak_temp FROM refined_equipment WHERE site='west'").fetchone(), (24,))
 
     def test_terminal_rejection_keeps_failed_outcome(self):
         self.source.write_text("reading_id,site,temperature\nr1,north,99\n")

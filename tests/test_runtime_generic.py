@@ -4,8 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.product_fixture import write_product
 from adapters.records import InputError
-from harness.pipeline import QualityError, connect, load_queries, run_delivery
+from pipelines.common.errors import QualityError
+from harness.pipeline import connect, load_queries, run_delivery
 from harness.telemetry import journal_for, read_events, summaries
 
 
@@ -26,16 +28,17 @@ class GenericRuntimeTests(unittest.TestCase):
             source["table"] = "devices"
         row = ["k1", True, 2]
         self.contract = {
-            "version": 1, "id": name, "intent": "Copy each unique device observation.",
+            "version": 2, "id": name, "intent": "Copy each unique device observation.",
             "source": source, "columns": columns, "key": ["device"],
             "output": {"columns": columns.copy(), "key": ["device"]},
-            "cases": [{"name": "single_device", "deliveries": [[row]], "expected": [row]}],
+            "cases": [{"name": "single_device", "deliveries": [[row]], "expected": [list(row)]}],
         }
-        for layer, preceding in (("trusted", "raw"), ("refined", "trusted"), ("publish", "refined")):
+        write_product(self.work, self.contract)
+        for layer, preceding in (("trusted", "raw"), ("refined", "trusted")):
             self.sql(layer, f"WITH seen AS (SELECT * FROM {preceding}_{name}) SELECT DISTINCT * FROM seen")
 
     def sql(self, layer, sql):
-        target = self.work / "pipelines" / layer / (self.contract["id"] + ".sql")
+        target = self.work / "pipelines" / layer / self.contract["id"] / "transform.sql"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(sql)
 
@@ -52,9 +55,9 @@ class GenericRuntimeTests(unittest.TestCase):
         self.model("observations")
         self.csv.write_text("active,quantity,device\nfalse,-5,k1\n")
         run = self.run_source(self.csv)
-        self.assertEqual(self.read("SELECT * FROM published_inventory"), [("k1", True, 2)])
+        self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
         self.assertEqual(self.read("SELECT count(*) FROM raw_inventory"), [(2,)])
-        self.assertEqual(self.read("SELECT * FROM published_observations"), [("k1", False, -5)])
+        self.assertEqual(self.read("SELECT * FROM refined_observations"), [("k1", False, -5)])
         journal = journal_for(self.db)
         self.assertEqual(summaries(read_events(journal, run))[0]["pipeline"], "observations")
         history = summaries(read_events(journal, limit=1, pipeline="inventory"))
@@ -67,10 +70,11 @@ class GenericRuntimeTests(unittest.TestCase):
         self.contract.update(columns=fields, key=["order"])
         self.contract["output"] = {"columns": fields.copy(), "key": ["order"]}
         row = ["", 1, True]
-        self.contract["cases"] = [{"name": "empty id", "deliveries": [[row]], "expected": [row]}]
+        self.contract["cases"] = [{"name": "empty id", "deliveries": [[row]], "expected": [list(row)]}]
+        write_product(self.work, self.contract)
         self.csv.write_text("order,group,select\n,1,true\n  ,2,false\n")
         self.run_source(self.csv)
-        self.assertEqual(self.read('SELECT * FROM published_select ORDER BY "group"'),
+        self.assertEqual(self.read('SELECT * FROM refined_select ORDER BY "group"'),
                          [("", 1, True), ("  ", 2, False)])
         self.csv.write_text("order,group,select\nid,1\n")
         with self.assertRaises(InputError) as caught:
@@ -85,9 +89,9 @@ class GenericRuntimeTests(unittest.TestCase):
             self.run_source(self.csv)
         self.assertEqual(caught.exception.diagnostic["source_row"], 1152)
         self.assertEqual(self.read("SELECT count(*) FROM raw_inventory"), [(1,)])
-        self.assertEqual(self.read("SELECT * FROM published_inventory"), [("k1", True, 2)])
+        self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
         with connect(self.db) as con:
-            payload = con.execute("SELECT payload FROM landed_inventory WHERE delivery_id=?",
+            payload = con.execute("SELECT payload FROM watermark_state.deliveries WHERE run_id=?",
                                   [caught.exception.pipeline_run]).fetchone()[0]
         self.assertEqual(payload, self.csv.read_bytes())
         self.assertNotIn("secret", json.dumps(read_events(journal_for(self.db), caught.exception.pipeline_run)))
@@ -104,7 +108,6 @@ class GenericRuntimeTests(unittest.TestCase):
              "output_null"),
             ("refined", "SELECT t.* FROM trusted_inventory t CROSS JOIN (VALUES(1),(2)) v(i)",
              "output_grain"),
-            ("publish", "SELECT * FROM refined_inventory WHERE false", "publication_identity"),
         ]:
             with self.subTest(layer=layer, rule=rule):
                 self.model(name)
@@ -118,7 +121,7 @@ class GenericRuntimeTests(unittest.TestCase):
         with self.assertRaises(QualityError) as conflict:
             self.run_source(self.csv)
         self.assertEqual(conflict.exception.diagnostic["rule"], "key_conflict")
-        self.assertEqual(self.read("SELECT * FROM published_inventory"), [("k1", True, 2)])
+        self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
 
     def test_declared_dependency_applies_inside_cte_and_to_the_whole_statement(self):
         for sql in (
@@ -141,14 +144,14 @@ class GenericRuntimeTests(unittest.TestCase):
             con.commit()
             self.run_source(source)
             self.run_source(source)
-            self.assertEqual(self.read("SELECT * FROM published_sensors"), [("k1", True, 2)])
+            self.assertEqual(self.read("SELECT * FROM refined_sensors"), [("k1", True, 2)])
             self.assertEqual(self.read("SELECT count(*) FROM raw_sensors"), [(2,)])
             con.execute("INSERT INTO devices VALUES (?, 'other', 1)", [b"invalid"])
             con.commit()
             with self.assertRaises(InputError):
                 self.run_source(source)
-            self.assertEqual(self.read("SELECT count(*) FROM landed_sensors"), [(3,)])
-            self.assertEqual(self.read("SELECT * FROM published_sensors"), [("k1", True, 2)])
+            self.assertEqual(self.read("SELECT count(*) FROM watermark_state.deliveries WHERE product='sensors'"), [(3,)])
+            self.assertEqual(self.read("SELECT * FROM refined_sensors"), [("k1", True, 2)])
         finally:
             con.close()
 
@@ -161,7 +164,7 @@ class GenericRuntimeTests(unittest.TestCase):
         self.run_source(source)
         self.run_source(source)
         self.assertEqual(self.read("SELECT count(*) FROM raw_events"), [(4,)])
-        self.assertEqual(self.read("SELECT * FROM published_events"), [("k1", True, 2)])
+        self.assertEqual(self.read("SELECT * FROM refined_events"), [("k1", True, 2)])
         source.write_text('{"message_id":"","data":{}}\n')
         with self.assertRaises(InputError):
             self.run_source(source)

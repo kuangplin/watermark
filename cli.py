@@ -8,7 +8,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from controller import jobs, runner
-from harness import contracts, layout, product_layout
+from harness import contracts
+from pipelines.common import product_layout
 from harness.metadata import yaml_text
 from harness.telemetry import journal_for, read_events, summaries
 
@@ -56,8 +57,7 @@ def register(root, name, source):
             if (prior != data or list(prior["columns"]) != list(data["columns"]) or
                     list(prior["output"]["columns"]) != list(data["output"]["columns"])):
                 raise ValueError("Different contract already registered. Review and version the change explicitly.")
-        reader = product_layout.read_files if data["version"] == 2 else layout.read_artifacts
-        support = reader(root, data, initialize=True)
+        support = product_layout.read_files(root, data, initialize=True)
         if not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
             jobs.atomic(dest, content)
@@ -70,6 +70,9 @@ def parser():
     p.add_argument("--workspace", type=Path, default=APP)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
+    status = sub.add_parser("feed-status", help="Read the last incremental poll and durable cursor")
+    status.add_argument("name")
+    status.add_argument("--database", type=Path, required=True)
     for command in ("create", "build", "run", "verify", "ingest", "check"):
         cmd = sub.add_parser(command)
         if command == "check":
@@ -140,14 +143,18 @@ def investigate(root, args):
 
 def main():
     from harness.acceptance import verify
-    from harness.pipeline import load_queries, run_delivery
-    from harness.standards import python_check, sql_check
+    from harness.pipeline import run_delivery
+    from harness.standards import product_check, python_check
     args = parser().parse_args()
     root = args.workspace.expanduser().resolve()
     if getattr(args, "name", None):
         contracts.identifier(args.name)
     if args.cmd in ("runs", "logs"):
         investigate(root, args)
+        return 0
+    if args.cmd == "feed-status":
+        from pipelines.common.incremental import incremental_status
+        emit(incremental_status(args.database.resolve(), args.name))
         return 0
     if args.cmd == "list":
         emit({"pipelines": names(root)})
@@ -207,12 +214,7 @@ def main():
             issues = python_check(APP)
             selected = [args.name] if args.name else names(root)
             for name in selected:
-                contract = contracts.load_contract(root, name)
-                issues.extend(sql_check(root, contract))
-                try:
-                    load_queries(root, contract)
-                except (FileNotFoundError, ValueError) as exc:
-                    issues.append({"tool": "dependency_check", "pipeline": name, "message": str(exc)})
+                issues.extend(product_check(root, name))
             emit({"passed": not issues, "pipelines": selected, "diagnostics": issues})
             return int(bool(issues))
         contract = contracts.load_contract(root, args.name)

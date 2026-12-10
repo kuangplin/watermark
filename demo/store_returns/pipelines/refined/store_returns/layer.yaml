@@ -1,0 +1,26 @@
+version: 2
+pipeline: store_returns
+layer: refined
+relation: refined_store_returns
+input: trusted_store_returns
+dag_id: store_returns_refined
+schedule:
+  upstream_dag: store_returns_trusted
+  'on': success
+schema:
+  store:
+    type: VARCHAR
+    required: true
+  product:
+    type: VARCHAR
+    required: true
+  total_units:
+    type: BIGINT
+    required: true
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql
+custom_checks:
+- name: reconcile_returned_units
+  sql: checks/reconcile_returned_units.sql

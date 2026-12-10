@@ -1,4 +1,4 @@
-"""Exercise YAML authoring and legacy discovery at the pipeline metadata boundary."""
+"""Exercise YAML authoring and file discovery at the pipeline metadata boundary."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -23,11 +23,11 @@ class MetadataTests(unittest.TestCase):
             stem = Path(tmp) / "contract"
             self.assertEqual(resolve_file(stem), stem.with_suffix(".yaml"))
             for suffix in (".yml", ".json"):
-                legacy = stem.with_suffix(suffix)
-                legacy.touch()
-                self.assertEqual(resolve_file(stem), legacy)
+                alternate = stem.with_suffix(suffix)
+                alternate.touch()
+                self.assertEqual(resolve_file(stem), alternate)
                 stem.with_suffix(".yaml").touch()
                 with self.assertRaisesRegex(ValueError, "Multiple"):
                     resolve_file(stem)
-                legacy.unlink()
+                alternate.unlink()
                 stem.with_suffix(".yaml").unlink()

@@ -81,11 +81,11 @@ main.airflow-expanded #airflow-viewport{--airflow-scale:1}
 #tree-toggle{margin-left:auto;background:var(--control);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:4px 8px;cursor:pointer;font:12px var(--mono)}
 #tree-divider{background:var(--rail);cursor:col-resize;touch-action:none;user-select:none}
 #tree-divider:hover,#tree-divider:focus-visible,#tree-divider.dragging{background:var(--mint)}
-#table-picker{position:relative;min-width:0;font:12px var(--mono)}
-#table-choice{padding:5px 8px;background:var(--control);border:1px solid var(--line);border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
-#table-list{position:absolute;z-index:5;top:100%;left:0;padding:4px;background:var(--rail);border:1px solid var(--line);border-radius:4px;box-shadow:0 5px 16px #0006;max-height:min(230px,24vh);overflow:auto;min-width:100%}
-#table-list button{display:block;width:100%;padding:7px 12px;border:0;text-align:left;background:transparent;color:var(--ink);cursor:pointer}
-#table-list button:hover,#table-list button:focus-visible,#table-list button[aria-current=true]{background:#244036;color:#bdf4dc}
+#inspectors .inspector-choice{min-width:0;max-width:min(100%,32ch);height:28px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:3px 23px 3px 8px;background:var(--control);position:relative}
+.inspector-choice::after{content:'▾';position:absolute;right:6px;color:var(--muted)}
+.inspector-options{position:fixed;inset:auto;margin:0;padding:4px;width:max-content;max-width:calc(100vw - 8px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--rail);border:1px solid var(--line);border-radius:4px;box-shadow:0 5px 16px #0006}
+.controls .inspector-options button{display:block;width:100%;padding:6px 10px;border:0;text-align:left;overflow-wrap:anywhere;background:transparent;cursor:pointer}
+.inspector-options button:is(:hover,:focus-visible,[aria-current=true]){background:#244036;color:#bdf4dc}
 #plan-toggle,#work-plan button{border:1px solid var(--line);background:var(--control);color:var(--ink);border-radius:4px;padding:5px 9px;font:12px var(--mono);cursor:pointer}
 #plan-toggle{margin-left:auto}header #refresh{margin-left:0}
 #work-plan{position:fixed;z-index:20;top:60px;right:8px;width:max-content;min-width:min(17rem,calc(100vw - 16px));max-width:min(39rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 35px #0007;background:var(--pane);border:1px solid #4b5d56;border-radius:6px}
@@ -128,3 +128,28 @@ main.airflow-expanded #airflow-viewport{--airflow-scale:1}
 .stage-row .entry{padding-left:24px;background:var(--rail)}
 .stage-row .entry a{grid-column:2;color:var(--mint);width:fit-content}
 .event-stream summary{color:var(--muted)}
+.inline-task-logs{grid-column:1/-1;min-width:0}.inline-task-logs pre{max-height:32vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:8px}
+.stage-row .entry > .entry{grid-column:1/-1}
+.task-records{max-height:40vh;overflow:auto;min-width:0}
+.task-records h4{position:sticky;top:0;background:var(--rail);padding:6px 8px;margin:0;border-bottom:1px solid var(--line);color:var(--ink)}
+.log-record summary{display:grid;grid-template-columns:max-content 5ch minmax(0,1fr);gap:8px;padding:5px 8px;border-bottom:1px solid var(--hair);align-items:baseline}
+.log-record summary span{overflow-wrap:anywhere}.log-record summary b{font-size:10px;color:#8ec6df}
+.log-record b[data-level=ERROR],.log-record b[data-level=CRITICAL]{color:#ffa99d}.log-record b[data-level=WARNING]{color:#e5bf78}
+.log-key{color:#93c8ed}.log-string{color:#abdab1}.log-literal{color:#ebbe87}
+
+/* Source and warehouse share the upper observation quadrant. Each table scrolls independently. */
+#inspectors{display:grid;min-height:0;min-width:0;grid-template-rows:minmax(0,var(--source-share,50%)) 6px minmax(0,1fr)}
+#inspectors .panel{min-height:0}
+#inspectors .controls{flex-wrap:wrap;gap:5px}
+#inspectors .panelhead{min-height:30px;height:auto;padding-block:4px}
+#source-inspector select{min-width:0;max-width:100%}
+#input-data:has(>table){padding:0}
+.preview-limit{display:block;color:var(--muted);font:11px var(--mono);padding:5px 12px}
+#inspector-divider{cursor:row-resize;touch-action:none;background:var(--ground)}
+#inspector-divider:hover,#inspector-divider:focus-visible{background:var(--mint)}
+@media(max-width:760px){#observations{grid-template-rows:minmax(450px,75vh) minmax(220px,42vh)}}
+
+#work-plan:has(#plan-resize){min-width:min(240px,calc(100vw - 16px));box-sizing:border-box}
+#work-plan[style*="width:"]{max-width:calc(100vw - 16px)}
+#work-plan .plan-content{padding-bottom:24px;scrollbar-gutter:stable}
+#work-plan #plan-resize{position:absolute;right:0;bottom:0;width:20px;height:20px;padding:0;border:0;background:var(--pane);color:var(--muted);cursor:nwse-resize;touch-action:none}

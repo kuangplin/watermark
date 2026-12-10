@@ -1,0 +1,98 @@
+"""Verify layer-owned quality declarations and their archived SQL inputs."""
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from harness.contracts import read_contract, validate
+from harness.metadata import parse_yaml, yaml_text
+from pipelines.common.product_layout import (
+    custom_check_paths, effective_layer_sql, generated_files, layer_checks, layer_schema, read_files,
+)
+from tests.product_fixture import write_product
+
+
+EQUIPMENT = Path(__file__).resolve().parents[1] / "demo/equipment/contracts/equipment/contract.yaml"
+
+
+class QualityMetadataTests(unittest.TestCase):
+    def setUp(self):
+        self.contract = read_contract(EQUIPMENT)
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        write_product(self.root, self.contract)
+        self.folder = self.root / "pipelines/raw/equipment"
+        self.layer = self.folder / "layer.yaml"
+        self.metadata = parse_yaml(self.layer.read_text())
+
+    def bundle(self):
+        self.layer.write_text(yaml_text(self.metadata))
+        return read_files(self.root, self.contract, require_models=False)
+
+    def test_legacy_defaults_and_nullable_field_keep_original_sql_bytes(self):
+        default = self.metadata.pop("schema")
+        self.assertEqual(layer_schema(self.contract, "raw", self.metadata), default)
+        legacy = self.bundle()
+        self.assertEqual(legacy[str(self.layer.relative_to(self.root))], self.layer.read_text())
+        default["temperature"]["required"] = False
+        self.metadata["schema"] = default
+        self.bundle()
+        ddl = (self.folder / "ddl.sql").read_text()
+        check = (self.folder / "checks.sql").read_text()
+        actual = effective_layer_sql(self.contract, "raw", self.metadata, ddl, check)
+        self.assertIn('"temperature" BIGINT NOT NULL', ddl)
+        self.assertNotIn('"temperature" BIGINT NOT NULL', actual[0])
+        self.assertNotIn('"temperature" IS NULL', actual[1])
+        derived = generated_files(self.contract, {"raw": default})
+        for filename, text in zip(("ddl.sql", "checks.sql"), actual):
+            self.assertEqual(derived[f"pipelines/raw/equipment/{filename}"], text)
+            (self.folder / filename).write_text(text)
+        self.bundle()
+        (self.folder / "checks.sql").write_text("SELECT 0")
+        with self.assertRaisesRegex(ValueError, "checks.sql"):
+            self.bundle()
+
+    def test_incomplete_or_contract_changing_schemas_fail(self):
+        for column, field in (("site", {"type": "DATE", "required": True}),
+                              ("site", {"type": "VARCHAR", "required": 1}),
+                              ("reading_id", {"type": "VARCHAR", "required": False})):
+            with self.subTest(field=field):
+                schema = {**self.metadata["schema"], column: field}
+                with self.assertRaises(ValueError):
+                    layer_schema(self.contract, "raw", {"schema": schema})
+        del self.metadata["schema"]["site"]
+        with self.assertRaisesRegex(ValueError, "missing.*site"):
+            self.bundle()
+
+    def test_custom_sql_is_archived_verbatim_and_cannot_be_redirected(self):
+        self.metadata["custom_checks"] = [{"name": "positive", "sql": "checks/range.sql"}]
+        sql = self.folder / "checks/range.sql"
+        with self.assertRaisesRegex(ValueError, "Missing.*range.sql"):
+            self.bundle()
+        sql.parent.mkdir()
+        data = b"SELECT *\r\nFROM raw_equipment WHERE temperature < 0;\r\n"
+        sql.write_bytes(data)
+        files = self.bundle()
+        relative = str(sql.relative_to(self.root))
+        self.assertEqual(custom_check_paths(self.contract, files), {relative})
+        self.assertEqual(files[relative].encode(), data)
+        sql.unlink()
+        sql.symlink_to(self.folder / "checks.sql")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            self.bundle()
+
+    def test_custom_paths_names_and_shape_are_validated(self):
+        rule = {"name": "range_ok", "sql": "checks/range.sql"}
+        for rules in (None, [rule, rule], [rule, {**rule, "name": "another"}],
+                      [{**rule, "name": "schema_type_site"}], [{**rule, "sql": "checks/../checks.sql"}],
+                      [{**rule, "sql": "/checks/range.sql"}], [{"name": "range_ok"}]):
+            with self.subTest(rules=rules), self.assertRaises(ValueError):
+                layer_checks({"custom_checks": rules})
+
+    def test_contract_examples_can_include_only_nonkey_nulls(self):
+        row = self.contract["cases"][0]["deliveries"][0][0]
+        row[-1] = None
+        validate(self.contract)
+        row[0] = None
+        with self.assertRaisesRegex(ValueError, "reading_id"):
+            validate(self.contract)

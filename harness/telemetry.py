@@ -52,6 +52,28 @@ class DeliveryTrace:
             print(f"Pipeline trace unavailable for {self.id}: {type(exc).__name__}", file=sys.stderr)
 
     @contextmanager
+    def operation(self, name):
+        """Record work within the stage without changing its attempt identity."""
+        started = time.monotonic()
+        self.mark("operation_started", operation=name)
+        facts = {}
+        state = "interrupted"
+        try:
+            yield facts
+        except Exception as exc:
+            facts.update(getattr(exc, "diagnostic", {}), error_type=type(exc).__name__)
+            state = "failed"
+            raise
+        else:
+            state = "completed"
+        finally:
+            duration = round((time.monotonic() - started) * 1000, 2)
+            self.mark("operation_" + state, operation=name, duration_ms=duration, **facts)
+            if self.context.get("airflow"):
+                print(json.dumps(dict(stage=self.stage, operation=name, status=state,
+                                      duration_ms=duration, **facts)), file=sys.stderr, flush=True)
+
+    @contextmanager
     def step(self, stage):
         self.stage = stage
         start = time.monotonic()

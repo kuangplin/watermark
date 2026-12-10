@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from adapters.duckdb_analytics import connect, reconcile_publication
-from factory_core.execution import QualityError
-from harness.product_runtime import run_stage
+from pipelines.common.errors import QualityError
+from pipelines.common.product_runtime import run_stage
 from harness.telemetry import journal_for, read_events, summaries
 
 
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHILD_STAGE = """
 import json, os, sys
 from pathlib import Path
-from harness.product_runtime import run_stage
+from pipelines.common.product_runtime import run_stage
 work = Path(sys.argv[1])
 run_stage(work, json.loads(sys.argv[2]), work/'warehouse.duckdb', sys.argv[3], 'A', 'one',
           work/'source.csv', before_commit=(lambda: os._exit(79)) if sys.argv[4] == 'crash' else None)
@@ -57,6 +57,19 @@ class ProductRuntimeTests(unittest.TestCase):
     def query(self, sql):
         with connect(self.db) as con:
             return con.execute(sql).fetchall()
+
+    def test_trusted_conflict_identifies_failing_operation(self):
+        self.source.write_text("device,reading\nx,11\nx,12\n")
+        run = self.stage("raw")["run"]
+        with self.assertRaises(QualityError):
+            self.stage("trusted")
+        events = read_events(journal_for(self.db), run)
+        failure, = [e for e in events if e["event"] == "operation_failed"]
+        self.assertEqual((failure["stage"], failure["operation"], failure["rule"],
+                          failure["expected"], failure["actual"]),
+                         ("trusted", "Check immutable keys and snapshot facts", "key_conflict", 0, 1))
+        self.assertFalse(any(e["stage"] == "trusted" and e.get("operation") == "Commit checked layer"
+                             for e in events))
 
     def test_independent_delivery_snapshots_and_out_of_order_retries(self):
         first = self.stage("raw")

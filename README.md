@@ -28,18 +28,14 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 ├── pipe                      Shell entry point that starts cli.py with the checkout’s Python
 ├── cli.py                    Parses pipeline commands and calls the controller or harness
 ├── controller/               Build jobs, candidate snapshots, receipts, and installation
-├── factory_core/             Delivery sequence and the interfaces it requires
 ├── adapters/                 Source readers, DuckDB implementation, and coding workers
 ├── harness/                  Contract checks, acceptance cases, runtime wiring, and telemetry
-├── examples/golden/
-│   ├── equipment/            Worked three-layer data product and CSV
-│   └── sales/                Worked contract and CSV
+├── demo/equipment/           Worked product, source, setup and scheduled proof
 ├── watermark                 Local Watermark launcher
+├── pipelines/common/         Shared layer definitions, execution and scheduling
 ├── environment/
 │   ├── Dockerfile            Runtime image
-│   ├── product_dags.py       Shared Airflow task and trigger construction
 │   ├── plugins/              Connect the native Airflow pane to delivery logs
-│   ├── legacy_delivery.py    Deprecated DAG for previously bound runs
 │   ├── versions.env          Pinned runtime versions
 │   └── …                     Startup and scheduled-delivery checks
 ├── scripts/                  Mac runtime installer
@@ -70,7 +66,7 @@ Each layer directory contains `layer.yaml`, `dag.py`, `ddl.sql`, `transform.sql`
 
 The `create` command deterministically validates and registers the approved contract. The `build` command verifies the current SQL and can invoke a coding worker to write or repair the models using verifier feedback. It installs the SQL once the independent verifier accepts the candidate.
 
-Start at the [equipment manifest](examples/golden/equipment/pipelines/manifests/equipment.yaml) to see how a contract connects its DAG, table DDL, checks, and transformations. The index resolves layer metadata from the workspace. Each layer resolves its DAG, DDL, transformation and checks within its own directory. The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
+Start at the [equipment manifest](demo/equipment/pipelines/manifests/equipment.yaml) to see how a contract connects its DAG, table DDL, checks, and transformations. The index resolves layer metadata from the workspace. Each layer resolves its DAG, DDL, transformation and checks within its own directory. The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
 
 ## Build and use the equipment example
 
@@ -83,15 +79,15 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 work=$(mktemp -d)
 ./pipe --workspace "$work" list
-./pipe --workspace "$work" build equipment --contract examples/golden/equipment/contracts/equipment/contract.yaml
+./pipe --workspace "$work" build equipment --contract demo/equipment/contracts/equipment/contract.yaml
 ```
 
 The build waits for the job and applies its SQL on acceptance. Keep the job ID from its output. The example publishes a count and peak temperature in °C per site. Ingest the equipment file twice to see how the approved key handles replay.
 
 ```sh
 db="$work/equipment.duckdb"
-./pipe --workspace "$work" ingest equipment examples/golden/equipment/input.csv "$db"
-./pipe --workspace "$work" ingest equipment examples/golden/equipment/input.csv "$db"
+./pipe --workspace "$work" ingest equipment demo/equipment/input.csv "$db"
+./pipe --workspace "$work" ingest equipment demo/equipment/input.csv "$db"
 .venv/bin/python - "$db" <<'PY'
 import sys
 import duckdb
@@ -104,9 +100,13 @@ PY
 
 After both deliveries, north still has two readings and a peak of 12. South has one reading and a peak of −1. Each `ingest` returns its own delivery ID. Use `logs equipment --database "$db" --run DELIVERY_ID` with the same `./pipe --workspace "$work"` prefix to see that delivery's stage events.
 
+## Hourly store returns example
+
+The [store returns walkthrough](demo/store_returns/README.md) uses a transactional SQLite change feed. Follow a correction through raw, trusted, and refined, then use `./watermark verify store_returns` to trace a scheduled delivery through its DuckDB commit.
+
 ## Build your own pipeline
 
-Choose the source adapter and table if applicable, define the input and output keys, then give the expected rows for representative deliveries. Start with the [contract format](docs/contracts.md). The [intake skill](.agents/skills/pipeline-intake/SKILL.md) guides a conversation agent through ambiguous business decisions. `examples/golden/` contains optional worked contracts and data.
+Choose the source adapter and table if applicable, define the input and output keys, then give the expected rows for representative deliveries. Start with the [contract format](docs/contracts.md). The [intake skill](.agents/skills/pipeline-intake/SKILL.md) guides a conversation agent through ambiguous business decisions. `demo/` contains optional worked contracts and data.
 
 Use `build NAME --contract FILE` for the complete flow. To run in the background and control when the verified SQL is applied, use the commands below. Replace `NAME`, `FILE`, and `JOB` with your contract ID, contract path, and the ID returned by `run`.
 
@@ -120,6 +120,15 @@ Use `build NAME --contract FILE` for the complete flow. To run in the background
 The budget counts model turns. Apply after `status` reports `accepted`. A `needs_input` job shows the question to take to the owner. Use `resume JOB --answer 'agreed clarification'` for an answer within the existing contract. `resume JOB` restarts an interrupted worker. A change of business meaning calls for an updated contract, approval and a new job. Use `--workspace DIR` before the subcommand on every invocation for that workspace.
 
 ## Checks and evidence
+
+For agent and human contributors, activate the repository hook after installing the host dependencies:
+
+```sh
+./scripts/install-git-hooks
+./scripts/check-staged
+```
+
+Edit-time checks use the working tree. Git checks the staged snapshot, the independent verifier checks the proposed build, and delivery checks the actual rows. See the [four feedback gates](docs/verification.md#four-moments-for-feedback).
 
 ```sh
 ./pipe --workspace "$work" check equipment
@@ -141,7 +150,7 @@ Codex is the default adapter. Both `build` and `run` also accept a local executa
 | Prepare a CSV file, SQLite snapshot or simulated Pub/Sub delivery | [Local source formats and replay behavior](docs/sources.md) |
 | Install from a clean checkout, follow a job, diagnose data or recover an interrupted application | [Operations runbook](docs/operations.md) |
 | Understand the acceptance cases, seed, evidence and receipt limits | [Verification guide](docs/verification.md) |
-| Trace a transaction or implement a new reader, warehouse or trace sink | [Architecture and extension walkthrough](docs/architecture.md) |
+| Trace a delivery or extend a source, warehouse or worker | [Architecture and extension walkthrough](docs/architecture.md) |
 | Connect another model or local executable | [Worker protocol](docs/worker.md) |
 
 ## Browse the source
@@ -153,5 +162,7 @@ Start the read-only Watermark Console from the checkout with the workspace and D
 ```
 
 Open the printed localhost address. The left pane browses the current factory source and the chosen workspace's contracts and installed SQL. Markdown opens as a formatted document. Select a table in the upper-right DuckDB pane to page through its rows. The lower-right activity pane follows deliveries or coding jobs. Select a specific run to hold that selection while new events arrive. Data and activity refresh every four seconds while the tab is visible. Use Refresh to reload the source tree and selected file too.
+
+The upper-right quadrant stacks the source inspector above DuckDB. Choose a scheduled product to see its verified CSV or NDJSON input, or select a table in its live SQLite feed. The horizontal divider supports dragging and arrow keys. Each inspector keeps its own selection as data refreshes. To inspect an additional local file, pass `--source /path/to/input.csv` or `--source /path/to/store.sqlite` when starting the standalone console. Repeat the option for multiple sources. Previews show up to 40 rows and 48 columns.
 
 For binary columns, DuckDB returns byte lengths to the viewer. The preview displays those lengths without copying payloads into Python. Delivery status in the viewer uses the same DuckDB commit-marker check as the CLI. The viewer opens brief read-only connections. A database in use by a writer can temporarily be unavailable. The delivery journal defaults to the SQLite companion file next to the database. Pass `--journal FILE` for a custom location, and use the same `PIPE_STATE_DIR` as the build to see its jobs and receipts. The viewer binds to loopback and its table browser reads up to 40 rows per page.

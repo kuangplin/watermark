@@ -7,12 +7,16 @@
   const list = document.getElementById('plan-steps');
   const labels = {' ': 'Planned', '~': 'Working', '!': 'Blocked', 'x': 'Verified'};
   const storageKey = 'watermark.workPlan';
-  let state = {open: false, x: 1, y: 0.12};
+  let state = {open: true, x: 1, y: 0.12};
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) state = saved;
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) state = {...saved, open: true};
   } catch { /* The panel also works with storage disabled. */ }
 
+  if (state.width > 0 && state.height > 0) {
+    panel.style.width = state.width + 'px';
+    panel.style.height = state.height + 'px';
+  }
   function save() {
     try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* session only */ }
   }
@@ -45,6 +49,32 @@
     if (e.key !== 'Escape') return;
     if (CSS.supports('selector(select:open)') && panel.querySelector('select:open')) return;
     setOpen(false);
+  };
+  const resize = document.getElementById('plan-resize');
+  let resizeOrigin;
+  function sizePlan(origin, width, height) {
+    state.width = Math.min(innerWidth - origin.left - 8, Math.max(240, width));
+    state.height = Math.min(innerHeight - origin.top - 8, Math.max(128, height));
+    panel.style.width = state.width + 'px';
+    panel.style.height = state.height + 'px';
+    position(origin.left, origin.top);
+  }
+  resize.onpointerdown = event => {
+    if (event.button !== 0) return;
+    resizeOrigin = panel.getBoundingClientRect();
+    resize.setPointerCapture(event.pointerId);
+  };
+  resize.onpointermove = event => {
+    if (resizeOrigin) sizePlan(resizeOrigin, event.clientX - resizeOrigin.left + 6, event.clientY - resizeOrigin.top + 6);
+  };
+  resize.onlostpointercapture = () => { resizeOrigin = null; save(); };
+  resize.onkeydown = event => {
+    const delta = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    sizePlan(rect, rect.width + delta[0], rect.height + delta[1]);
+    save();
   };
   let drag;
   move.onpointerdown = e => {
@@ -99,11 +129,13 @@
         .map(entry => entry.path.split('/').pop().slice(0, -3));
       const key = JSON.stringify(names);
       if (key !== optionsKey) {
+        if (names.length) { state.open = true; place(); }
         choice.replaceChildren(new Option('Choose a work plan', ''), ...names.map(name => new Option(name, name)));
         optionsKey = key;
       }
       let selected = new URL(location.href).searchParams.get('plan');
-      if (!selected && names.length === 1) {
+      if (!names.includes(selected) && names.length === 1) {
+        if (selected) selectPlan(null);
         selected = names[0];
       }
       const exists = names.includes(selected);

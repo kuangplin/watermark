@@ -8,11 +8,15 @@ A delivery is one file or one consistent table snapshot submitted through `inges
 | SQLite | A local SQLite database and an ordinary table named in the contract | A logical snapshot of the selected table | Opens a read-only transaction and reads every row. A database path, table name, snapshot and source key have distinct meanings. Missing tables and views cannot be captured as table deliveries. |
 | Simulated Pub/Sub | UTF-8 NDJSON with one envelope per line | Original bytes | Each envelope has a nonempty string message ID and a data object. Transport retries can have a different message ID for the same business fact. There is no network broker, acknowledgement or subscription cursor. |
 
-A captured delivery goes into `landed_<id>`. Once decoding and type checks succeed, the entire batch appends to `raw_<id>`; a bad row rolls back that raw batch. Trusted identity and publication checks happen afterward. A typed event that conflicts with the same immutable key can be retained in raw while the last successful publication remains visible. After a conflict, further retries against that history still encounter the conflict.
+The raw stage retains the captured payload in `watermark_state.deliveries`. Once decoding and type checks succeed, the entire batch appends to `raw_<id>`. A bad row rolls back that raw batch. Trusted identity and publication checks happen afterward. A typed event that conflicts with the same immutable key can be retained in raw while the last successful publication remains visible. After a conflict, further retries against that history still encounter the conflict.
+
+## Scheduled incremental SQLite sources
+
+The [store returns example](../demo/store_returns/README.md) captures changes from the store's transactional outbox each hour. The source owns current records, change IDs and log retention. Watermark opens the source read-only, freezes a batch for the delivery, and acknowledges its high cursor after raw commits. A replay uses the frozen batch. An empty successful poll records the cursor, while an unavailable source records a failure. An expired consumer cursor requires reconciliation with the source owner.
 
 ## Try each source with the same business rule
 
-The [equipment CSV](../examples/golden/equipment/input.csv) contains two north readings of 12 °C and one south reading of −1 °C. The two north readings have distinct IDs. The [approved contract](../examples/golden/equipment/contracts/equipment/contract.yaml) defines the same result regardless of source encoding. The snippet below creates equivalent SQLite and simulated Pub/Sub inputs and selects the corresponding adapter in two copies of the contract. Run from the factory checkout.
+The [equipment CSV](../demo/equipment/input.csv) contains two north readings of 12 °C and one south reading of −1 °C. The two north readings have distinct IDs. The [approved contract](../demo/equipment/contracts/equipment/contract.yaml) defines the same result regardless of source encoding. The snippet below creates equivalent SQLite and simulated Pub/Sub inputs and selects the corresponding adapter in two copies of the contract. Run from the factory checkout.
 
 ```sh
 work=$(mktemp -d)
@@ -27,7 +31,7 @@ import sys
 from pathlib import Path
 
 folder = Path(sys.argv[1])
-example = Path("examples/golden/equipment")
+example = Path("demo/equipment")
 contract = read_contract(example / "contracts/equipment/contract.yaml")
 with (example / "input.csv").open(newline="") as stream:
     readings = list(csv.DictReader(stream))

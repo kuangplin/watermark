@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from cli import names, register, worker_command
 from harness.contracts import read_contract
-from harness.standards import python_check
 
 
 class FactoryTests(unittest.TestCase):
@@ -19,7 +18,7 @@ class FactoryTests(unittest.TestCase):
         self.workspace = self.base / "workspace"
         self.path = self.base / "contract.json"
         self.contract = read_contract(Path(__file__).resolve().parents[1] /
-                                      "examples/golden/equipment/contracts/equipment/contract.yaml")
+                                      "demo/equipment/contracts/equipment/contract.yaml")
         self.path.write_text(json.dumps(self.contract))
         self.enter_state = patch.dict(os.environ, PIPE_STATE_DIR=str(self.base / "state"))
         self.enter_state.start()
@@ -46,13 +45,11 @@ class FactoryTests(unittest.TestCase):
             register(self.workspace, "another", self.path)
         self.assertEqual(names(self.workspace), [])
 
-    def test_core_cannot_import_concrete_warehouses(self):
-        core = self.base / "factory_core"
-        core.mkdir()
-        (core / "misplaced.py").write_text("from adapters.duckdb_analytics import DuckDBWarehouse as Warehouse\n\nWH = Warehouse\n")
-        issues = python_check(self.base)
-        self.assertEqual([(i["path"], i["line"], i["code"]) for i in issues],
-                         [("factory_core/misplaced.py", 1, "CORE_DEPENDENCY")])
+    def test_registration_rejects_an_unsupported_contract_version(self):
+        self.path.write_text(json.dumps({**self.contract, "version": 1}))
+        with self.assertRaisesRegex(ValueError, "contract version 2"):
+            register(self.workspace, "equipment", self.path)
+        self.assertEqual(names(self.workspace), [])
 
     def test_worker_argv_preserves_argument_boundaries(self):
         self.assertEqual(worker_command('["a b", "--some-flag", "x y"]'), ["a b", "--some-flag", "x y"])

@@ -1,31 +1,58 @@
 # Pipeline contracts
 
-An approved contract defines the meaning of a source row, what one result row represents and worked examples of the expected result. Start with the [equipment contract](../examples/golden/equipment/contracts/equipment/contract.yaml). Register it under its own ID in an empty workspace. Version 2 registers a raw, trusted and refined product for each pipeline. The refined table contains the agreed result.
+An approved contract defines the meaning of a source row, what one result row represents and worked examples of the expected result. Start with the [equipment contract](../demo/equipment/contracts/equipment/contract.yaml). Register it under its own ID in an empty workspace. Version 2 registers a raw, trusted and refined product for each pipeline. The refined table contains the agreed result.
 
 | Field | Meaning |
 |---|---|
 | `version`, `id` | Use integer 2 for a layer product and a unique lowercase identifier of at most 63 characters, beginning with a letter. Single underscores can separate groups of letters and digits. |
 | `source` | Choose `{"kind":"csv"}`, `{"kind":"sqlite","table":"readings"}` or `{"kind":"pubsub"}`. |
-| `columns`, `key` | Ordered input columns and a nonempty list of fields identifying one immutable source fact. Repeated identical facts collapse in trusted. Different values for the same key hold publication. |
+| `columns`, `key` | Ordered input columns and a nonempty list of fields identifying one source fact. With the default immutable policy, repeated identical facts collapse in trusted. Different values for the same key hold publication. |
 | `intent` | Describe the measure, units, filters, grouping and interpretation of empty inputs in language a reviewer can check. |
 | `output.columns`, `output.key` | Ordered result fields and the combination identifying one output row. The runtime checks schema, required values and grain. |
 | `cases` | Each named case starts with a fresh database. Supply one or more `deliveries` of positional rows and the independently agreed final `expected` rows. Input and output positions follow their respective column declaration order. Expected row ordering is immaterial. |
 
 Author contracts and manifests in YAML. Each listed field is required. Use integer literals for BIGINT and true or false for BOOLEAN. Quote ISO dates, numeric-looking strings, and strings such as "yes" or "on" to preserve their text type. Comments are welcome. Duplicate mapping keys and YAML aliases fail validation. Existing JSON contracts and manifests remain readable. New registrations write YAML. A workspace must contain a single definition for each contract and manifest. Empty text is a value. Source headers must match the declared field names. CSV and SQLite map by column name. Each simulated Pub/Sub line contains a nonempty string `message_id` and a `data` object with the input fields. Transport message IDs can change across redeliveries, so identity comes from the contract key.
 
+The optional `corrections` mapping names the revision and update-time columns. Trusted chooses the highest revision per key and uses the latest source update time to break ties. Different payloads tied on both fields reject the delivery. The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) includes exact output examples and named rejection cases. Its optional `schedule` selects hourly UTC capture.
+
 ## Find and edit a version 2 product
 
-Start at `pipelines/manifests/NAME.yaml`. Its contract and layer paths resolve from the workspace root. Each layer’s `layer.yaml` names its physical relation, input relation, Airflow DAG ID, schedule, and four adjacent files. File references inside `layer.yaml` resolve from its own directory. The [equipment index](../examples/golden/equipment/pipelines/manifests/equipment.yaml) and [trusted product](../examples/golden/equipment/pipelines/trusted/equipment/layer.yaml) show both levels.
+Start at `pipelines/manifests/NAME.yaml`. Its contract and layer paths resolve from the workspace root. Each layer’s `layer.yaml` names its physical relation, input relation, Airflow DAG ID, schedule, and four adjacent files. File references inside `layer.yaml` resolve from its own directory. The [equipment index](../demo/equipment/pipelines/manifests/equipment.yaml) and [trusted product](../demo/equipment/pipelines/trusted/equipment/layer.yaml) show both levels.
 
 | Layer folder | Input and transformation | Schedule |
 |---|---|---|
-| `pipelines/raw/NAME/` | Read typed `incoming_NAME` and append every occurrence to `raw_NAME`. The generated SELECT projects columns in input order. | Daily at midnight UTC |
-| `pipelines/trusted/NAME/` | Read `raw_NAME` and return one row per immutable input fact in `trusted_NAME`. | After successful raw processing |
+| `pipelines/raw/NAME/` | Read typed `incoming_NAME` and append every occurrence to `raw_NAME`. The generated SELECT projects columns in input order. | Contract schedule, default midnight UTC |
+| `pipelines/trusted/NAME/` | Read `raw_NAME` and return one accepted row per input key in `trusted_NAME`. | After successful raw processing |
 | `pipelines/refined/NAME/` | Read `trusted_NAME` and produce the approved keyed result in `refined_NAME`. | After successful trusted processing |
 
 Open a layer's `ddl.sql` for its table definition, `transform.sql` for its SELECT, `checks.sql` for the query returning failing rows, and `dag.py` for its Airflow entry point. Raw permits repeated deliveries. Trusted and refined checks also flag duplicate keys. Registration writes the factory definitions and the controller requests the trusted and refined transformations from the coding worker if they are missing. The verifier runs those two proposals together with the exact approved product files. A passing receipt allows the controller to install the transforms.
 
-Version 1 contracts keep the legacy model paths `pipelines/{trusted,refined,publish}/NAME.sql`, the shared ingestion DAG and the `published_NAME` result. A workspace’s registered version is part of its approved contract.
+### Layer quality rules
+
+In each layer’s `layer.yaml`, declare every column in `schema` using its contract name and type. Set `required: true` to reject nulls or `required: false` to allow them. The declared columns must still appear in the result, including nullable columns. The key columns are required. Existing products that omit the schema retain the all-required default.
+
+The optional `custom_checks` list accepts zero or more independently named checks. For example, these entries belong to the equipment refined layer:
+
+```yaml
+schema:
+  site: {type: VARCHAR, required: true}
+  reading_count: {type: BIGINT, required: true}
+  peak_temp: {type: BIGINT, required: true}
+custom_checks:
+  - name: positive_reading_count
+    sql: checks/positive_reading_count.sql
+```
+
+Write each rule as one read-only DuckDB SELECT returning the violating rows. This example flags a site summary with a nonpositive count:
+
+```sql
+SELECT site
+FROM refined_equipment
+WHERE reading_count < 1;
+```
+
+The query can read its own layer and its immediate predecessor for the bound delivery. A nonzero result fails the stage before commit. The named operation in Activity logs gives the violation count. Edit layer metadata and author SQL before starting a build so the independent verifier and scheduler pin the same rules. A changed rule requires fresh verification. Run `./pipe --workspace DIR check NAME` and `./pipe --workspace DIR verify NAME` to check the configured product.
+
 
 ## What the verifier can establish
 
@@ -44,3 +71,19 @@ Use examples that distinguish plausible implementations. For a maximum, include 
 The contract owns input identity and output grain. Source readers provide captured bytes and typed rows. Each version 2 product defines its own schema, SQL checks, transformation and schedule. The factory generates the raw transformation. The worker authors trusted and refined SQL. The local execution engine owns DuckDB transactions and the publication marker. The controller takes SQL proposals from the coding worker and delegates acceptance to a separate process using its approved bundle.
 
 The available adapters handle bounded local deliveries. A SQLite delivery is a full snapshot interpreted as additional immutable facts. A deletion from a later snapshot does not retract a previously received fact. A conflicting key stays in raw and holds subsequent publications. Updating facts, resolving conflicts, consuming a live broker, enforcing a lateness or freshness budget, and switching analytical databases require explicit extensions. Establish throughput and memory limits with representative data before relying on this path at a given scale.
+
+
+## Prove an expected rejection
+
+A contract may declare `rejections`. Each fixture names a passing case as its baseline, then supplies one typed delivery that should violate a named check at a specific layer. Choose data that can actually reach that rule. For example, a returns product with a trusted rule named `positive_quantity` might declare the following fixture, with rows in that product’s input column order.
+
+```yaml
+rejections:
+  - name: reject a negative return quantity
+    baseline: two distinct returns
+    delivery: [[Downtown, 103, -1]]
+    stage: trusted
+    check: positive_quantity
+```
+
+The verifier establishes the baseline report first. It confirms the named failure using the delivery journal, then checks the refined rows and publication markers still match the baseline. An unexpected success or a different failure fails acceptance.

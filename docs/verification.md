@@ -2,6 +2,23 @@
 
 A contract case is an acceptance test written as data. The owner supplies an ordered sequence of deliveries and the expected published rows after the final delivery. The harness creates temporary source files from those rows. Ordinary ingestion reads the file passed to the CLI. Changing an example CSV has no effect on verification unless the contract cases also change.
 
+## Four moments for feedback
+
+| Moment | Command or trigger | Evidence |
+|---|---|---|
+| While editing | `./pipe --workspace DIR check NAME` | Diagnostics against working files. Ruff checks Python. SQLFluff checks transform and custom check SQL. The product checker validates metadata, required files and allowed SQL dependencies. |
+| Before a Git commit | `./scripts/check-staged`, also invoked by the installed Git hook | Diagnostics against an isolated copy of the index. For example, staging a new rule in YAML while leaving its SQL untracked blocks the commit. Stage the missing dependency and retry. |
+| Before installing proposed SQL | Independent local verifier launched by the build controller | A receipt tied to the approved bundle and candidate, covering business examples, named rejection fixtures, replay, handoffs and recovery. |
+| On each delivery | CLI ingestion or an Airflow layer task | Schema and product rules run against the proposed rows. A failed rule rolls back the layer and records its name and stage in the journal. |
+
+After setting up the host Python environment, run `./scripts/install-git-hooks` once per clone. Git stores hook configuration locally. Use `./scripts/check-staged` to reproduce a hook failure with the index intact. After fixing the working copy, stage the correction before rerunning the hook. Verification and delivery run independently of Git.
+
+## Test-driven agent changes
+
+Start with an observable failure in a focused regression test or approved data case. Verify the failure names the behavior under change. Record the command and failure, implement the change, rerun the same case, and keep it green during refactoring. A passing test on the first run shows existing behavior; it does not demonstrate a repair. Git checks the staged files and cannot establish when a test was written.
+
+The product controller verifies the baseline candidate before proposing edits. A failed baseline produces a receipt for the worker. All attempts in the same job use the same replay seed. An unchanged SQL proposal consumes a worker turn and retains the original failure for the next attempt. When a repaired candidate passes, its receipt links the preceding failure by attempt, candidate and failed gate. For a missing model the initial failure can establish only that the module is missing. Approved row examples and named rejections exercise the business behavior once a complete candidate exists.
+
 ## Select the check
 
 | Question | Command from the repository root | Evidence |
@@ -21,10 +38,10 @@ During a build, the agent initially sees the missing-model receipt. It proposes 
 
 | Gate | What it enforces | First place to investigate |
 |---|---|---|
-| Repository Python and import boundaries | Ruff checks Python errors and selected conventions. The architecture check flags concrete adapter dependencies imported by the execution core. | The reported file, line, column and rule. |
+| Repository Python standards | Ruff checks Python errors and selected conventions. | The reported file, line, column and rule. |
 | SQL standards and graph | Pinned SQLFluff rules check the declared models. The planner requires one supported SELECT per stage, reading its immediate predecessor. | Model path, parser error or forbidden table/function. |
-| Retention, required types and identity | The raw batch is typed as declared. Counts and row values match all deliveries, including duplicates. Trusted facts match the distinct input rows at the agreed key. | The land/raw/trusted events and the failed quality rule. |
-| Business semantics and output grain | A fresh connection inspects the ordered column schema and keyed results in refined (and the separate published table for version 1). These must match the independently approved rows. | The first expected-versus-actual difference. Check the grouping, units, filters or cast. |
+| Retention, required types and identity | The raw batch is typed as declared. Counts and row values match all deliveries, including duplicates. Trusted facts match the distinct input rows at the agreed key. | The raw and trusted events and the failed quality rule. |
+| Business semantics and output grain | A fresh connection inspects the ordered column schema and keyed results in refined. These must match the independently approved rows. | The first expected-versus-actual difference. Check the grouping, units, filters or cast. |
 | Replay and ordering | Reorder distinguishable deliveries and their rows, then replay a batch. Recheck raw multiplicity and the expected final output. | Source identity, dependence on arrival order, and the trusted query. |
 | Rejection and publication | Malformed input must fail for the expected reason. A conflicting key is exercised when the fixture has a mutable non-key value to vary. Previous committed results and markers must survive. | Rule, retained input, typed raw state and previous publication marker. |
 | Version 2 handoffs | Run two raw deliveries before trusted finishes the first. Complete the newer refined run, then retry the older one. Its original input stays pinned and the newer analyst result survives. | Stage receipt, upstream snapshot and committed delivery. |

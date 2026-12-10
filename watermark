@@ -105,7 +105,7 @@ up)
 status) guard; docker ps -a --filter "name=^/$instance$"; docker stats --no-stream "$instance" ;;
 logs) guard; docker logs --tail 80 "$instance" ;;
 password) guard; docker exec "$instance" cat /opt/airflow/simple_auth_manager_passwords.json.generated ;;
-verify) guard; docker exec "$instance" bash /opt/factory/environment/start.sh verify ;;
+verify) guard; docker exec "$instance" bash /opt/factory/environment/start.sh verify "${2:-equipment}" ;;
 stop) guard; docker stop "$instance" ;;
 sleep)
     guard; docker stop "$instance"

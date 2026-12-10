@@ -1,0 +1,23 @@
+version: 2
+pipeline: equipment
+layer: raw
+relation: raw_equipment
+input: incoming_equipment
+dag_id: equipment_raw
+schedule:
+  cron: 0 0 * * *
+  timezone: UTC
+schema:
+  reading_id:
+    type: VARCHAR
+    required: true
+  site:
+    type: VARCHAR
+    required: true
+  temperature:
+    type: BIGINT
+    required: true
+dag: dag.py
+ddl: ddl.sql
+transform: transform.sql
+checks: checks.sql

@@ -18,16 +18,18 @@ fi
 export WATERMARK_DATA
 export PYTHONPATH="/opt/factory${PYTHONPATH:+:$PYTHONPATH}"
 export AIRFLOW__CORE__DAGS_FOLDER="$WATERMARK_DATA/airflow-dags"
-export WATERMARK_PRODUCT_SCHEDULER=1
 export AIRFLOW__CORE__PLUGINS_FOLDER=/opt/factory/environment/plugins
 export WATERMARK_AIRFLOW_URL="${WATERMARK_AIRFLOW_URL:-${LAB_AIRFLOW_URL:-http://127.0.0.1:8080}}"
 export PIPE_STATE_DIR="${PIPE_STATE_DIR:-$WATERMARK_DATA/controller}"
 if [[ ${1:-} == verify ]]; then
-    exec "$factory_python" /opt/factory/environment/check_schedule.py
+    case ${2:-equipment} in
+        equipment|store_returns) exec "$factory_python" "/opt/factory/demo/${2:-equipment}/check_schedule.py" ;;
+        *) echo "Unknown scheduled demo: $2" >&2; exit 2 ;;
+    esac
 fi
-(cd /opt/factory && "$factory_python" -m environment.prepare)
-product_data=$WATERMARK_DATA
-if [[ -d "$WATERMARK_DATA/products" ]]; then product_data="$WATERMARK_DATA/products"; fi
+(cd /opt/factory && "$factory_python" -m demo.equipment.setup)
+(cd /opt/factory && "$factory_python" -m demo.store_returns.setup)
+product_data="$WATERMARK_DATA/products"
 (cd /opt/factory && exec "$factory_python" -m watermark_console --bind 0.0.0.0 --port 58175 \
     --workspace "$product_data/workspace" --database "$product_data/warehouse.duckdb") &
 console_pid=$!

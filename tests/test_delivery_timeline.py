@@ -7,16 +7,16 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from adapters.duckdb_analytics import connect
-from environment.release import product_token
+from pipelines.common.release import product_token
 from harness.contracts import read_contract
-from harness.product_runtime import run_stage
+from pipelines.common.product_runtime import run_stage
 from harness.telemetry import DeliveryTrace
 from watermark_console.server import Watermark
 from watermark_console.timeline import stage_timeline
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / "examples/golden/equipment"
+EXAMPLE = ROOT / "demo/equipment"
 
 
 def event(stage, kind, n, execution=None, run="A", **facts):
@@ -46,12 +46,7 @@ class TimelineTests(unittest.TestCase):
         self.assertIsNone(trusted["attempts"][0]["ended"])
         self.assertEqual(refined["attempts"], [])
 
-    def test_historical_v1_and_v2_streams_preserve_observed_attempts(self):
-        v1 = [event("intake", "started", 1), event("plan", "stage_started", 2),
-              event("plan", "stage_completed", 3), event("land", "stage_started", 4)]
-        timeline = stage_timeline(v1, "A")
-        self.assertEqual([s["stage"] for s in timeline], ["plan", "land", "raw", "trusted", "refined", "publish"])
-        self.assertEqual(timeline[1]["status"], "unfinished")
+    def test_attempts_without_execution_ids_are_kept_in_journal_order(self):
         old = [event("intake", "started", 1), event("raw", "stage_started", 2),
                event("intake", "started", 3), event("raw", "stage_started", 4),
                event("raw", "stage_completed", 5), event("raw", "layer_committed", 6)]
@@ -122,7 +117,7 @@ class TimelineTests(unittest.TestCase):
 import os, sys
 from pathlib import Path
 from harness.contracts import read_contract
-from harness.product_runtime import run_stage
+from pipelines.common.product_runtime import run_stage
 example = Path(sys.argv[1])
 run_stage(example, read_contract(example / 'contracts/equipment/contract.yaml'), Path(sys.argv[2]), 'raw',
           'interrupted', 'rev', example / 'input.csv', before_commit=lambda: os._exit(81))

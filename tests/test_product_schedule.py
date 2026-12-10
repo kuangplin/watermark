@@ -7,8 +7,9 @@ import unittest
 
 import duckdb
 
-from environment.prepare import bootstrap, current_releases, prepare
-from environment.release import ROOT, capture, digest, materialize, product_paths, publish, run_product
+from demo.equipment.setup import bootstrap, prepare
+from pipelines.common.release import current_releases
+from pipelines.common.release import ROOT, capture, digest, materialize, product_paths, publish, run_product
 
 
 class ProductScheduleTests(unittest.TestCase):
@@ -17,7 +18,7 @@ class ProductScheduleTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.example = self.root / "example"
-        copytree(ROOT / "examples/golden/equipment", self.example)
+        copytree(ROOT / "demo/equipment", self.example)
         self.data = self.root / "data"
 
     def capture(self):
@@ -64,17 +65,10 @@ class ProductScheduleTests(unittest.TestCase):
                              [("north", 2, 12), ("south", 1, -1)])
             self.assertEqual(con.execute("SELECT count(*) FROM watermark_state.stages").fetchone(), (3,))
 
-    def test_upgrade_preserves_v1_warehouse_and_bindings(self):
-        from environment.release import deliver
-        v1 = ROOT / "tests/fixtures/equipment_v1"
-        old = prepare(self.data, v1)
-        receipt = deliver(self.data, "pipeline_delivery", "legacy-A", 1)
+    def test_orphaned_generated_dag_is_removed_on_restart(self):
         bootstrap(self.data, self.example)
-        self.assertEqual(product_paths(self.data)[0], self.data / "products/workspace")
-        self.assertEqual(deliver(self.data, "pipeline_delivery", "legacy-A", 2)["release_id"], old)
-        with self.assertRaisesRegex(ValueError, "deprecated"):
-            deliver(self.data, "pipeline_delivery", "new-manual-run", 1)
-        self.assertEqual(receipt["release_id"], old)
-        self.assertTrue((self.data / "airflow-dags/pipeline_delivery.py").exists())
-        self.assertTrue((self.data / "warehouse.duckdb").exists())
-        self.assertFalse(product_paths(self.data)[1].exists())
+        orphan = self.data / "airflow-dags/unregistered_raw.py"
+        orphan.touch()
+        bootstrap(self.data, self.example)
+        self.assertFalse(orphan.exists())
+        self.assertEqual(len(list(orphan.parent.glob("*.py"))), 3)

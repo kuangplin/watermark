@@ -33,9 +33,9 @@ def capture(path, table):
         return bytes(payload)
 
 
-def rows(payload, columns):
+def rows(payload, columns, optional=()):
     lines = iter(payload.splitlines())
     header = json.loads(next(lines))
     check_header(header, columns)
     for number, line in enumerate(lines, 1):
-        yield typed_row(dict(zip(header, json.loads(line))), columns, number)
+        yield typed_row(dict(zip(header, json.loads(line))), columns, number, optional)
