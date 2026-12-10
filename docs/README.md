@@ -15,4 +15,5 @@ Guides for authoring, operating and verifying Watermark.
 | [setup.md](setup.md) | Start Watermark locally. |
 | [sources.md](sources.md) | Local source adapters. |
 | [verification.md](verification.md) | Verification and engineering standards. |
+| [watermark-console.png](watermark-console.png) | Four-pane console screenshot used in the onboarding guide. |
 | [worker.md](worker.md) | Coding worker protocol, version 1. |

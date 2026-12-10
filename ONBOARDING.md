@@ -4,6 +4,8 @@ Watermark helps you build data pipelines with a coding agent. You describe the r
 
 ## Find your way around the console
 
+![Watermark console with repository source at upper left, source and DuckDB inspectors at upper right, Airflow at lower left, and activity logs at lower right.](docs/watermark-console.png)
+
 1. **Upper left · Repository source.** What did we tell the pipeline to do? Browse the checkout and workspace. Open the product contract for expected behavior, a layer’s SQL for the calculation, or its README for tests.
 2. **Upper right · Source and DuckDB inspectors.** What arrived, and what can an analyst query now? The top inspector shows the selected source file or SQLite table. The bottom inspector shows tables in the local DuckDB warehouse. Choose the same product in both inspectors to compare them.
 3. **Lower left · Airflow.** Did the scheduled work actually run? Open the product’s raw, trusted or refined DAG, choose a run, and inspect its task attempts. The compact run history is another way to find a run.
