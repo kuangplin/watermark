@@ -75,3 +75,15 @@ main.airflow-expanded #airflow-viewport{--airflow-scale:1}
 .scheduler-task span{color:var(--muted)}
 .scheduler-task button{margin-left:auto;color:var(--mint);background:var(--control);border:1px solid var(--line);border-radius:4px;padding:5px 8px;cursor:pointer}
 #dag-runs:has(.scheduler-run){padding:0}
+
+#repository{grid-template-columns:min(var(--tree-width,clamp(124px,15vw,225px)),65%) 6px minmax(0,1fr)}
+#repository.tree-closed{grid-template-columns:minmax(0,1fr)}
+#repository.tree-closed aside,#repository.tree-closed #tree-divider{display:none}
+#tree-toggle{margin-left:auto;background:var(--control);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:4px 8px;cursor:pointer;font:12px var(--mono)}
+#tree-divider{background:var(--rail);cursor:col-resize;touch-action:none;user-select:none}
+#tree-divider:hover,#tree-divider:focus-visible,#tree-divider.dragging{background:var(--mint)}
+#table-picker{position:relative;min-width:0;font:12px var(--mono)}
+#table-choice{padding:5px 8px;background:var(--control);border:1px solid var(--line);border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
+#table-list{position:absolute;z-index:5;top:100%;left:0;padding:4px;background:var(--rail);border:1px solid var(--line);border-radius:4px;box-shadow:0 5px 16px #0006;max-height:min(230px,24vh);overflow:auto;min-width:100%}
+#table-list button{display:block;width:100%;padding:7px 12px;border:0;text-align:left;background:transparent;color:var(--ink);cursor:pointer}
+#table-list button:hover,#table-list button:focus-visible,#table-list button[aria-current=true]{background:#244036;color:#bdf4dc}

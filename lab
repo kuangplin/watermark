@@ -62,7 +62,7 @@ up)
         fi
         i=$((i+1)); sleep 1
     done
-    echo "Pipeline lab ready: $url"
+    echo "Watermark ready: $url"
     if [ "${LAB_OPEN:-1}" != 0 ]; then
         if command -v open >/dev/null && [ "$(uname -s)" = Darwin ]; then open "$url"
         elif command -v xdg-open >/dev/null; then xdg-open "$url" || true; fi

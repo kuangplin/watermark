@@ -22,7 +22,7 @@
   function dropdown(id, choices, value) {
     const select = byId(id);
     if (changed(id, choices)) select.replaceChildren(...choices.map(([key, title]) => new Option(title, key)));
-    select.value = value;
+    if (select.value !== value) select.value = value;
   }
 
   function entry(time, title, detail, style = '') {
@@ -46,7 +46,25 @@
   function renderDatabase(data) {
     table = data.table || '';
     byId('db-name').textContent = data.database;
-    dropdown('tables', data.tables.map(t => [t, t]), table);
+    const picker = byId('table-picker');
+    if (!picker.open && changed('table-options', [data.tables, table])) {
+      byId('table-choice').textContent = table || 'Choose table';
+      byId('table-list').replaceChildren(...data.tables.map(name => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.textContent = name;
+        if (name === table) option.setAttribute('aria-current', 'true');
+        option.onclick = () => {
+          table = name;
+          offset = 0;
+          picker.open = false;
+          byId('table-choice').textContent = name;
+          byId('table-choice').focus();
+          refresh(true);
+        };
+        return option;
+      }));
+    }
     byId('previous').disabled = offset === 0;
     byId('next').disabled = !data.more;
     byId('range').textContent = data.rows.length ? (offset + 1) + '–' + (offset + data.rows.length) : '';
@@ -210,7 +228,27 @@
   }
 
   byId('refresh').onclick = () => { entries.clear(); start(); refresh(true); };
-  byId('tables').onchange = e => { table = e.target.value; offset = 0; refresh(true); };
+  const picker = byId('table-picker');
+  document.addEventListener('pointerdown', e => {
+    if (picker.open && !picker.contains(e.target)) picker.open = false;
+  });
+  picker.onkeydown = e => {
+    if (e.key === 'Escape') {
+      picker.open = false;
+      byId('table-choice').focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      picker.open = true;
+      const options = Array.from(byId('table-list').children);
+      const current = options.indexOf(document.activeElement);
+      const next = current < 0 ? (e.key === 'ArrowDown' ? 0 : options.length - 1)
+        : (current + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+      options[next]?.focus();
+    }
+  };
+  picker.addEventListener('focusout', e => {
+    if (e.relatedTarget && !picker.contains(e.relatedTarget)) picker.open = false;
+  });
   byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
   byId('next').onclick = () => { offset += 40; refresh(true); };
   expand.onclick = () => showAirflow(expand.getAttribute('aria-expanded') !== 'true');
@@ -218,6 +256,53 @@
   byId('runs').onchange = e => {
     if (byId('route').value === 'deliveries') run = e.target.value; else build = e.target.value;
     refresh(true);
+  };
+  const repository = byId('repository');
+  const divider = byId('tree-divider');
+  const toggle = byId('tree-toggle');
+  const savedWidth = Number(localStorage.getItem('watermark.treeWidth'));
+  if (savedWidth > 0) repository.style.setProperty('--tree-width', savedWidth + 'px');
+
+  function setTreeOpen(open) {
+    repository.classList.toggle('tree-closed', !open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? 'Hide files' : 'Show files';
+  }
+  setTreeOpen(localStorage.getItem('watermark.treeClosed') !== 'true');
+  toggle.onclick = () => {
+    const open = repository.classList.contains('tree-closed');
+    setTreeOpen(open);
+    localStorage.setItem('watermark.treeClosed', String(!open));
+  };
+  function resizeTree(width) {
+    const maximum = Math.floor(repository.clientWidth * 0.65);
+    const size = Math.min(maximum, Math.max(100, Math.round(width)));
+    repository.style.setProperty('--tree-width', size + 'px');
+    return size;
+  }
+  new ResizeObserver(() => {
+    divider.setAttribute('aria-valuemin', '100');
+    divider.setAttribute('aria-valuemax', String(Math.floor(repository.clientWidth * 0.65)));
+    divider.setAttribute('aria-valuenow', String(byId('project-tree').offsetWidth));
+  }).observe(byId('project-tree'));
+  divider.onpointerdown = e => {
+    if (e.button !== 0) return;
+    divider.setPointerCapture(e.pointerId);
+    divider.classList.add('dragging');
+  };
+  divider.onpointermove = e => {
+    if (divider.hasPointerCapture(e.pointerId)) resizeTree(e.clientX - repository.getBoundingClientRect().left);
+  };
+  divider.onlostpointercapture = () => {
+    divider.classList.remove('dragging');
+    localStorage.setItem('watermark.treeWidth', String(byId('project-tree').offsetWidth));
+  };
+  divider.onkeydown = e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const current = byId('project-tree').offsetWidth;
+    const width = {Home: 100, End: repository.clientWidth, ArrowLeft: current - 16, ArrowRight: current + 16}[e.key];
+    localStorage.setItem('watermark.treeWidth', String(resizeTree(width)));
   };
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 4000);

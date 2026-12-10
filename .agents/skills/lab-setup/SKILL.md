@@ -1,6 +1,6 @@
 ---
 name: lab-setup
-description: Onboard a fresh checkout, start or resume the local Airflow pipeline lab, open its four-pane viewer, and verify a scheduler-triggered DuckDB delivery.
+description: Onboard a fresh checkout, start or resume the local Watermark workspace with Airflow, open its four-pane viewer, and verify a scheduler-triggered DuckDB delivery.
 ---
 
 Start at the checkout containing [lab](../../../lab). Read [setup and recovery](../../../docs/setup.md) for the host-specific path. The [runtime manifest](../../../environment/versions.env) is the version authority. The container route uses its own Python. Changing the host interpreter does not fix an image issue.

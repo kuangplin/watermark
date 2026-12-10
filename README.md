@@ -1,4 +1,4 @@
-# Local pipeline factory
+# Watermark
 
 Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files.
 

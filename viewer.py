@@ -183,7 +183,7 @@ def main():
     args = parser.parse_args()
     lab = Lab(args.workspace, args.database, args.journal)
     with ThreadingHTTPServer((args.bind, args.port), partial(Handler, lab=lab)) as server:
-        print(f"Pipeline lab: http://127.0.0.1:{server.server_port}/repo-explorer.html", flush=True)
+        print(f"Watermark: http://127.0.0.1:{server.server_port}/repo-explorer.html", flush=True)
         server.serve_forever()
 
 

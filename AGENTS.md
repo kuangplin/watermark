@@ -1,4 +1,4 @@
-# Local pipeline factory
+# Watermark
 
 For a fresh checkout, start with the [lab setup skill](.agents/skills/lab-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
