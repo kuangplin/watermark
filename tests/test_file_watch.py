@@ -11,7 +11,7 @@ from pipelines.common import release
 class FileWatchTests(unittest.TestCase):
     """Check durable capture, threshold decisions, and isolation across intervals."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Prepare a producer directory and hourly UTC clock."""
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -31,7 +31,7 @@ class FileWatchTests(unittest.TestCase):
             now=self.end + timedelta(seconds=seconds),
         )
 
-    def test_late_capture_pins_original_bytes(self):
+    def test_late_capture_pins_original_bytes(self) -> None:
         """Ignore staging files and preserve the first complete bytes through replacements."""
         part = self.inbox / "feed.tmp"
         part.write_bytes(b"original")
@@ -43,7 +43,7 @@ class FileWatchTests(unittest.TestCase):
         target.unlink()
         self.assertEqual(self.observe(80), b"original")
 
-    def test_hard_cutoff_is_terminal(self):
+    def test_hard_cutoff_is_terminal(self) -> None:
         """Fail a missing file at the threshold and preserve the decision across retries."""
         self.watch["on_late"] = "fail"
         with self.assertRaises(TimeoutError):
@@ -52,13 +52,13 @@ class FileWatchTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             self.observe(61)
 
-    def test_boundary_arrival_is_eligible(self):
+    def test_boundary_arrival_is_eligible(self) -> None:
         """Accept the final file if first observed exactly at the hard cutoff."""
         self.watch["on_late"] = "fail"
         (self.inbox / "feed-2026121000.csv").write_bytes(b"")
         self.assertEqual(self.observe(60), b"")
 
-    def test_release_waits_then_hands_off_original_interval(self):
+    def test_release_waits_then_hands_off_original_interval(self) -> None:
         """Retry a real verified watched release and follow its pinned bytes through refined."""
         import json
         from shutil import copytree
@@ -101,7 +101,7 @@ class FileWatchTests(unittest.TestCase):
                 )
                 self.assertEqual(mark.call_args.args, (self.data, "equipment", self.end, stage))
 
-    def test_inaccessible_inbox_is_distinct_from_missing(self):
+    def test_inaccessible_inbox_is_distinct_from_missing(self) -> None:
         """Refuse a product directory redirected outside the inbox."""
         outside = self.data / "elsewhere"
         outside.mkdir()

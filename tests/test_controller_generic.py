@@ -18,7 +18,7 @@ from harness.contracts import modules
 class GenericControllerTests(unittest.TestCase):
     """Verify job transitions, candidate ownership and recoverable installation."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Install the meter contract with a private controller state directory."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -55,7 +55,7 @@ class GenericControllerTests(unittest.TestCase):
         """Start the approved meter build with a three-turn budget."""
         return runner.start(self.root, self.state, "meters", 3, "owner-approved")
 
-    def test_new_pipeline_generation_independent_receipt_and_guarded_apply(self):
+    def test_new_pipeline_generation_independent_receipt_and_guarded_apply(self) -> None:
         """Require the installed revision to match the independent verifier receipt."""
         job_id = self.start()
         self.assertEqual(self.start(), job_id)
@@ -143,7 +143,7 @@ class GenericControllerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt does not match"):
             runner.apply(self.root, self.state, job_id)
 
-    def test_clarification_recovers_failed_receipt_and_restricts_edits(self):
+    def test_clarification_recovers_failed_receipt_and_restricts_edits(self) -> None:
         """Resume a pending question and reject edits outside the approved model set."""
         job_id = self.start()
         question = Mock(return_value={"action": "needs_input", "message": "Which rooms?", "edits": []})
@@ -164,7 +164,7 @@ class GenericControllerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "accepted"):
             runner.apply(self.root, self.state, job_id)
 
-    def test_selected_command_resumes_and_its_wrong_sql_fails_independent_verification(self):
+    def test_selected_command_resumes_and_its_wrong_sql_fails_independent_verification(self) -> None:
         """Keep the selected worker command across resume and verify its repaired SQL independently."""
         program = self.root / "custom worker.py"
         models = self.root / "example responses.json"
@@ -216,7 +216,7 @@ print(json.dumps(reply))
         self.assertEqual(failed["failed"], green["previous_failure"]["failed"])
         self.assertIn(failed["failed"], green["checks"])
 
-    def test_unchanged_candidate_cannot_be_reported_as_a_repair(self):
+    def test_unchanged_candidate_cannot_be_reported_as_a_repair(self) -> None:
         """Count no repair turn for a worker that returns identical model bytes."""
         broken = dict(self.sql, refined_meters=self.sql["refined_meters"].replace("MAX", "MIN"))
         runner.save_files(self.root, {modules(self.contract)[name]: sql for name, sql in broken.items()})
@@ -240,7 +240,7 @@ print(json.dumps(reply))
         self.assertEqual(jobs.read(self.state, job_id)["status"], "blocked")
         self.assertEqual(checker.call_count, 1)
 
-    def test_foreign_failure_cannot_be_used_as_red_evidence(self):
+    def test_foreign_failure_cannot_be_used_as_red_evidence(self) -> None:
         """Block a repair when its initial failure receipt belongs to another job."""
         job_id = self.start()
 
@@ -260,7 +260,7 @@ print(json.dumps(reply))
         self.assertEqual(row["status"], "blocked")
         self.assertIn("failure receipt", row["detail"])
 
-    def test_verifier_transport_cannot_claim_success_with_a_failing_exit_code(self):
+    def test_verifier_transport_cannot_claim_success_with_a_failing_exit_code(self) -> None:
         """Refuse a success receipt when the verifier subprocess exits unsuccessfully."""
         job_id = self.start()
         checker = Mock(return_value=subprocess.CompletedProcess([], 1, '{"passed":true}', ""))
@@ -269,7 +269,7 @@ print(json.dumps(reply))
         self.assertEqual(jobs.read(self.state, job_id)["detail"], "RuntimeError: Invalid verifier result")
         self.assertFalse((self.state / job_id / "receipt-0.json").exists())
 
-    def test_modified_pin_blocks_worker(self):
+    def test_modified_pin_blocks_worker(self) -> None:
         """Stop generation when a pinned file changes after job creation."""
         job_id = self.start()
         (self.state / job_id / "approved/.sqlfluff").write_text("")

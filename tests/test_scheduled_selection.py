@@ -12,7 +12,7 @@ from pipelines.common.airflow_state import recent, wait_for_scheduled
 class ScheduledSelectionTests(unittest.TestCase):
     """Select a scheduled run consistently while other scheduler activity continues."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Build a minimal Airflow history database with run and task tables."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -37,7 +37,7 @@ class ScheduledSelectionTests(unittest.TestCase):
             )
             self.db.execute("INSERT INTO task_instance VALUES ('equipment_raw',?,'raw',?,1)", (run, state))
 
-    def test_manual_traffic_cannot_hide_scheduled_proof(self):
+    def test_manual_traffic_cannot_hide_scheduled_proof(self) -> None:
         """Locate scheduled proof independently of intervening manual DAG traffic."""
         self.insert("scheduled_A")
         for n in range(20):
@@ -47,14 +47,14 @@ class ScheduledSelectionTests(unittest.TestCase):
         self.assertTrue(all(run["run_type"] == "manual" for run in history))
         self.assertEqual(wait_for_scheduled(self.home, timeout=0, dag="equipment_raw")["run_id"], "scheduled_A")
 
-    def test_latest_failed_schedule_cannot_fall_back_to_an_older_success(self):
+    def test_latest_failed_schedule_cannot_fall_back_to_an_older_success(self) -> None:
         """Report the latest scheduled failure instead of silently selecting a prior success."""
         self.insert("scheduled_A")
         self.insert("scheduled_B", state="failed")
         with self.assertRaisesRegex(ValueError, "Scheduled DAG failed: scheduled_B"):
             wait_for_scheduled(self.home, timeout=0, dag="equipment_raw")
 
-    def test_newer_schedule_during_wait_cannot_replace_the_selected_run(self):
+    def test_newer_schedule_during_wait_cannot_replace_the_selected_run(self) -> None:
         """Continue waiting for the original run when the scheduler starts a newer one."""
         self.insert("scheduled_A", state="running")
 
@@ -69,7 +69,7 @@ class ScheduledSelectionTests(unittest.TestCase):
                 wait_for_scheduled(self.home, dag="equipment_raw")
         sleep.assert_called_once()
 
-    def test_history_follows_latest_attempt_and_matches_exact_downstream_run(self):
+    def test_history_follows_latest_attempt_and_matches_exact_downstream_run(self) -> None:
         """Join downstream history to the exact run and latest task attempt."""
         with self.db:
             for run in ("watermark__A", "watermark__B"):

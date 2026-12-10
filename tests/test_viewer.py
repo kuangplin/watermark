@@ -19,7 +19,7 @@ from watermark_console.server import Handler, Watermark, viewer_revision
 class WatermarkTests(unittest.TestCase):
     """Exercise viewer path validation, table queries and execution evidence."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create a sample refined model and bind the viewer to its workspace."""
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -55,7 +55,7 @@ class WatermarkTests(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
-    def test_discovers_new_checkout_files(self):
+    def test_discovers_new_checkout_files(self) -> None:
         """List new uncommitted files and remove disappeared entries on the next poll."""
         import subprocess
 
@@ -78,7 +78,7 @@ class WatermarkTests(unittest.TestCase):
             source.unlink()
             self.assertNotIn("new-tool", [entry["path"] for entry in self.viewer.tree("")])
 
-    def test_projection_and_read_only_table_pages(self):
+    def test_projection_and_read_only_table_pages(self) -> None:
         """Page warehouse rows without creating a database and restrict browsing to visible paths."""
         self.assertFalse(self.viewer.tables("", 0)["tables"])
         self.assertFalse(self.viewer.database.exists())
@@ -99,7 +99,7 @@ class WatermarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.viewer.tables("unknown", 0)
 
-    def test_deliveries_have_their_own_timeline(self):
+    def test_deliveries_have_their_own_timeline(self) -> None:
         """Return only events associated with the selected delivery identity."""
         self.assertEqual(self.viewer.deliveries("")["runs"], [])
         for pipeline in ("sample", "other"):
@@ -110,7 +110,7 @@ class WatermarkTests(unittest.TestCase):
         self.assertEqual({e["run"] for e in result["events"]}, {trace.id})
         self.assertEqual(json.loads(json.dumps(result))["events"][-1]["publication"], "committed")
 
-    def test_pinned_delivery_shows_product_scoped_latest_feed_health(self):
+    def test_pinned_delivery_shows_product_scoped_latest_feed_health(self) -> None:
         """Attach current feed health for the selected delivery's own product."""
         trace = DeliveryTrace(self.viewer.database, Path("input.sqlite"), "returns")
         trace.mark("finished", publication="committed")
@@ -125,7 +125,7 @@ class WatermarkTests(unittest.TestCase):
 class OutlineTests(unittest.TestCase):
     """Protect source navigation for methods and nested declarations."""
 
-    def test_nested_symbols(self):
+    def test_nested_symbols(self) -> None:
         """Map real declarations to their source lines while ignoring quoted Python."""
         from watermark_console.server import source_outline
 

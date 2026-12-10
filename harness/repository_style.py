@@ -1,6 +1,7 @@
 """Check and format authored repository files using the same paths in Git and the working tree."""
 
 import os
+from collections.abc import Iterable
 from pathlib import Path
 import subprocess
 import sys
@@ -11,10 +12,42 @@ from harness.readme_maps import check_maps
 from harness.standards import python_format
 
 
-def working_paths(root):
+def working_paths(root: Path) -> list[Path]:
     """Return tracked and new, nonignored regular files within this checkout."""
     output = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root)
     return sorted({Path(os.fsdecode(name)) for name in output.split(b"\0") if name})
+
+
+def type_check(root: Path, paths: Iterable[Path]) -> list[dict[str, str]]:
+    """Run mypy over all supplied Python sources with the repository policy."""
+    sources = sorted(
+        str(path)
+        for path in paths
+        if path.suffix == ".py" and (root / path).is_file() and not (root / path).is_symlink()
+    )
+    if not sources:
+        return []
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "mypy",
+            "--config-file",
+            "mypy.ini",
+            "--",
+            *sources,
+        ],
+        cwd=root,
+        text=True,
+        capture_output=True,
+    )
+    if not result.returncode:
+        return []
+    message = (result.stdout + result.stderr).strip()
+    if "No module named mypy" in message:
+        message += "\nInstall the pinned type checker: python -m pip install -r requirements-typecheck.txt"
+    return [dict(tool="mypy", code="PYTHON_TYPES", message=message)]
 
 
 def check_files(root, paths, *, write=False, tool_root=None):
@@ -86,19 +119,27 @@ def check_files(root, paths, *, write=False, tool_root=None):
     return issues
 
 
-def main():
+def main() -> int:
     """Report diagnostics for the working checkout and optionally apply mechanical formatting."""
     import argparse
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="format source files before checking documentation")
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="format source files before checking documentation",
+    )
+    parser.add_argument("--types-only", action="store_true", help="type-check all authored Python files")
     options = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     paths = working_paths(root)
-    issues = check_files(root, paths, write=options.write)
-    issues.extend(check_maps(root, [p for p in paths if (root / p).is_file()]))
-    issues.extend(update_references(root))
+    issues: list[dict[str, object]] = []
+    if not options.types_only:
+        issues.extend(check_files(root, paths, write=options.write))
+        issues.extend(check_maps(root, [p for p in paths if (root / p).is_file()]))
+        issues.extend(update_references(root))
+    issues.extend(dict(issue) for issue in type_check(root, paths))
     print(json.dumps({"diagnostics": issues}, indent=2))
     return int(bool(issues))
 

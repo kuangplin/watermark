@@ -1,6 +1,7 @@
 """Independent acceptance using the owner's examples and disposable local sources."""
 
 import argparse
+
 import csv
 import hashlib
 import json
@@ -14,6 +15,7 @@ from collections import Counter
 from contextlib import closing
 from datetime import date
 from pathlib import Path
+from typing import Any
 from tempfile import TemporaryDirectory
 
 from harness.lineage import build_lineage
@@ -97,7 +99,7 @@ def trusted_reference(contract, rows):
     keys = [columns.index(name) for name in contract["key"]]
     order = [columns.index(corrections[name]) for name in ("revision", "updated_at")]
     versions = set()
-    winners = {}
+    winners: dict[tuple[Any, ...], tuple[tuple[Any, ...], tuple[Any, ...]]] = {}
     for row in unique:
         key = tuple(row[i] for i in keys)
         rank = tuple(row[i] for i in order)
@@ -402,7 +404,10 @@ def verify(candidate, contract, seed=None):
                 trial.named_rejection(fixture, baselines[fixture["baseline"]])
                 passed.append(stage)
 
-            case = max(cases, key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}))
+            case = max(
+                cases,
+                key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}),
+            )
             stage = f"{case['name']} / independent stage handoffs and stale retry"
             trial = Trial(work, "handoff", contract, candidate)
             check_stage_handoffs(trial, case)
@@ -415,7 +420,7 @@ def verify(candidate, contract, seed=None):
             passed.append(stage)
 
             stage = f"{case['name']} / malformed input retains publication"
-            batch = next((rows for rows in case["deliveries"] if rows), [])
+            batch: list[list[Any]] = next((rows for rows in case["deliveries"] if rows), [])
             record = batch[0] if batch else None
             bad_source, rules = malformed_source(trial, batch)
             trial.reject(bad_source, rules)
@@ -428,7 +433,12 @@ def verify(candidate, contract, seed=None):
                 conflict_batch = [conflict, *batch[1:]]
                 raw_layer = candidate / "pipelines" / "raw" / contract["id"] / "layer.yaml"
                 early_checks = {check["name"] for check in layer_checks(parse_yaml(raw_layer.read_text()))}
-                rejected_by = trial.reject(trial.source(conflict_batch), {"key_conflict"}, conflict_batch, early_checks)
+                rejected_by = trial.reject(
+                    trial.source(conflict_batch),
+                    {"key_conflict"},
+                    conflict_batch,
+                    early_checks,
+                )
                 passed.append(f"{stage} (rejected by {rejected_by})")
         stage = "column lineage"
         lineage = build_lineage(candidate, contract)

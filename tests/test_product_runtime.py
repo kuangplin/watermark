@@ -28,7 +28,7 @@ run_stage(work, json.loads(sys.argv[2]), work/'warehouse.duckdb', sys.argv[3], '
 class ProductRuntimeTests(unittest.TestCase):
     """Exercise sensor layer isolation, replay and transaction boundaries."""
 
-    def test_reader_writer_process_orderings(self):
+    def test_reader_writer_process_orderings(self) -> None:
         """Readers and writers wait until the conflicting connection closes in either order."""
         from watermark_console.server import Watermark
 
@@ -60,17 +60,24 @@ print("done", flush=True)
                 ) as process:
                     try:
                         with holder:
+                            assert process.stdout is not None
                             self.assertTrue(select.select([process.stdout], [], [], 10)[0])
                             self.assertEqual(process.stdout.readline().strip(), "ready")
-                            self.assertFalse(select.select([process.stdout], [], [], 0.5)[0], "contender did not wait")
+                            self.assertFalse(
+                                select.select([process.stdout], [], [], 0.5)[0],
+                                "contender did not wait",
+                            )
                         output, errors = process.communicate(timeout=10)
                         self.assertEqual(process.returncode, 0, errors)
                         self.assertEqual(output.strip(), "done")
                     finally:
                         process.kill()
-        self.assertEqual(Watermark(self.work, self.db).tables("refined_sample", 0)["rows"], [[1], [2]])
+        self.assertEqual(
+            Watermark(self.work, self.db).tables("refined_sample", 0)["rows"],
+            [[1], [2]],
+        )
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create a sensor CSV and install all three layer definitions."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -123,7 +130,7 @@ print("done", flush=True)
         with connect(self.db) as con:
             return con.execute(sql).fetchall()
 
-    def test_trusted_conflict_identifies_failing_operation(self):
+    def test_trusted_conflict_identifies_failing_operation(self) -> None:
         """Attach conflict evidence to trusted verification before the transaction reaches commit."""
         self.source.write_text("device,reading\nx,11\nx,12\n")
         run = self.stage("raw")["run"]
@@ -137,7 +144,7 @@ print("done", flush=True)
         )
         self.assertFalse(any(e["stage"] == "trusted" and e.get("operation") == "Commit checked layer" for e in events))
 
-    def test_independent_delivery_snapshots_and_out_of_order_retries(self):
+    def test_independent_delivery_snapshots_and_out_of_order_retries(self) -> None:
         """Keep earlier snapshots stable across interleaved deliveries and reject a mismatched release."""
         first = self.stage("raw")
         history = summaries(read_events(journal_for(self.db), first["run"]))
@@ -167,7 +174,7 @@ print("done", flush=True)
         with self.assertRaisesRegex(ValueError, "different release"):
             self.stage("raw", release="two")
 
-    def test_late_raw_completion_appends_once_and_preserves_original_baseline(self):
+    def test_late_raw_completion_appends_once_and_preserves_original_baseline(self) -> None:
         """Append a resumed raw batch once while retaining the snapshot established for each delivery."""
 
         def interrupt():
@@ -189,7 +196,7 @@ print("done", flush=True)
         for stage in ("raw", "trusted", "refined"):
             self.assertEqual(self.stage(stage, "C")["row_count"], 3)
 
-    def test_concurrent_processes_resume_same_single_commit(self):
+    def test_concurrent_processes_resume_same_single_commit(self) -> None:
         """Converge simultaneous processes on a single committed result per stage."""
         for stage in ("raw", "trusted", "refined"):
             processes = [
@@ -209,7 +216,7 @@ print("done", flush=True)
         self.assertEqual(self.query("SELECT count(*) FROM pipeline_publications"), [(1,)])
         self.assertEqual(self.query("SELECT count(*) FROM watermark_state.stages"), [(3,)])
 
-    def test_raw_replay_vs_new_delivery_and_conflict(self):
+    def test_raw_replay_vs_new_delivery_and_conflict(self) -> None:
         """Separate a repeated delivery from a new conflicting input and retain the published sensor row."""
         for delivery in ("A", "B"):
             raw = self.stage("raw", delivery)
@@ -226,22 +233,22 @@ print("done", flush=True)
             self.stage("refined", "C")
         self.assertEqual(self.query("SELECT * FROM refined_sensors"), [("x", 11)])
 
-    def test_failed_raw_retains_input_and_rolls_back(self):
+    def test_failed_raw_retains_input_and_rolls_back(self) -> None:
         """Record the type failure while preserving frozen input and rolling back raw output."""
         payload = b"device,reading\nx,11\ny,bad\n"
         self.source.write_bytes(payload)
         for attempt in range(2):
             with self.assertRaises(ValueError) as caught:
                 self.stage("raw")
-            self.assertEqual(caught.exception.diagnostic["rule"], "input_type")
+            self.assertEqual(getattr(caught.exception, "diagnostic")["rule"], "input_type")
             self.source.write_text("device,reading\ny,12\n")
         self.assertEqual(self.query("SELECT payload FROM watermark_state.deliveries"), [(payload,)])
         self.assertEqual(self.query("SELECT stage FROM watermark_state.stages"), [])
-        events = read_events(journal_for(self.db), caught.exception.pipeline_run)
+        events = read_events(journal_for(self.db), getattr(caught.exception, "pipeline_run"))
         self.assertEqual(events[-1]["publication"], "not_committed")
         self.assertEqual(events[-2]["rule"], "input_type")
 
-    def test_process_death_at_each_commit_boundary_and_pinned_retry(self):
+    def test_process_death_at_each_commit_boundary_and_pinned_retry(self) -> None:
         """Restart around each commit boundary without duplicating the publication marker."""
         for stage in ("raw", "trusted", "refined"):
             with self.subTest(stage=stage):
@@ -259,7 +266,7 @@ print("done", flush=True)
         self.assertEqual(self.query("SELECT * FROM refined_sensors"), [("x", 11)])
         self.assertEqual(self.query("SELECT count(*) FROM pipeline_publications"), [(1,)])
 
-    def test_independent_constraints_even_with_empty_checks(self):
+    def test_independent_constraints_even_with_empty_checks(self) -> None:
         """Enforce output schema and grain even when the authored checks return no violations."""
         self.write("raw", "transform", "SELECT * FROM incoming_sensors WHERE false")
         with self.assertRaisesRegex(QualityError, "complete typed delivery"):
@@ -281,7 +288,7 @@ print("done", flush=True)
                 self.stage("refined")
             self.assertEqual(caught.exception.diagnostic["rule"], rule)
 
-    def test_stage_check_and_sql_lineage_reject_before_visibility(self):
+    def test_stage_check_and_sql_lineage_reject_before_visibility(self) -> None:
         """Reject invalid layer checks, dependencies and DDL before exposing a stage result."""
         self.stage("raw")
         self.write("trusted", "checks", "SELECT * FROM trusted_sensors")

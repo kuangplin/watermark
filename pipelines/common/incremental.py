@@ -65,8 +65,8 @@ def _raw_committed(database, product, delivery, release_id, digest):
         return False
     with connect(database, read_only=True) as con:
         stages = con.execute("""SELECT count(*) FROM information_schema.tables
-            WHERE table_schema='watermark_state' AND table_name='stages'""").fetchone()[0]
-        if not stages:
+            WHERE table_schema='watermark_state' AND table_name='stages'""").fetchone()
+        if not stages or not stages[0]:
             return False
         return bool(
             con.execute(

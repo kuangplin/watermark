@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from harness.metadata import parse_yaml
-from product_fixture import write_product
+from tests.product_fixture import write_product
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class AssetStyleTests(unittest.TestCase):
     """Protect the build-to-commit path for generated contracts and layer files."""
 
-    def test_generated_product_yaml_including_long_strings_is_already_formatted(self):
+    def test_generated_product_yaml_including_long_strings_is_already_formatted(self) -> None:
         """Ensure the generated YAML retains a long contract intent without formatter edits."""
         contract = parse_yaml((ROOT / "demo/equipment/contracts/equipment/contract.yaml").read_text())
         contract["intent"] = "Keep one site total per delivery. " * 12 + "Preserve the original units."

@@ -13,7 +13,7 @@ from watermark_console.server import Watermark
 class BlobPreviewTests(unittest.TestCase):
     """Inspect fetched values at the SQLite-to-Python boundary."""
 
-    def test_large_payloads_cross_python_boundary_as_lengths(self):
+    def test_large_payloads_cross_python_boundary_as_lengths(self) -> None:
         """Inspect cursor results to confirm the viewer fetches blob lengths before building the preview."""
         with TemporaryDirectory() as scratch:
             root = Path(scratch).resolve()

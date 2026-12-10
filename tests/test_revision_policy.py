@@ -16,7 +16,7 @@ from pipelines.common.product_runtime import run_stage
 class RevisionPolicyTests(unittest.TestCase):
     """Check correction ordering and ambiguous revision ties during publication."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Define a versioned item contract with separate revision and clock fields."""
         self.cols = {"item": "VARCHAR", "rev": "BIGINT", "clock": "BIGINT", "units": "BIGINT"}
         self.contract = dict(
@@ -31,7 +31,7 @@ class RevisionPolicyTests(unittest.TestCase):
             cases=[{"name": "empty", "deliveries": [[]], "expected": []}],
         )
 
-    def test_hourly_raw_schedule_reaches_dag_and_metadata(self):
+    def test_hourly_raw_schedule_reaches_dag_and_metadata(self) -> None:
         """Propagate the raw hourly schedule while keeping trusted processing success-triggered."""
         schedule = {"cron": "0 * * * *", "timezone": "UTC"}
         files = generated_files(dict(self.contract, schedule=schedule))
@@ -41,7 +41,7 @@ class RevisionPolicyTests(unittest.TestCase):
         self.assertEqual(ast.literal_eval(call.args[2]), schedule)
         self.assertEqual(parse_yaml(files["pipelines/trusted/items/layer.yaml"])["schedule"]["on"], "success")
 
-    def test_policy_requires_distinct_nonkey_bigints(self):
+    def test_policy_requires_distinct_nonkey_bigints(self) -> None:
         """Require separate, required integer fields for revision and update time outside the business key."""
         validate(self.contract)
         for column in ("rev", "item", "absent"):
@@ -55,7 +55,7 @@ class RevisionPolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "corrections"):
                 layer_schema(self.contract, stage, {"schema": schema})
 
-    def test_current_winners_and_conflicting_superseded_revision(self):
+    def test_current_winners_and_conflicting_superseded_revision(self) -> None:
         """Publish the current winner and reject an ambiguous revision even after supersession."""
         with TemporaryDirectory() as folder:
             root = Path(folder)

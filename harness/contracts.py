@@ -1,5 +1,10 @@
 """Approved pipeline contracts and their versioned SQL module paths."""
 
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
 import json
 import re
 from datetime import date, datetime
@@ -21,14 +26,14 @@ PII_BASIS = {
 }
 
 
-def identifier(value):
+def identifier(value: object) -> str:
     """Validate an identifier before using it in paths or SQL."""
     if not isinstance(value, str) or len(value) > 63 or not IDENTIFIER.fullmatch(value):
         raise ValueError(f"Expected a lowercase SQL identifier, got {value!r}")
     return value
 
 
-def mapping(value, required, label, optional=()):
+def mapping(value: object, required: Iterable[str], label: str, optional: Iterable[str] = ()) -> None:
     """Check a mapping for missing, unexpected and optional fields."""
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be an object")
@@ -51,7 +56,7 @@ def validate_sla(settings):
     check_deadline(settings, "sla")
 
 
-def fields(columns, key, label):
+def fields(columns: object, key: object, label: str) -> None:
     """Validate column names and types in their declared order."""
     if not isinstance(columns, dict) or not columns:
         raise ValueError(f"{label} requires an ordered object of column names and types")
@@ -65,7 +70,7 @@ def fields(columns, key, label):
         raise ValueError(f"{label}: repeated key column")
 
 
-def validate_tags(tags):
+def validate_tags(tags: object) -> None:
     """Require unique, stable product-level labels."""
     if not isinstance(tags, list) or not all(
         isinstance(tag, str) and len(tag) <= 63 and TAG.fullmatch(tag) for tag in tags
@@ -130,7 +135,7 @@ def validate_column_metadata(metadata, columns, scope):
             raise ValueError(f"{label}.{name}.description must be nonempty text")
 
 
-def cell_ok(value, dtype):
+def cell_ok(value: object, dtype: str) -> bool:
     """Check whether a fixture value matches its declared column type."""
     if dtype == "DATE":
         try:
@@ -270,25 +275,25 @@ def _unique(pairs):
     return result
 
 
-def read_contract(path):
+def read_contract(path: Path) -> dict[str, Any]:
     """Read and validate a contract using its file extension."""
     path = Path(path)
     return parse_contract(path.read_text(), path.suffix)
 
 
-def parse_contract(text, suffix):
+def parse_contract(text: str, suffix: str) -> dict[str, Any]:
     """Decode the contract text with the selected metadata parser."""
     if suffix.lower() in {".yaml", ".yml"}:
         return validate(parse_yaml(text))
     return validate(json.loads(text, object_pairs_hook=_unique))
 
 
-def contract_path(root, name):
+def contract_path(root: Path, name: str) -> Path:
     """Find the installed contract for a validated pipeline name."""
     return resolve_file(Path(root) / "contracts" / identifier(name) / "contract")
 
 
-def load_contract(root, name):
+def load_contract(root: Path, name: str) -> dict[str, Any]:
     """Load the installed contract and verify its pipeline identity."""
     c = read_contract(contract_path(root, name))
     if c["id"] != name:
@@ -296,13 +301,13 @@ def load_contract(root, name):
     return c
 
 
-def modules(contract):
+def modules(contract: dict[str, Any]) -> dict[str, str]:
     """Map each worker-owned model to its editable SQL file."""
     name = identifier(contract["id"])
     return {f"{stage}_{name}": f"pipelines/{stage}/{name}/transform.sql" for stage in ("trusted", "refined")}
 
 
-def model_inputs(contract):
+def model_inputs(contract: dict[str, Any]) -> dict[str, str]:
     """Immediate physical predecessor of every editable layer, in dependency order."""
     previous = "raw_" + identifier(contract["id"])
     result = {}
@@ -312,7 +317,7 @@ def model_inputs(contract):
     return result
 
 
-def validate_dependencies(root, contract):
+def validate_dependencies(root: Path, contract: dict[str, Any]) -> None:
     """Check the registered upstream chain for cycles and compatible field types and grain."""
     seen = {contract["id"]}
     current = contract

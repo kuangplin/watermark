@@ -76,12 +76,19 @@ def _sql_paths(base, paths, *, fix=False):
     diagnostics = []
     with TemporaryDirectory() as temp:
         work = Path(temp)
-        staged = {}
+        staged: dict[str, str] = {}
         for name in sorted(paths):
             path = (base / name).resolve()
             if base not in path.parents or not path.is_file():
                 diagnostics.append(
-                    _diagnostic("sqlfluff", name, 1, 1, "MODEL_FILE", "Expected a SQL file inside the candidate.")
+                    _diagnostic(
+                        "sqlfluff",
+                        name,
+                        1,
+                        1,
+                        "MODEL_FILE",
+                        "Expected a SQL file inside the candidate.",
+                    )
                 )
                 continue
             try:
@@ -98,7 +105,11 @@ def _sql_paths(base, paths, *, fix=False):
             if override:
                 diagnostics.append(
                     _diagnostic(
-                        "sqlfluff", name, *override, "INLINE_CONFIG", "Use the approved SQLFluff configuration."
+                        "sqlfluff",
+                        name,
+                        *override,
+                        "INLINE_CONFIG",
+                        "Use the approved SQLFluff configuration.",
                     )
                 )
                 continue

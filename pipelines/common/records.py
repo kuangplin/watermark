@@ -1,19 +1,33 @@
 """Validation shared by the reviewed, local source readers."""
 
+from __future__ import annotations
+
 import re
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
+from typing import Union
+
+
+Cell = Union[str, int, bool, date, None]
 
 
 class InputError(ValueError):
     """Identify the rejected field or row and its failed input rule."""
 
-    def __init__(self, message, rule, row=None, field=None, **facts):
+    def __init__(
+        self,
+        message: str,
+        rule: str,
+        row: int | None = None,
+        field: str | None = None,
+        **facts: object,
+    ) -> None:
         """Attach rule, location and measured facts to the input error."""
         super().__init__(message)
         self.diagnostic = {"rule": rule, "source_row": row, "field": field, **facts}
 
 
-def check_header(header, columns):
+def check_header(header: Sequence[str], columns: Mapping[str, str]) -> None:
     """Require every declared column exactly once in the source header."""
     if len(header) != len(columns) or set(header) != set(columns):
         raise InputError(
@@ -25,7 +39,7 @@ def check_header(header, columns):
         )
 
 
-def typed_value(value, kind):
+def typed_value(value: object, kind: str) -> Cell:
     """Convert an input cell according to its declared data type."""
     if kind == "VARCHAR" and isinstance(value, str):
         return value
@@ -48,13 +62,21 @@ def typed_value(value, kind):
     raise ValueError("invalid value")
 
 
-def typed_row(record, columns, number, optional=()):
+def typed_row(
+    record: object,
+    columns: Mapping[str, str],
+    number: int,
+    optional: Collection[str] = (),
+) -> tuple[Cell, ...]:
     """Validate record fields and emit values in contract order."""
     if not isinstance(record, dict) or record.keys() != columns.keys():
         raise InputError(
-            f"Unexpected fields at source row {number}", "input_shape", number, check_name="schema_columns"
+            f"Unexpected fields at source row {number}",
+            "input_shape",
+            number,
+            check_name="schema_columns",
         )
-    result = []
+    result: list[Cell] = []
     for name, kind in columns.items():
         if record[name] is None:
             if name not in optional:

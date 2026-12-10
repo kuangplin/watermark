@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LineageTests(unittest.TestCase):
     """Check explicit physical origins, conservative row controls and revision binding."""
 
-    def test_store_returns_distinguishes_value_and_row_controls(self):
+    def test_store_returns_distinguishes_value_and_row_controls(self) -> None:
         """Trace the aggregate and retain revision ordering on trusted outputs."""
         workspace = ROOT / "demo/store_returns"
         contract = load_contract(workspace, "store_returns")
@@ -27,7 +27,7 @@ class LineageTests(unittest.TestCase):
         self.assertIn({"table": "raw_store_returns", "column": "revision"}, trusted["row_control"])
         self.assertIn({"table": "raw_store_returns", "column": "updated_at"}, trusted["row_control"])
 
-    def test_derived_alias_keeps_value_lineage_and_filter(self):
+    def test_derived_alias_keeps_value_lineage_and_filter(self) -> None:
         """Follow qualified CTE aliases and keep filter columns outside value lineage."""
         sql = """
         WITH selected AS (SELECT amount AS x FROM source WHERE secret = 'not-an-exported-value')
@@ -38,7 +38,7 @@ class LineageTests(unittest.TestCase):
         self.assertEqual(result["columns"]["total"]["row_control"], [{"table": "source", "column": "secret"}])
         self.assertNotIn("not-an-exported-value", repr(result))
 
-    def test_invalid_projection_is_unknown_not_empty_resolved(self):
+    def test_invalid_projection_is_unknown_not_empty_resolved(self) -> None:
         """Avoid mislabeling an unresolvable dependency as a known constant."""
         result = query_lineage("SELECT missing AS value FROM source", {"source": {"id": "BIGINT"}}, ["value"])
         self.assertEqual(result["columns"]["value"]["status"], "unknown")

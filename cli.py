@@ -1,11 +1,15 @@
 """Local pipeline factory entry point for operators and coding agents."""
 
+from __future__ import annotations
+
 import argparse
+
 import json
 import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from controller import jobs, runner
@@ -177,12 +181,12 @@ def investigate(root, args):
     emit(records)
 
 
-def inspect_lineage(root, name, with_upstreams=False):
+def inspect_lineage(root: Path, name: str, with_upstreams: bool = False) -> dict[str, Any]:
     """Read working lineage and optionally include each explicitly linked upstream."""
     from harness.lineage import build_lineage
 
-    reports = {}
-    current = name
+    reports: dict[str, dict[str, Any]] = {}
+    current: str | None = name
     while current:
         if current in reports:
             raise ValueError("Pipeline dependency cycle: " + " → ".join([*reports, current]))

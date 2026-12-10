@@ -1,12 +1,15 @@
 """Read one complete CSV file. Retention uses the original bytes."""
 
+from __future__ import annotations
+
 import csv
+from collections.abc import Collection, Iterator, Mapping
 from io import BytesIO, TextIOWrapper
 
-from pipelines.common.records import InputError, check_header, typed_row
+from pipelines.common.records import Cell, InputError, check_header, typed_row
 
 
-def rows(payload, columns, optional=()):
+def rows(payload: bytes, columns: Mapping[str, str], optional: Collection[str] = ()) -> Iterator[tuple[Cell, ...]]:
     """Decode CSV records into typed rows in the contract's column order."""
     with TextIOWrapper(BytesIO(payload), encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
@@ -23,7 +26,7 @@ def rows(payload, columns, optional=()):
                         actual=len(record),
                         measure="Fields",
                     )
-                values = dict(zip(header, record))
+                values: dict[str, str | None] = dict(zip(header, record))
                 for name in optional:
                     if values[name] == "":
                         values[name] = None

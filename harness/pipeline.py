@@ -1,5 +1,10 @@
 """Composition root for local deliveries."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -12,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 __all__ = ["ROOT", "connect", "load_queries", "model_guidance", "reconcile_publication", "run_delivery"]
 
 
-def load_queries(candidate, contract):
+def load_queries(candidate: str | Path, contract: dict[str, Any]) -> dict[str, str]:
     """Return the compiled downstream models for callers of the public harness API."""
     from pipelines.common.product_layout import STAGES, read_files
     from pipelines.common.product_runtime import compile_stage_sql
@@ -27,7 +32,7 @@ def load_queries(candidate, contract):
     return models
 
 
-def product_revision(candidate, contract):
+def product_revision(candidate: Path, contract: dict[str, Any]) -> str:
     """Bind locally executed stages to the exact approved contract order and product files."""
     from pipelines.common.product_layout import read_files
 
@@ -44,16 +49,16 @@ def product_revision(candidate, contract):
 
 
 def run_delivery(
-    db,
-    source,
-    candidate,
-    contract,
-    before_commit=None,
-    delivery_id=None,
+    db: str | Path,
+    source: str | Path | UpstreamInput | None,
+    candidate: Path,
+    contract: dict[str, Any],
+    before_commit: Callable[[], None] | None = None,
+    delivery_id: str | None = None,
     *,
-    upstream_run=None,
-    fixture=False,
-):
+    upstream_run: str | None = None,
+    fixture: bool = False,
+) -> str:
     """Execute a local delivery on the same stage interfaces used by the scheduler."""
     from pipelines.common.product_runtime import run_stage
 

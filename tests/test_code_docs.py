@@ -8,7 +8,7 @@ from pathlib import Path
 class CodeDocsTests(unittest.TestCase):
     """Check each documentation boundary using the same repository-relative path."""
 
-    def test_missing_and_placeholder_docs_report_the_definition(self):
+    def test_missing_and_placeholder_docs_report_the_definition(self) -> None:
         """Require exact source locations for missing and placeholder descriptions, including descriptive test methods."""
         from harness.code_docs import check_python_docs
 
@@ -24,7 +24,7 @@ class CodeDocsTests(unittest.TestCase):
             self.assertEqual([issue["line"] for issue in issues], [1, 1, 3, 5, 7])
             self.assertTrue(all(issue["path"] == path.name for issue in issues))
 
-    def test_documented_async_and_nested_definitions_pass(self):
+    def test_documented_async_and_nested_definitions_pass(self) -> None:
         """Accept a documented coroutine and its local helper without executing the module."""
         from harness.code_docs import check_python_docs
 

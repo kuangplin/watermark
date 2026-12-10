@@ -65,7 +65,7 @@ GROUP BY arrival""",
 class GenericAcceptanceTests(unittest.TestCase):
     """Challenge the acceptance harness with valid and deliberately broken packet models."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Install the CSV packet candidate in a fresh snapshot."""
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -73,7 +73,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.contract = packet_contract("csv")
         install_models(self.snapshot, self.contract)
 
-    def test_approved_packet_semantics_on_all_adapters(self):
+    def test_approved_packet_semantics_on_all_adapters(self) -> None:
         """Require conflict and process-death evidence for SQLite, Pub/Sub and CSV packet deliveries."""
         for kind in ("sqlite", "pubsub", "csv"):
             with self.subTest(kind=kind):
@@ -85,7 +85,7 @@ class GenericAcceptanceTests(unittest.TestCase):
                 self.assertTrue(any("conflicting key" in check for check in report["checks"]))
                 self.assertTrue(any("process kill" in check for check in report["checks"]))
 
-    def test_single_approved_batch_preserves_size_and_handles_nullable_facts(self):
+    def test_single_approved_batch_preserves_size_and_handles_nullable_facts(self) -> None:
         """Keep nullable arrival facts in their approved batch and enforce the arrival-status check."""
         case = self.contract["cases"][0]
         case["deliveries"] = [[["a", None, 17, False], ["b", "2026-08-03", 17, True]]]
@@ -117,7 +117,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.assertTrue(report["passed"], report)
         self.assertTrue(any("rejected by arrival_matches_status" in check for check in report["checks"]))
 
-    def test_empty_approval_checks_invalid_input_without_claiming_a_conflict(self):
+    def test_empty_approval_checks_invalid_input_without_claiming_a_conflict(self) -> None:
         """Exercise malformed input on an empty baseline without inventing a reorder or conflict."""
         self.contract["cases"] = [{"name": "empty batch", "deliveries": [[]], "expected": []}]
         write_product(self.snapshot, self.contract)
@@ -127,7 +127,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.assertFalse(any("conflicting key" in check for check in report["checks"]))
         self.assertFalse(any("reordered" in check for check in report["checks"]))
 
-    def test_every_field_in_key_has_no_possible_fact_conflict(self):
+    def test_every_field_in_key_has_no_possible_fact_conflict(self) -> None:
         """Skip the conflicting-fact probe when the entire row constitutes the business key."""
         self.contract["key"] = list(self.contract["columns"])
         write_product(self.snapshot, self.contract)
@@ -135,7 +135,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.assertTrue(report["passed"], report)
         self.assertFalse(any("conflicting key" in check for check in report["checks"]))
 
-    def test_matching_grain_and_types_but_incorrect_values(self):
+    def test_matching_grain_and_types_but_incorrect_values(self) -> None:
         """Reject a well-typed aggregate with the wrong values and identify its failed delivery."""
         refined = self.snapshot / modules(self.contract)["refined_packets"]
         refined.write_text(refined.read_text().replace("WHERE ok\n", ""))
@@ -145,7 +145,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.assertIn("expected", report["error"])
         self.assertIsNotNone(report["failed_delivery"])
 
-    def test_independent_approved_rows_drive_acceptance(self):
+    def test_independent_approved_rows_drive_acceptance(self) -> None:
         """Use the owner's expected total even when the candidate computes a different value."""
         changed = copy.deepcopy(self.contract)
         changed["cases"][0]["expected"][0][1] = 123
@@ -154,7 +154,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertIn("123", report["error"])
 
-    def test_missing_model_cannot_clear_standards_gate(self):
+    def test_missing_model_cannot_clear_standards_gate(self) -> None:
         """Stop at SQL standards before executing a delivery with a missing model."""
         path = self.snapshot / modules(self.contract)["trusted_packets"]
         path.unlink()
@@ -163,7 +163,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         self.assertEqual(report["diagnostics"][0]["path"], "pipelines/trusted/packets/transform.sql")
         self.assertIsNone(report["failed_delivery"])
 
-    def test_worker_that_commits_before_dying_cannot_pass(self):
+    def test_worker_that_commits_before_dying_cannot_pass(self) -> None:
         """Reject a simulated crash whose supposedly rolled-back transaction actually committed."""
         real_run = subprocess.run
 

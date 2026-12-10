@@ -14,7 +14,7 @@ from watermark_alerts import dispatch, publish
 class AlertTests(unittest.TestCase):
     """Verify durable routing, retries and idempotent reporting."""
 
-    def test_duplicate_reports_and_concurrent_dispatch(self):
+    def test_duplicate_reports_and_concurrent_dispatch(self) -> None:
         """Only one journal delivery should result from replay and overlap."""
         with tempfile.TemporaryDirectory() as root, patch.dict("os.environ", {}, clear=True):
             data = Path(root)
@@ -26,7 +26,7 @@ class AlertTests(unittest.TestCase):
                 rows = db.execute("SELECT event_key,payload FROM journal").fetchall()
             self.assertEqual([(key, json.loads(value)) for key, value in rows], [("incident", {"stage": "raw"})])
 
-    def test_retry_preserves_independent_route_success(self):
+    def test_retry_preserves_independent_route_success(self) -> None:
         """A failing Slack request can be replayed without resending email or Teams."""
         from unittest.mock import MagicMock
 
@@ -74,7 +74,7 @@ class AlertTests(unittest.TestCase):
             self.assertEqual(dispatch(data), {"failed": 0, "delivered": 1})
             self.assertEqual(smtp.send_message.call_count, 1)
 
-    def test_abandoned_lease_reclaims_after_deadline(self):
+    def test_abandoned_lease_reclaims_after_deadline(self) -> None:
         """Simulate a crash between the journal write and delivery acknowledgment."""
         from watermark_alerts import adapters, outbox
 

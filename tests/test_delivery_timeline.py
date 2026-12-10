@@ -28,7 +28,7 @@ def event(stage, kind, n, execution=None, run="A", **facts):
 class TimelineTests(unittest.TestCase):
     """Keep overlapping attempts and unfinished retries distinct in the timeline."""
 
-    def test_overlap_failed_and_successful_attempts_and_unfinished_retry(self):
+    def test_overlap_failed_and_successful_attempts_and_unfinished_retry(self) -> None:
         """Keep each overlapping attempt's outcome and leave untouched stages pending."""
         events = [
             event("raw", "stage_started", 1, "one"),
@@ -50,7 +50,7 @@ class TimelineTests(unittest.TestCase):
         self.assertIsNone(trusted["attempts"][0]["ended"])
         self.assertEqual(refined["attempts"], [])
 
-    def test_attempts_without_execution_ids_are_kept_in_journal_order(self):
+    def test_attempts_without_execution_ids_are_kept_in_journal_order(self) -> None:
         """Preserve recorded order for older journal entries that lack execution identifiers."""
         old = [
             event("intake", "started", 1),
@@ -65,7 +65,7 @@ class TimelineTests(unittest.TestCase):
         self.assertTrue(all(a["airflow"] is None and a["execution_id"] is None for a in raw["attempts"]))
         self.assertEqual([trusted["status"], refined["status"]], ["pending", "pending"])
 
-    def test_dag_selection_and_retry_evidence_outside_recent_page(self):
+    def test_dag_selection_and_retry_evidence_outside_recent_page(self) -> None:
         """Retrieve an explicitly selected Airflow run even after it leaves the recent history page."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
@@ -73,15 +73,32 @@ class TimelineTests(unittest.TestCase):
             source = work / "input.csv"
             source.write_text("reading_id,site,temperature\nr1,north,sensitive-bad-value\n")
             contract = read_contract(EXAMPLE / "contracts/equipment/contract.yaml")
-            ref = dict(dag_id="equipment_raw", run_id="scheduled-X", task_id="raw", try_number=1)
+            ref = dict(
+                dag_id="equipment_raw",
+                run_id="scheduled-X",
+                task_id="raw",
+                try_number=1,
+            )
             for attempt in (1, 2):
                 with self.assertRaises(ValueError) as caught:
-                    run_stage(EXAMPLE, contract, db, "raw", "X", "rev", source, airflow={**ref, "try_number": attempt})
+                    run_stage(
+                        EXAMPLE,
+                        contract,
+                        db,
+                        "raw",
+                        "X",
+                        "rev",
+                        source,
+                        airflow={**ref, "try_number": attempt},
+                    )
             for _ in range(35):
                 DeliveryTrace(db, source, "other")
             viewer = Watermark(work, db)
             result = viewer.deliveries(dag_id="equipment_raw", dag_run_id="scheduled-X")
-            self.assertEqual((result["run"], result["delivery"]), (caught.exception.pipeline_run, "X"))
+            self.assertEqual(
+                (result["run"], result["delivery"]),
+                (getattr(caught.exception, "pipeline_run"), "X"),
+            )
             attempts = result["timeline"][0]["attempts"]
             self.assertEqual([a["airflow"]["try_number"] for a in attempts], [1, 2])
             self.assertNotEqual(attempts[0]["execution_id"], attempts[1]["execution_id"])
@@ -130,7 +147,7 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(trusted["attempts"][1]["metrics"]["actual_rows"], 3)
             self.assertEqual(refined["status"], "pending")
 
-    def test_process_death_leaves_its_attempt_unfinished_after_retry(self):
+    def test_process_death_leaves_its_attempt_unfinished_after_retry(self) -> None:
         """Preserve an unfinished attempt after a later process successfully retries the stage."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
@@ -167,7 +184,7 @@ run_stage(example, read_contract(example / 'contracts/equipment/contract.yaml'),
             self.assertEqual(retried["status"], "completed")
             self.assertNotEqual(dead["execution_id"], retried["execution_id"])
 
-    def test_older_product_dag_selection_from_immutable_delivery(self):
+    def test_older_product_dag_selection_from_immutable_delivery(self) -> None:
         """Recover an older DAG selection through its immutable product delivery token."""
         with TemporaryDirectory() as temp:
             work = Path(temp)

@@ -155,10 +155,10 @@ class Watermark:
                 result.append({"path": str(child), "folder": paths[0].is_dir()})
         return sorted(result, key=lambda item: (not item["folder"], item["path"]))
 
-    def plans(self):
+    def plans(self) -> dict[str, str]:
         """Return the readable work plans and their text in one consistent picker snapshot."""
         directory = ROOT / "docs/plans"
-        result = {}
+        result: dict[str, str] = {}
         if directory.resolve() != directory:
             return result
         for path in sorted(directory.glob("*.md")):

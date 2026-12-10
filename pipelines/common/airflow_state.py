@@ -1,12 +1,15 @@
 """Read scheduler history and follow exact product DAG runs in standalone Airflow."""
 
+from __future__ import annotations
+
 from contextlib import closing
 from pathlib import Path
 import sqlite3
 import time
+from typing import Any
 
 
-def _runs(home, conditions, parameters, limit):
+def _runs(home: str | Path, conditions: str, parameters: tuple[str, ...], limit: int) -> list[dict[str, Any]]:
     """Return Watermark DAG runs with the matching stage task, filtering before limiting."""
     db = Path(home) / "airflow.db"
     if not db.is_file():
@@ -34,19 +37,21 @@ def _runs(home, conditions, parameters, limit):
         return [dict(row) for row in rows]
 
 
-def recent(home):
+def recent(home: str | Path) -> list[dict[str, Any]]:
     """Return the twenty newest product runs for the console history."""
     return _runs(home, "", (), 20)
 
 
-def wait_for_scheduled(home, timeout=180, *, dag, run_id=None):
+def wait_for_scheduled(
+    home: str | Path, timeout: float = 180, *, dag: str, run_id: str | None = None
+) -> dict[str, Any]:
     """Follow one scheduled raw run or its deterministic downstream run through completion."""
     deadline = time.monotonic() + timeout
     selected = run_id
     observed = False
     while True:
         condition = "AND d.dag_id=?"
-        params = (dag,)
+        params: tuple[str, ...] = (dag,)
         if run_id is None:
             condition += " AND d.run_type='scheduled'"
         if selected is not None:

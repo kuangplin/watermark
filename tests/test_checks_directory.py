@@ -10,7 +10,7 @@ from cli import register
 class ChecksDirectoryTests(unittest.TestCase):
     """A new product exposes a place for optional rules at every layer."""
 
-    def test_create_checks_directories(self):
+    def test_create_checks_directories(self) -> None:
         """All three directories survive a checkout before the first custom rule exists."""
         contract = Path(__file__).resolve().parents[1] / "demo/store_returns/contracts/store_returns/contract.yaml"
         with TemporaryDirectory() as temp:
@@ -21,7 +21,7 @@ class ChecksDirectoryTests(unittest.TestCase):
                 self.assertTrue((checks / ".gitkeep").is_file(), str(checks))
                 self.assertEqual(list(checks.glob("*.sql")), [])
 
-    def test_layer_map_tracks_files_and_preserves_notes(self):
+    def test_layer_map_tracks_files_and_preserves_notes(self) -> None:
         """Refresh the linked file index after a custom check is added without losing hand-written notes."""
         from shutil import copytree
 

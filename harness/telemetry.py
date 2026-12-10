@@ -1,18 +1,21 @@
 """Local pipeline telemetry, independent of Codex and of the data transaction."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
 import sqlite3
 import sys
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
 
-def journal_for(database):
+def journal_for(database: str | Path) -> Path:
     """Locate the delivery journal associated with a warehouse."""
     configured = os.environ.get("PIPE_TRACE_DB")
     return Path(configured) if configured else Path(str(database) + ".runs.sqlite")
@@ -38,7 +41,7 @@ class DeliveryTrace:
             attempt=os.environ.get("PIPE_TRACE_ATTEMPT"),
         )
 
-    def mark(self, event, **facts):
+    def mark(self, event: str, **facts: object) -> None:
         """Append an event with its stage, timing and measured facts."""
         if self.unavailable:
             return
@@ -66,11 +69,11 @@ class DeliveryTrace:
             print(f"Pipeline trace unavailable for {self.id}: {type(exc).__name__}", file=sys.stderr)
 
     @contextmanager
-    def operation(self, name):
+    def operation(self, name: str) -> Iterator[dict[str, object]]:
         """Record work within the stage without changing its attempt identity."""
         started = time.monotonic()
         self.mark("operation_started", operation=name)
-        facts = {}
+        facts: dict[str, object] = {}
         state = "interrupted"
         try:
             yield facts
@@ -85,18 +88,26 @@ class DeliveryTrace:
             self.mark("operation_" + state, operation=name, duration_ms=duration, **facts)
             if self.context.get("airflow"):
                 print(
-                    json.dumps(dict(stage=self.stage, operation=name, status=state, duration_ms=duration, **facts)),
+                    json.dumps(
+                        dict(
+                            stage=self.stage,
+                            operation=name,
+                            status=state,
+                            duration_ms=duration,
+                            **facts,
+                        )
+                    ),
                     file=sys.stderr,
                     flush=True,
                 )
 
     @contextmanager
-    def step(self, stage):
+    def step(self, stage: str) -> Iterator[dict[str, object]]:
         """Update the active stage and record its transition."""
         self.stage = stage
         start = time.monotonic()
         self.mark("stage_started")
-        facts = {}
+        facts: dict[str, object] = {}
         try:
             yield facts
         except Exception as exc:
@@ -111,10 +122,14 @@ class DeliveryTrace:
             )
             raise
         else:
-            self.mark("stage_completed", duration_ms=round((time.monotonic() - start) * 1000, 2), **facts)
+            self.mark(
+                "stage_completed",
+                duration_ms=round((time.monotonic() - start) * 1000, 2),
+                **facts,
+            )
 
 
-def fingerprint(queries):
+def fingerprint(queries: object) -> str:
     """Hash query definitions using a deterministic JSON encoding."""
     return hashlib.sha256(json.dumps(queries, sort_keys=True).encode()).hexdigest()
 

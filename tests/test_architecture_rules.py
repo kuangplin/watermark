@@ -19,7 +19,7 @@ class ArchitectureTests(unittest.TestCase):
             (root / path).write_text(source)
             return check_architecture(root, [path])
 
-    def test_prohibited_edges(self):
+    def test_prohibited_edges(self) -> None:
         """Reject engine and driver leaks through absolute, relative and nested imports."""
         for path, statement in [
             ("pipelines/common/new_rule.py", "import duckdb as db"),
@@ -36,7 +36,7 @@ class ArchitectureTests(unittest.TestCase):
                 issues = self.check(path, "def run():\n    " + statement + "\n")
                 self.assertEqual([(i["code"], i["line"]) for i in issues], [("ARCH_IMPORT", 2)])
 
-    def test_inward_dependencies(self):
+    def test_inward_dependencies(self) -> None:
         """Permit source adapters to share domain logic and product DAGs to use the scheduler."""
         for path, statement in [
             ("adapters/csv_file.py", "from pipelines.common.records import typed_row"),
@@ -48,7 +48,7 @@ class ArchitectureTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.check(path, statement), [])
 
-    def test_input_rules_live_inward(self):
+    def test_input_rules_live_inward(self) -> None:
         """Preserve the adapter compatibility API and keep the shared rules independent."""
         from adapters import records as legacy
         from pipelines.common import records

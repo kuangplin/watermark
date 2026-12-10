@@ -23,7 +23,7 @@ EQUIPMENT = Path(__file__).resolve().parents[1] / "demo/equipment/contracts/equi
 class QualityMetadataTests(unittest.TestCase):
     """Check accepted and rejected quality declarations in a product bundle."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create editable raw quality metadata for the equipment contract."""
         self.contract = read_contract(EQUIPMENT)
         temp = TemporaryDirectory()
@@ -39,7 +39,7 @@ class QualityMetadataTests(unittest.TestCase):
         self.layer.write_text(yaml_text(self.metadata))
         return read_files(self.root, self.contract, require_models=False)
 
-    def test_legacy_defaults_and_nullable_field_keep_original_sql_bytes(self):
+    def test_legacy_defaults_and_nullable_field_keep_original_sql_bytes(self) -> None:
         """Derive nullable runtime SQL from an older required schema while retaining its archived bytes."""
         default = self.metadata.pop("schema")
         self.assertEqual(layer_schema(self.contract, "raw", self.metadata), default)
@@ -63,7 +63,7 @@ class QualityMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checks.sql"):
             self.bundle()
 
-    def test_incomplete_or_contract_changing_schemas_fail(self):
+    def test_incomplete_or_contract_changing_schemas_fail(self) -> None:
         """Reject layer declarations that omit contract columns or alter their agreed meaning."""
         for column, field in (
             ("site", {"type": "DATE", "required": True}),
@@ -78,7 +78,7 @@ class QualityMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing.*site"):
             self.bundle()
 
-    def test_custom_sql_is_archived_verbatim_and_cannot_be_redirected(self):
+    def test_custom_sql_is_archived_verbatim_and_cannot_be_redirected(self) -> None:
         """Pin custom quality SQL byte-for-byte and reject symlinks out of its directory."""
         self.metadata["custom_checks"] = [{"name": "positive", "sql": "checks/range.sql"}]
         sql = self.folder / "checks/range.sql"
@@ -96,7 +96,7 @@ class QualityMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "symlink"):
             self.bundle()
 
-    def test_custom_paths_names_and_shape_are_validated(self):
+    def test_custom_paths_names_and_shape_are_validated(self) -> None:
         """Require unique check identities, confined SQL paths and the approved rule shape."""
         rule = {"name": "range_ok", "sql": "checks/range.sql"}
         for rules in (
@@ -111,7 +111,7 @@ class QualityMetadataTests(unittest.TestCase):
             with self.subTest(rules=rules), self.assertRaises(ValueError):
                 layer_checks({"custom_checks": rules})
 
-    def test_contract_examples_can_include_only_nonkey_nulls(self):
+    def test_contract_examples_can_include_only_nonkey_nulls(self) -> None:
         """Permit null sample values only outside the declared business key."""
         row = self.contract["cases"][0]["deliveries"][0][0]
         row[-1] = None
@@ -124,11 +124,11 @@ class QualityMetadataTests(unittest.TestCase):
 class ContractMetadataTests(unittest.TestCase):
     """Validate descriptive tags and PII annotations without changing column types."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Load an existing v2 contract to exercise the same parser as registration."""
         self.contract = read_contract(EQUIPMENT)
 
-    def test_accepts_tags_and_separate_input_and_output_annotations(self):
+    def test_accepts_tags_and_separate_input_and_output_annotations(self) -> None:
         """Preserve all three classifications and permit independent input and output annotations."""
         self.contract["tags"] = ["operations", "equipment-readings"]
         self.contract["column_metadata"] = {
@@ -149,7 +149,7 @@ class ContractMetadataTests(unittest.TestCase):
         }
         self.assertEqual(validate(self.contract), self.contract)
 
-    def test_description_only_and_reviewed_classification_basis(self):
+    def test_description_only_and_reviewed_classification_basis(self) -> None:
         """Resolve declared classification evidence and default descriptions alone to unknown."""
         self.contract["column_metadata"] = {
             "reading_id": {
@@ -168,7 +168,7 @@ class ContractMetadataTests(unittest.TestCase):
         self.assertEqual(column_pii(metadata["temperature"]), "non_pii")
         self.assertEqual(column_pii({}), "unclassified")
 
-    def test_rejects_claim_contradicting_classification_basis(self):
+    def test_rejects_claim_contradicting_classification_basis(self) -> None:
         """Prevent a direct identifier from being declared non-PII."""
         self.contract["column_metadata"] = {
             "site": {
@@ -180,7 +180,7 @@ class ContractMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "classification conflicts"):
             validate(self.contract)
 
-    def test_governance_tags_never_assume_missing_classification_is_safe(self):
+    def test_governance_tags_never_assume_missing_classification_is_safe(self) -> None:
         """Derive true, false, or unknown across all input and output declarations."""
         self.contract["governance"] = {"owner": "retail-data", "criticality": "P2"}
         self.contract["tags"] = ["retail"]
@@ -207,7 +207,7 @@ class ContractMetadataTests(unittest.TestCase):
         self.contract["column_metadata"]["reading_id"]["pii_basis"] = "indirect_identifier"
         self.assertIs(pipeline_tags(validate(self.contract))["contains_pii"], True)
 
-    def test_governance_validates_owner_priority_and_rejects_manual_pii_override(self):
+    def test_governance_validates_owner_priority_and_rejects_manual_pii_override(self) -> None:
         """Keep operations metadata structured and the PII summary derived."""
         for governance in (
             {"owner": " ", "criticality": "P2"},
@@ -220,7 +220,7 @@ class ContractMetadataTests(unittest.TestCase):
             ):
                 validate({**self.contract, "governance": governance})
 
-    def test_rejects_invalid_tags(self):
+    def test_rejects_invalid_tags(self) -> None:
         """Require a list of unique, lowercase tags."""
         for tags in (
             "operations",
@@ -235,9 +235,10 @@ class ContractMetadataTests(unittest.TestCase):
             ):
                 validate({**self.contract, "tags": tags})
 
-    def test_rejects_invalid_column_annotations(self):
+    def test_rejects_invalid_column_annotations(self) -> None:
         """Reject undeclared columns, unknown classifications and missing or blank descriptions."""
         valid = {"pii": "pii", "description": "Identifies an individual."}
+        annotations: object
         for annotations in (
             {"not_a_column": valid},
             {"site": {**valid, "pii": "maybe"}},

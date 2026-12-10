@@ -1,5 +1,6 @@
 """Drive resumable build jobs from pinned contract through verified installation."""
 
+from collections.abc import Callable, Mapping
 import json
 import os
 import subprocess
@@ -20,7 +21,7 @@ from harness.telemetry import read_events, summaries
 APP = Path(__file__).resolve().parents[1]
 
 
-def file_at(root, name):
+def file_at(root: Path, name: str) -> Path:
     """Resolve a bundle path and reject unexpected symlinks."""
     path = root / name
     if path.resolve() != root.resolve() / name:
@@ -28,7 +29,7 @@ def file_at(root, name):
     return path
 
 
-def source_text(path):
+def source_text(path: Path) -> str:
     """Decode fingerprinted source bytes without newline translation."""
     return path.read_bytes().decode("utf-8")
 
@@ -269,7 +270,13 @@ def edit(directory, job, row, contract, candidate, generate):
     jobs.update(directory, row["id"], status="verifying", candidate_hash=revision)
 
 
-def run(directory, job_id, *, generate: Optional[agent.Generator] = None, verify_candidate=verifier.check):
+def run(
+    directory: Path,
+    job_id: str,
+    *,
+    generate: Optional[agent.Generator] = None,
+    verify_candidate: Callable[[Path, str, Path, Mapping[str, str]], subprocess.CompletedProcess[str]] = verifier.check,
+) -> None:
     """Advance the job through verification and repair under its lock."""
     job = (directory / job_id).resolve()
     with jobs.lock(job / "worker.lock", wait=False):

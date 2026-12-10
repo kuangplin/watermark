@@ -1,6 +1,10 @@
 """Execute one product layer against a durable snapshot of its delivery's predecessor."""
 
+from __future__ import annotations
+
 import json
+from collections.abc import Callable
+from typing import Any
 from datetime import datetime, timezone
 from io import BytesIO
 from itertools import islice
@@ -24,19 +28,24 @@ from adapters.duckdb_analytics import (
 from pipelines.common.errors import QualityError
 from harness.contracts import column_pii, fields, identifier
 from harness.metadata import parse_yaml
-from pipelines.common.product_layout import effective_layer_sql, layer_checks, layer_schema, workspace_file
+from pipelines.common.product_layout import (
+    effective_layer_sql,
+    layer_checks,
+    layer_schema,
+    workspace_file,
+)
 from harness.telemetry import DeliveryTrace
 
 
 PREDECESSOR = {"raw": "incoming", "trusted": "raw", "refined": "trusted"}
 
 
-def _snapshot(stage, run):
+def _snapshot(stage: str, run: str) -> str:
     """Build a private relation name for a delivery's stage snapshot."""
     return "watermark_state." + quote(f"{stage}_{run}")
 
 
-def _initialize(con):
+def _initialize(con: duckdb.DuckDBPyConnection) -> None:
     """Create the private warehouse schema and delivery bookkeeping tables."""
     con.execute("CREATE SCHEMA IF NOT EXISTS watermark_state")
     con.execute("""CREATE TABLE IF NOT EXISTS watermark_state.deliveries (
@@ -410,16 +419,16 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
 def run_stage(
     workspace: Path,
     contract: dict,
-    database: Path,
+    database: str | Path,
     stage: str,
     delivery: str,
     release_id: str,
-    source=None,
-    before_commit=None,
+    source: str | Path | UpstreamInput | None = None,
+    before_commit: Callable[[], None] | None = None,
     *,
-    airflow=None,
-    fixture=False,
-):
+    airflow: dict[str, Any] | None = None,
+    fixture: bool = False,
+) -> dict[str, Any]:
     """Execute or resume exactly one stage. A completed attempt returns its persisted receipt."""
     workspace = Path(workspace).resolve()
     database = Path(database).resolve()
@@ -433,19 +442,30 @@ def run_stage(
         raise ValueError("A pinned upstream run applies only to a pipeline source")
     if stage == "raw" and contract["source"]["kind"] == "pipeline" and not (pinned or fixture):
         raise ValueError("Pipeline inputs require an explicit upstream run")
-    if not pinned and source is not None:
+    if isinstance(source, (str, Path)):
         source = Path(source)
     run = str(uuid5(NAMESPACE_URL, json.dumps(["watermark-product", name, delivery])))
-    result = dict(run=run, stage=stage, delivery=delivery, release_id=release_id, publication="pending")
+    result: dict[str, Any] = dict(
+        run=run,
+        stage=stage,
+        delivery=delivery,
+        release_id=release_id,
+        publication="pending",
+    )
     # DuckDB supports one writer process. This local lock also orders captures and visible
     # layer promotion across different products or simultaneous Airflow task processes.
     trace = DeliveryTrace(
         database,
-        Path(f"upstream-{source.run}") if pinned else source or Path(name),
+        Path(f"upstream-{source.run}") if isinstance(source, UpstreamInput) else source or Path(name),
         name,
         run_id=run,
         stage=stage,
-        context=dict(execution_id=str(uuid4()), delivery=delivery, release_id=release_id, airflow=airflow),
+        context=dict(
+            execution_id=str(uuid4()),
+            delivery=delivery,
+            release_id=release_id,
+            airflow=airflow,
+        ),
     )
     try:
         with connect(database) as con:
@@ -462,21 +482,41 @@ def run_stage(
                     result["upstream"] = json.loads(origin[0])
                     metrics["upstream"] = result["upstream"]
                 saved = con.execute(
-                    "SELECT result FROM watermark_state.stages WHERE run_id=? AND stage=?", [run, stage]
+                    "SELECT result FROM watermark_state.stages WHERE run_id=? AND stage=?",
+                    [run, stage],
                 ).fetchone()
                 if saved:
                     with trace.operation("Reuse committed stage receipt"):
                         result = json.loads(saved[0])
                 else:
                     result = _execute(
-                        con, workspace, contract, public, run, stage, generation, before_commit, result, trace
+                        con,
+                        workspace,
+                        contract,
+                        public,
+                        run,
+                        stage,
+                        generation,
+                        before_commit,
+                        result,
+                        trace,
                     )
-                metrics.update(actual_rows=result["row_count"], replay=bool(saved), release_id=release_id)
+                metrics.update(
+                    actual_rows=result["row_count"],
+                    replay=bool(saved),
+                    release_id=release_id,
+                )
                 if stage == "raw":
-                    metrics.update(delivery_rows=result["delivery_rows"], total_raw_rows=result["row_count"])
-            trace.mark("finished" if stage == "refined" else "layer_committed", publication=result["publication"])
+                    metrics.update(
+                        delivery_rows=result["delivery_rows"],
+                        total_raw_rows=result["row_count"],
+                    )
+            trace.mark(
+                "finished" if stage == "refined" else "layer_committed",
+                publication=result["publication"],
+            )
     except Exception as exc:
-        exc.pipeline_run = run
+        setattr(exc, "pipeline_run", run)
         trace.mark("failed", publication="not_committed", error_type=type(exc).__name__)
         raise
     return result

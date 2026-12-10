@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class OnboardingTests(unittest.TestCase):
     """Validate setup links and commands used by new operators."""
 
-    def test_setup_links_and_commands_resolve(self):
+    def test_setup_links_and_commands_resolve(self) -> None:
         """Resolve setup documentation links and confirm the runtime installer is executable."""
         skill = ROOT / ".agents/skills/watermark-setup/SKILL.md"
         help_text = subprocess.check_output([ROOT / "watermark", "help"], text=True)
@@ -32,7 +32,7 @@ class OnboardingTests(unittest.TestCase):
                 self.assertIn(command, help_text, path)
         self.assertTrue((ROOT / "scripts/install-runtime").stat().st_mode & 0o111)
 
-    def test_up_rejects_stale_container_before_starting(self):
+    def test_up_rejects_stale_container_before_starting(self) -> None:
         """Require an explicit retained-volume upgrade for unknown runtime fingerprints."""
         with tempfile.TemporaryDirectory() as scratch:
             docker = Path(scratch) / "docker"
@@ -63,7 +63,7 @@ class OnboardingTests(unittest.TestCase):
             self.assertIn("./watermark upgrade", result.stderr)
             self.assertNotIn("unexpected Docker command", result.stderr)
 
-    def test_environment_map_and_function_documentation(self):
+    def test_environment_map_and_function_documentation(self) -> None:
         """Require the environment guide to index its files and every Python function to explain its role."""
         environment = ROOT / "environment"
         guide = (environment / "README.md").read_text()

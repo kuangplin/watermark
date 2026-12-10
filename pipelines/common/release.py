@@ -253,7 +253,7 @@ def current_releases(data, *, on_invalid=None):
 
 def restore(data, active):
     """Restore verified product DAGs and discard orphaned entries in the generated directory."""
-    expected = set()
+    expected: set[str] = set()
     for dag, manifest in active.items():
         if manifest["version"] != 4:
             continue

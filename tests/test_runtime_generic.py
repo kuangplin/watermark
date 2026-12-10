@@ -19,7 +19,7 @@ from harness.telemetry import journal_for, read_events, summaries
 class GenericRuntimeTests(unittest.TestCase):
     """Verify model evaluation and publication using a small inventory product."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create an inventory workspace and seed a single CSV record."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -65,7 +65,7 @@ class GenericRuntimeTests(unittest.TestCase):
         with connect(self.db) as con:
             return con.execute(sql).fetchall()
 
-    def test_replay_and_namespaced_history(self):
+    def test_replay_and_namespaced_history(self) -> None:
         """Keep replay history separate for different products sharing a warehouse."""
         self.run_source(self.csv)
         last_inventory = self.run_source(self.csv)
@@ -81,7 +81,7 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual([item["run"] for item in history], [last_inventory])
         self.assertEqual(read_events(journal, run, pipeline="inventory"), [])
 
-    def test_reserved_column_and_present_empty_text(self):
+    def test_reserved_column_and_present_empty_text(self) -> None:
         """Handle reserved identifiers and distinguish a valid empty string from a missing field."""
         self.model("select")
         fields = {"order": "VARCHAR", "group": "BIGINT", "select": "BOOLEAN"}
@@ -98,7 +98,7 @@ class GenericRuntimeTests(unittest.TestCase):
             self.run_source(self.csv)
         self.assertEqual(caught.exception.diagnostic["rule"], "input_shape")
 
-    def test_invalid_late_in_batch_retains_payload_and_last_publication(self):
+    def test_invalid_late_in_batch_retains_payload_and_last_publication(self) -> None:
         """Retain rejected input and prior output without leaking record contents into telemetry."""
         self.run_source(self.csv)
         records = "".join(f"dev{i},true,{i}\n" for i in range(1150))
@@ -110,12 +110,17 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
         with connect(self.db) as con:
             payload = con.execute(
-                "SELECT payload FROM watermark_state.deliveries WHERE run_id=?", [caught.exception.pipeline_run]
-            ).fetchone()[0]
-        self.assertEqual(payload, self.csv.read_bytes())
-        self.assertNotIn("secret", json.dumps(read_events(journal_for(self.db), caught.exception.pipeline_run)))
+                "SELECT payload FROM watermark_state.deliveries WHERE run_id=?",
+                [getattr(caught.exception, "pipeline_run")],
+            ).fetchone()
+            assert payload is not None
+        self.assertEqual(payload[0], self.csv.read_bytes())
+        self.assertNotIn(
+            "secret",
+            json.dumps(read_events(journal_for(self.db), getattr(caught.exception, "pipeline_run"))),
+        )
 
-    def test_conflict_and_output_audits_hold_previous_transaction(self):
+    def test_conflict_and_output_audits_hold_previous_transaction(self) -> None:
         """Preserve the last committed inventory rows after conflicting facts or output audit failures."""
         self.run_source(self.csv)
         name = self.contract["id"]
@@ -148,7 +153,7 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual(conflict.exception.diagnostic["rule"], "key_conflict")
         self.assertEqual(self.read("SELECT * FROM refined_inventory"), [("k1", True, 2)])
 
-    def test_declared_dependency_applies_inside_cte_and_to_the_whole_statement(self):
+    def test_declared_dependency_applies_inside_cte_and_to_the_whole_statement(self) -> None:
         """Reject undeclared inputs even inside a CTE and disallow extra statements after a valid query."""
         for sql in (
             "WITH bad AS (SELECT * FROM unrelated) SELECT * FROM raw_inventory, bad",
@@ -160,7 +165,7 @@ class GenericRuntimeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compile_stage_sql(self.work, self.contract, "trusted")
 
-    def test_sqlite_snapshot_replay_and_invalid_blob_retention(self):
+    def test_sqlite_snapshot_replay_and_invalid_blob_retention(self) -> None:
         """Replay frozen SQLite rows and retain invalid blob input for diagnosis."""
         self.model("sensors", "sqlite")
         source = self.work / "devices.sqlite"
@@ -184,7 +189,7 @@ class GenericRuntimeTests(unittest.TestCase):
         finally:
             con.close()
 
-    def test_pubsub_replays_business_facts_and_rejects_malformed_envelopes(self):
+    def test_pubsub_replays_business_facts_and_rejects_malformed_envelopes(self) -> None:
         """Count redelivered messages in raw history while rejecting malformed message envelopes."""
         self.model("events", "pubsub")
         source = self.work / "capture.ndjson"
@@ -201,7 +206,7 @@ class GenericRuntimeTests(unittest.TestCase):
             self.run_source(source)
         self.assertEqual(self.read("SELECT count(*) FROM raw_events"), [(4,)])
 
-    def test_upstream_refined_uses_exact_prior_commit(self):
+    def test_upstream_refined_uses_exact_prior_commit(self) -> None:
         """Pin the old published snapshot even after the public table advanced."""
         base = self.run_source(self.csv)
         self.csv.write_text("device,active,quantity\nk2,true,7\n")
@@ -250,7 +255,7 @@ class GenericRuntimeTests(unittest.TestCase):
         self.assertEqual(products["observations"]["upstream"]["layer"], "refined")
         self.assertEqual(products["observations"]["upstream"]["columns"]["quantity"], "quantity")
 
-    def test_upstream_trusted_waits_for_the_selected_stage(self):
+    def test_upstream_trusted_waits_for_the_selected_stage(self) -> None:
         """Reject an unfinished layer then consume trusted without requiring refined."""
         upstream = self.contract
         release = product_revision(self.work, upstream)
@@ -268,7 +273,7 @@ class GenericRuntimeTests(unittest.TestCase):
         run_delivery(self.db, None, self.work, self.contract, upstream_run=raw["run"])
         self.assertEqual(self.read("SELECT * FROM refined_observations"), [("k1", True, 2)])
 
-    def test_upstream_rejects_unpinned_inputs_and_cycles(self):
+    def test_upstream_rejects_unpinned_inputs_and_cycles(self) -> None:
         """Disallow file bypasses and fail closed on a cross-product dependency cycle."""
         upstream = self.contract
         self.model("observations")
@@ -295,7 +300,7 @@ class GenericRuntimeTests(unittest.TestCase):
                 upstream_run="00000000-0000-0000-0000-000000000001",
             )
 
-    def test_upstream_prevents_downgrading_missing_or_sensitive_pinned_labels(self):
+    def test_upstream_prevents_downgrading_missing_or_sensitive_pinned_labels(self) -> None:
         """Use classification on the actual snapshot, not a current, less strict contract."""
         upstream = self.contract
         upstream["output"]["column_metadata"] = {
@@ -321,7 +326,7 @@ class GenericRuntimeTests(unittest.TestCase):
         run_delivery(self.db, None, self.work, self.contract, upstream_run=newer)
         self.assertEqual(self.read("SELECT * FROM refined_observations"), [("k1", True, 2)])
 
-    def test_verifier_exercises_pipeline_sources_with_synthetic_inputs(self):
+    def test_verifier_exercises_pipeline_sources_with_synthetic_inputs(self) -> None:
         """Verify downstream SQL without requiring a production upstream delivery."""
         from harness.acceptance import verify
 

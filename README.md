@@ -23,6 +23,7 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 | Entry | Purpose |
 |---|---|
 | [.agents/](.agents/) | Procedures used by coding agents working in this repository. |
+| [.github/](.github/) | GitHub Actions checks. |
 | [.githooks/](.githooks/) | Git entry points for staged verification. |
 | [adapters/](adapters/) | Source readers, warehouse access and coding-worker integrations. |
 | [controller/](controller/) | Build jobs, candidate verification, repair and installation. |
@@ -38,12 +39,14 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 | [.gitignore](.gitignore) | Lists local environments, run artifacts and plans excluded from Git. |
 | [.sqlfluff](.sqlfluff) | Defines SQL dialect, lint rules and formatting conventions. |
 | [AGENTS.md](AGENTS.md) | Instructions for agents contributing to Watermark. |
+| [mypy.ini](mypy.ini) | Configures the repository-wide Python type check. |
 | [ONBOARDING.md](ONBOARDING.md) | A first delivery walkthrough and guide to extending Watermark. |
 | [cli.py](cli.py) | Local pipeline factory entry point for operators and coding agents. |
 | [package-lock.json](package-lock.json) | Locks the exact JavaScript tooling dependency graph. |
 | [package.json](package.json) | Declares the JavaScript development tools. |
 | [pipe](pipe) | Starts the pipeline CLI using the project interpreter. |
 | [requirements-format-assets.txt](requirements-format-assets.txt) | Pins additional Python development tools for formatting. |
+| [requirements-typecheck.txt](requirements-typecheck.txt) | Pins the development type checker and library stubs. |
 | [requirements.txt](requirements.txt) | Pins Python packages required for pipeline execution. |
 | [watermark](watermark) | Starts and manages the local Watermark environment. |
 
@@ -119,6 +122,8 @@ Use `build NAME --contract FILE` for the complete flow. To run in the background
 The budget counts model turns. Apply after `status` reports `accepted`. A `needs_input` job shows the question to take to the owner. Use `resume JOB --answer 'agreed clarification'` for an answer within the existing contract. `resume JOB` restarts an interrupted worker. A change of business meaning calls for an updated contract, approval and a new job. Use `--workspace DIR` before the subcommand on every invocation for that workspace.
 
 ## Checks and evidence
+
+Install the type checker with `.venv/bin/python -m pip install -r requirements-typecheck.txt`. Run `./scripts/check-types` to check every authored Python file, including tests, demos, DAGs and scripts. The same check runs on the staged snapshot and in GitHub Actions.
 
 Run `./scripts/format-code` to check authored code in your checkout, including new files. Run `./scripts/format-code --write` to apply mechanical formatting. Write the explanation yourself when a documentation check fails. The Git hook checks the index, so stage the corrected source before committing. See the [verification guide](docs/verification.md) for setup and scope.
 
