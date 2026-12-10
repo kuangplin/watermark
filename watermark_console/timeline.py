@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from typing import Any
-from contextlib import closing
 import re
 import sqlite3
+from collections import defaultdict
+from contextlib import closing
+from pathlib import Path
+from typing import Any
 
 from adapters.duckdb_analytics import connect
-
 from pipelines.common.release import product_token
-
 
 PRODUCT_STAGES = ("raw", "trusted", "refined")
 FAILURE_FACTS = (
@@ -43,7 +42,7 @@ RESERVED = {
 }
 
 
-def find_airflow_delivery(journal, database, dag_id, dag_run_id):
+def find_airflow_delivery(journal: Path, database: Path, dag_id: str, dag_run_id: str) -> str | None:
     """Use the recorded DAG/run pair or the original V2 scheduler's deterministic binding."""
     if journal.is_file():
         with closing(sqlite3.connect(journal.resolve().as_uri() + "?mode=ro", uri=True)) as con:

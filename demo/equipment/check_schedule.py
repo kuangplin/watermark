@@ -1,10 +1,13 @@
 """Prove a scheduled equipment delivery across three independent Airflow DAGs and DuckDB."""
 
+from __future__ import annotations
+
 import json
 import os
-from pathlib import Path
 import sqlite3
 import sys
+import typing
+from pathlib import Path
 from urllib.request import HTTPCookieProcessor, build_opener
 
 from adapters.duckdb_analytics import connect
@@ -12,7 +15,7 @@ from pipelines.common.airflow_state import wait_for_scheduled
 from pipelines.common.release import STAGES, bound_release, product_paths, product_token
 
 
-def verify():
+def verify() -> dict[str, typing.Any]:
     """Follow a scheduler-created raw run to its exact triggered runs and committed output."""
     home = Path(os.environ["AIRFLOW_HOME"])
     data = Path(os.environ["WATERMARK_DATA"])

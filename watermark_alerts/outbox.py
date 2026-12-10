@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+import typing
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -36,7 +37,7 @@ def initialize(db: sqlite3.Connection) -> None:
     """)
 
 
-def enqueue(data, key, payload, routes):
+def enqueue(data: Path, key: str, payload: typing.Mapping[str, typing.Any], routes: typing.Iterable[str]) -> None:
     """Freeze the destination list together with the first observed event."""
     with connection(data) as db:
         initialize(db)
@@ -47,7 +48,7 @@ def enqueue(data, key, payload, routes):
             db.executemany("INSERT INTO deliveries(event_key,route) VALUES (?,?)", [(key, route) for route in routes])
 
 
-def claim(data):
+def claim(data: Path) -> tuple[str, str, dict[str, typing.Any], int, str] | None:
     """Lease a single due delivery so unrelated dispatchers can progress."""
     with connection(data) as db:
         db.execute("BEGIN IMMEDIATE")

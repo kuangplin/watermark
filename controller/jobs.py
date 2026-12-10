@@ -1,16 +1,19 @@
 """Persist build state and coordinate concurrent access to local jobs."""
 
+from __future__ import annotations
+
 import fcntl
 import hashlib
 import json
 import os
 import sqlite3
 import tempfile
+import typing
 from contextlib import contextmanager
 from pathlib import Path
 
 
-def digest(files):
+def digest(files: typing.Mapping[str, object]) -> str:
     """Fingerprint named file contents in a stable order."""
     h = hashlib.sha256()
     for name, value in sorted(files.items()):
@@ -18,7 +21,7 @@ def digest(files):
     return h.hexdigest()
 
 
-def directory(root):
+def directory(root: Path) -> Path:
     """Locate workspace-specific state, preserving previously installed job histories."""
     key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
     override = os.environ.get("PIPE_STATE_DIR")
@@ -36,7 +39,7 @@ def directory(root):
 
 
 @contextmanager
-def lock(path, *, exclusive=True, wait=True):
+def lock(path: Path, *, exclusive: bool = True, wait: bool = True) -> typing.Iterator[None]:
     """Hold a shared or exclusive filesystem lock for the caller."""
     with path.open("a") as stream:
         mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
@@ -45,7 +48,7 @@ def lock(path, *, exclusive=True, wait=True):
 
 
 @contextmanager
-def workspace_lock(root, exclusive=False, *, applying=None):
+def workspace_lock(root: Path, exclusive: bool = False, *, applying: str | None = None) -> typing.Iterator[Path]:
     """A reader sees a complete installed revision, including after a writer crash."""
     state = directory(root)
     marker = state / "pending-install"
@@ -58,7 +61,7 @@ def workspace_lock(root, exclusive=False, *, applying=None):
 
 
 @contextmanager
-def database(directory):
+def database(directory: Path) -> typing.Iterator[sqlite3.Connection]:
     """Open the job store and migrate missing fields under a write lock."""
     con = sqlite3.connect(directory / "jobs.sqlite", timeout=20)
     con.row_factory = sqlite3.Row
@@ -89,7 +92,7 @@ def database(directory):
         con.close()
 
 
-def read(directory, job_id):
+def read(directory: Path, job_id: str) -> dict[str, typing.Any]:
     """Read a job and recover its pipeline identity from older bundles."""
     with database(directory) as con:
         row = con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
@@ -109,7 +112,7 @@ def read(directory, job_id):
     return result
 
 
-def update(directory, job_id, **fields):
+def update(directory: Path, job_id: str, **fields: object) -> None:
     """Persist supported job-state fields in one database transaction."""
     valid = {"status", "detail", "attempts", "answer", "candidate_hash", "installed"}
     if not set(fields).issubset(valid):
@@ -119,7 +122,7 @@ def update(directory, job_id, **fields):
         con.execute(f"UPDATE jobs SET {columns} WHERE id=?", (*fields.values(), job_id))
 
 
-def record_answer(directory, job_id, answer):
+def record_answer(directory: Path, job_id: str, answer: str | None) -> None:
     """Store an operator clarification and resume the pending edit."""
     if not answer or not answer.strip():
         raise ValueError("This job requires a clarification with --answer")
@@ -133,7 +136,7 @@ def record_answer(directory, job_id, answer):
             raise ValueError("Supply an answer only for a pending question")
 
 
-def atomic(path, text):
+def atomic(path: Path, text: str) -> None:
     # Unique names also avoid following a pre-existing staging symlink.
     """Flush completed text to a sibling file before replacing the destination."""
     with tempfile.NamedTemporaryFile(

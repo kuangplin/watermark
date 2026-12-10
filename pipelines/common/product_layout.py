@@ -1,17 +1,27 @@
 """Version-two product bundles and their contract-derived, layer-local definitions."""
 
+from __future__ import annotations
+
 import json
 import re
+import typing
 from pathlib import Path
 
-from harness.contracts import check_deadline, validate_sla, identifier, mapping, modules, read_contract, validate
+from harness.contracts import (
+    check_deadline,
+    identifier,
+    mapping,
+    modules,
+    read_contract,
+    validate,
+    validate_sla,
+)
 from harness.metadata import equivalent, parse_yaml, resolve_file, yaml_text
-
 
 STAGES = ("raw", "trusted", "refined")
 
 
-def layer_schema(contract, stage, metadata):
+def layer_schema(contract: dict[str, typing.Any], stage: str, metadata: dict[str, typing.Any]) -> dict[str, typing.Any]:
     """Resolve requiredness against the approved, ordered column names and types."""
     spec = contract["output"] if stage == "refined" else contract
     columns = spec["columns"]
@@ -31,7 +41,7 @@ def layer_schema(contract, stage, metadata):
     return {column: schema[column] for column in columns}
 
 
-def layer_checks(metadata):
+def layer_checks(metadata: dict[str, typing.Any]) -> list[dict[str, typing.Any]]:
     """Validate check identifiers and canonical paths within this layer."""
     checks = metadata.get("custom_checks", [])
     if not isinstance(checks, list):
@@ -53,7 +63,7 @@ def layer_checks(metadata):
     return checks
 
 
-def custom_check_paths(contract, files):
+def custom_check_paths(contract: dict[str, typing.Any], files: dict[str, str]) -> set[str]:
     """List only checked, layer-local SQL references before materializing a bundle."""
     paths = set()
     for stage in STAGES:
@@ -66,7 +76,9 @@ def custom_check_paths(contract, files):
     return paths
 
 
-def _schema_sql(contract, stage, schema, *, legacy=False):
+def _schema_sql(
+    contract: dict[str, typing.Any], stage: str, schema: dict[str, typing.Any], *, legacy: bool = False
+) -> tuple[str, str]:
     """Generate the layer table declaration from ordered contract columns."""
     table = f"{stage}_{contract['id']}"
     fields = ",\n    ".join(
@@ -98,7 +110,9 @@ def _schema_sql(contract, stage, schema, *, legacy=False):
     return f"-- Create {table} with the column types and nullability approved for this layer.\n" + ddl, checks
 
 
-def effective_layer_sql(contract, stage, metadata, ddl_text, checks_text):
+def effective_layer_sql(
+    contract: dict[str, typing.Any], stage: str, metadata: dict[str, typing.Any], ddl_text: str, checks_text: str
+) -> tuple[str, str]:
     """Accept factory SQL from the original registration or the declared layer schema."""
     effective = _schema_sql(contract, stage, layer_schema(contract, stage, metadata))
     defaults = _schema_sql(contract, stage, layer_schema(contract, stage, {}))
@@ -113,7 +127,7 @@ def effective_layer_sql(contract, stage, metadata, ddl_text, checks_text):
     return effective
 
 
-def layer_retry(metadata):
+def layer_retry(metadata: dict[str, typing.Any]) -> dict[str, int | bool]:
     """Validate optional task retry overrides before admitting a layer to a release."""
     policy = metadata.get("retry", {})
     if not isinstance(policy, dict) or set(policy) - {"count", "delay_seconds", "exponential_backoff"}:
@@ -126,7 +140,7 @@ def layer_retry(metadata):
     return policy
 
 
-def validate_expectations(contract, stage, metadata):
+def validate_expectations(contract: dict[str, typing.Any], stage: str, metadata: dict[str, typing.Any]) -> None:
     """Admit deadlines and interval-named file watches only on compatible input layers."""
     if "sla" in metadata:
         validate_sla(metadata["sla"])
@@ -148,7 +162,13 @@ def validate_expectations(contract, stage, metadata):
         raise ValueError("file_watch.on_late must be wait or fail")
 
 
-def dag_source(name, stage, schedule, retry=None, file_watch=None):
+def dag_source(
+    name: str,
+    stage: str,
+    schedule: dict[str, typing.Any],
+    retry: dict[str, typing.Any] | None = None,
+    file_watch: dict[str, typing.Any] | None = None,
+) -> str:
     """Render a standalone scheduler entry point from verified metadata."""
     options = f"    retry={retry!r},\n" if retry else ""
     if file_watch:
@@ -161,7 +181,7 @@ def dag_source(name, stage, schedule, retry=None, file_watch=None):
     )
 
 
-def generated_files(contract, schemas=None):
+def generated_files(contract: dict[str, typing.Any], schemas: typing.Any = None) -> dict[str, str]:
     """Return the factory-owned definitions. Workers author the two downstream SELECTs."""
     validate(contract)
     name = contract["id"]
@@ -210,7 +230,7 @@ def generated_files(contract, schemas=None):
     return files
 
 
-def workspace_file(root, relative):
+def workspace_file(root: Path, relative: str | Path) -> Path:
     """Reject linked path components, including broken links, and non-file targets."""
     relative = Path(relative)
     if relative.is_absolute() or ".." in relative.parts:
@@ -223,7 +243,9 @@ def workspace_file(root, relative):
     return path
 
 
-def read_files(root, contract, *, initialize=False, require_models=True):
+def read_files(
+    root: Path, contract: dict[str, typing.Any], *, initialize: bool = False, require_models: bool = True
+) -> dict[str, str]:
     """Read validated factory files. Initial registration may fill missing definitions."""
     root = Path(root).resolve()
     expected = generated_files(contract)

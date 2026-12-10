@@ -1,22 +1,25 @@
 """Drive resumable build jobs from pinned contract through verified installation."""
 
-from collections.abc import Callable, Mapping
+from __future__ import annotations
+
 import json
 import os
 import subprocess
 import sys
+import typing
 import uuid
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from threading import Thread
 from typing import Optional
 
 from adapters import codex_worker, command_worker
 from controller import agent, jobs, verifier
-from pipelines.common.file_map import guides
 from harness.contracts import contract_path, load_contract, modules
-from pipelines.common.product_layout import read_files
 from harness.pipeline import model_guidance
 from harness.telemetry import read_events, summaries
+from pipelines.common.file_map import guides
+from pipelines.common.product_layout import read_files
 
 APP = Path(__file__).resolve().parents[1]
 
@@ -34,7 +37,7 @@ def source_text(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
 
-def bundle(root, name):
+def bundle(root: Path, name: str) -> dict[str, str]:
     """Pin executable implementation from this installation and one approved contract."""
     relative = str(contract_path(root, name).relative_to(root))
     files = {relative: source_text(file_at(root, relative)), agent.PROCEDURE: source_text(APP / agent.PROCEDURE)}
@@ -48,7 +51,7 @@ def bundle(root, name):
     return files
 
 
-def check_bundle(job, row):
+def check_bundle(job: Path, row: dict[str, typing.Any]) -> None:
     """Verify the frozen job bundle against its stored digest."""
     approved = job / "approved"
     contents = {
@@ -60,7 +63,7 @@ def check_bundle(job, row):
         raise ValueError("Approved local bundle changed")
 
 
-def candidate_files(root, contract):
+def candidate_files(root: Path, contract: dict[str, typing.Any]) -> dict[str, str]:
     """Read existing worker-owned models from the candidate tree."""
     contents = {}
     for name in modules(contract).values():
@@ -70,7 +73,7 @@ def candidate_files(root, contract):
     return contents
 
 
-def save_files(root, files):
+def save_files(root: Path, files: dict[str, str]) -> None:
     """Write each named bundle file beneath its designated root."""
     root.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
@@ -79,7 +82,9 @@ def save_files(root, files):
         jobs.atomic(path, content)
 
 
-def start(root, directory, name, budget, request, worker_command=None):
+def start(
+    root: Path, directory: Path, name: str, budget: int, request: typing.Any, worker_command: list[str] | None = None
+) -> str:
     """Pin the baseline and reuse an identical existing build request."""
     if worker_command is not None:
         worker_command = command_worker.resolve(worker_command)
@@ -128,7 +133,7 @@ def start(root, directory, name, budget, request, worker_command=None):
     return job_id
 
 
-def spawn(directory, job_id):
+def spawn(directory: Path, job_id: str) -> None:
     """Launch the pinned controller for a runnable job."""
     row = jobs.read(directory, job_id)
     if row["status"] in {"accepted", "blocked", "needs_input"}:
@@ -147,7 +152,7 @@ def spawn(directory, job_id):
     Thread(target=worker.wait, daemon=True).start()
 
 
-def resume(directory, job_id, answer=None):
+def resume(directory: Path, job_id: str, answer: str | None = None) -> None:
     """Record any required clarification before relaunching the job."""
     row = jobs.read(directory, job_id)
     if row["status"] == "needs_input":
@@ -159,7 +164,7 @@ def resume(directory, job_id, answer=None):
     spawn(directory, job_id)
 
 
-def snapshot_files(job, revision, contract):
+def snapshot_files(job: Path, revision: str, contract: dict[str, typing.Any]) -> dict[str, str]:
     """Read a candidate snapshot and verify its revision digest."""
     candidate = candidate_files(job / "snapshots" / revision, contract)
     if jobs.digest(candidate) != revision:
@@ -167,7 +172,13 @@ def snapshot_files(job, revision, contract):
     return candidate
 
 
-def verify(job, row, contract, candidate, verify_candidate):
+def verify(
+    job: Path,
+    row: dict[str, typing.Any],
+    contract: dict[str, typing.Any],
+    candidate: dict[str, str],
+    verify_candidate: typing.Any,
+) -> tuple[bool, str]:
     """Run independent acceptance against the current immutable candidate."""
     revision = row["candidate_hash"]
     snapshot = job / "snapshots" / revision
@@ -227,7 +238,7 @@ def verify(job, row, contract, candidate, verify_candidate):
     return report["passed"], receipt
 
 
-def failure_for(job, row):
+def failure_for(job: Path, row: dict[str, typing.Any]) -> dict[str, typing.Any]:
     """Find the most recent failure evidence for the editing worker."""
     for attempt in range(row["attempts"], -1, -1):
         path = job / f"receipt-{attempt}.json"
@@ -238,7 +249,14 @@ def failure_for(job, row):
     raise ValueError("No verifier failure for this candidate")
 
 
-def edit(directory, job, row, contract, candidate, generate):
+def edit(
+    directory: Path,
+    job: Path,
+    row: dict[str, typing.Any],
+    contract: dict[str, typing.Any],
+    candidate: dict[str, str],
+    generate: agent.Generator,
+) -> None:
     """Apply a validated worker response and advance the job state."""
     failure = failure_for(job, row)
     if row["attempts"] >= row["budget"]:
@@ -305,7 +323,7 @@ def run(
                 return
 
 
-def apply(root, directory, job_id):
+def apply(root: Path, directory: Path, job_id: str) -> dict[str, typing.Any]:
     """Install the accepted models after checking receipt and baseline identity."""
     row = jobs.read(directory, job_id)
     if row["status"] != "accepted":

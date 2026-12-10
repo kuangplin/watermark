@@ -1,10 +1,12 @@
 """Build linked authoring guides for the raw, trusted and refined product directories."""
 
+from __future__ import annotations
+
+import typing
 from pathlib import Path
 from urllib.parse import quote
 
 from pipelines.common.product_layout import STAGES, workspace_file
-
 
 LAYER_PURPOSE = {
     "raw": "Capture a delivery and validate its source rows before handing it to trusted.",
@@ -23,7 +25,7 @@ BEGIN = "<!-- watermark:file-map -->"
 END = "<!-- /watermark:file-map -->"
 
 
-def render_map(prior, column, rows):
+def render_map(prior: str, column: str, rows: typing.Iterable[str]) -> str:
     """Refresh the marked table and preserve author text on either side."""
     block = "\n".join([BEGIN, "## File map", "", f"| {column} | Purpose |", "|---|---|", *rows, "", END])
     before, start, rest = prior.partition(BEGIN)
@@ -33,7 +35,7 @@ def render_map(prior, column, rows):
     return prior.rstrip() + "\n\n" + block + "\n"
 
 
-def guides(root, contract):
+def guides(root: Path, contract: dict[str, typing.Any]) -> dict[str, str]:
     """Return changed guides while preserving author notes outside the managed file table."""
     root = Path(root).resolve()
     name = contract["id"]

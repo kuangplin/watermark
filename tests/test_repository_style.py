@@ -1,8 +1,8 @@
 """Verify repository diagnostics on the exact files selected for a style check."""
 
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from harness.repository_style import python_format
 
@@ -34,10 +34,13 @@ class RepositoryStyleTests(unittest.TestCase):
             paths = [Path("demo/nested.py"), Path("tests/test_nested.py")]
             for path in paths:
                 (root / path.parent).mkdir()
-                (root / path).write_text('def answer() -> int:\n    return "wrong"\n')
+                (root / path).write_text(
+                    'def answer() -> int:\n    return "wrong"\ndef missing(value):\n    return value\n'
+                )
             diagnostics = type_check(root, paths)
             self.assertEqual(len(diagnostics), 1, diagnostics)
             message = diagnostics[0]["message"]
+            self.assertIn("[no-untyped-def]", message)
             for path in paths:
                 self.assertIn(f"{path}:2:", message)
                 (root / path).write_text("def answer() -> int:\n    return 1\n")

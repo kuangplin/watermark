@@ -1,8 +1,11 @@
 """Quality rules see the proposed layer and its own delivery's predecessor."""
 
+from __future__ import annotations
+
+import typing
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from adapters import rows
 from adapters.duckdb_analytics import connect
@@ -12,7 +15,6 @@ from harness.telemetry import journal_for, read_events
 from pipelines.common.errors import QualityError
 from pipelines.common.product_layout import generated_files
 from pipelines.common.product_runtime import run_stage
-
 
 DEMO = Path(__file__).resolve().parents[1] / "demo/equipment"
 
@@ -37,11 +39,11 @@ class LayerQualityTests(unittest.TestCase):
         self.source.write_text("reading_id,site,temperature\nr1,north,12\n")
         self.db = self.work / "warehouse.duckdb"
 
-    def folder(self, stage):
+    def folder(self, stage: str) -> typing.Any:
         """Locate the fixture directory for the selected equipment layer."""
         return self.work / "pipelines" / stage / "equipment"
 
-    def configure(self, stage, rules, optional=()):
+    def configure(self, stage: str, rules: typing.Any, optional: typing.Any = ()) -> None:
         """Modify the layer quality declaration for the current scenario."""
         path = self.folder(stage) / "layer.yaml"
         metadata = parse_yaml(path.read_text())
@@ -56,7 +58,7 @@ class LayerQualityTests(unittest.TestCase):
             metadata["custom_checks"].append({"name": name, "sql": filename})
         path.write_text(yaml_text(metadata))
 
-    def stage(self, stage, delivery="A"):
+    def stage(self, stage: str, delivery: str = "A") -> typing.Any:
         """Run an equipment layer with the fixture's delivery identifier."""
         return run_stage(
             self.work,

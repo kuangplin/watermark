@@ -1,18 +1,20 @@
 """Cross-process layer handoffs, immutable batches and transactional visibility."""
 
+from __future__ import annotations
+
 import json
 import select
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+import typing
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from adapters.duckdb_analytics import connect, reconcile_publication
+from harness.telemetry import journal_for, read_events, summaries
 from pipelines.common.errors import QualityError
 from pipelines.common.product_runtime import run_stage
-from harness.telemetry import journal_for, read_events, summaries
-
 
 ROOT = Path(__file__).resolve().parents[1]
 CHILD_STAGE = """
@@ -106,13 +108,13 @@ print("done", flush=True)
             self.write(stage, "transform", f'SELECT {projection} FROM "{source}_sensors";')
             self.write(stage, "checks", f'SELECT * FROM "{destination}" WHERE false;')
 
-    def write(self, stage, file, sql):
+    def write(self, stage: str, file: typing.Any, sql: str) -> None:
         """Replace one sensor layer artifact with scenario-specific SQL."""
         path = self.work / "pipelines" / stage / "sensors" / (file + ".sql")
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text(sql)
 
-    def stage(self, stage, delivery="A", release="one", **kwargs):
+    def stage(self, stage: str, delivery: str = "A", release: str = "one", **kwargs: typing.Any) -> typing.Any:
         """Run a sensor stage with the selected delivery and release."""
         return run_stage(
             self.work,
@@ -125,7 +127,7 @@ print("done", flush=True)
             **kwargs,
         )
 
-    def query(self, sql):
+    def query(self, sql: str) -> typing.Any:
         """Read persisted stage evidence from a separate warehouse connection."""
         with connect(self.db) as con:
             return con.execute(sql).fetchall()
@@ -177,7 +179,7 @@ print("done", flush=True)
     def test_late_raw_completion_appends_once_and_preserves_original_baseline(self) -> None:
         """Append a resumed raw batch once while retaining the snapshot established for each delivery."""
 
-        def interrupt():
+        def interrupt() -> None:
             """Raise an interruption before the raw stage can commit."""
             raise RuntimeError("interrupted raw")
 

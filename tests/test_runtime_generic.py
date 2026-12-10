@@ -1,19 +1,22 @@
 """Run arbitrary product models against typed inputs and inspect published results."""
 
+from __future__ import annotations
+
 import json
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import typing
 import unittest
 from pathlib import Path
 
-from tests.product_fixture import write_product
 from adapters.records import InputError
-from pipelines.common.errors import QualityError
-from pipelines.common.product_runtime import compile_stage_sql, run_stage
 from harness.pipeline import connect, product_revision, run_delivery
 from harness.telemetry import journal_for, read_events, summaries
+from pipelines.common.errors import QualityError
+from pipelines.common.product_runtime import compile_stage_sql, run_stage
+from tests.product_fixture import write_product
 
 
 class GenericRuntimeTests(unittest.TestCase):
@@ -29,14 +32,14 @@ class GenericRuntimeTests(unittest.TestCase):
         self.csv.write_text("device,active,quantity\nk1,true,2\n")
         self.model("inventory")
 
-    def model(self, name, kind="csv"):
+    def model(self, name: str, kind: str = "csv") -> None:
         """Install typed device models under the selected pipeline identity."""
         columns = {"device": "VARCHAR", "active": "BOOLEAN", "quantity": "BIGINT"}
         source = {"kind": kind}
         if kind == "sqlite":
             source["table"] = "devices"
         row = ["k1", True, 2]
-        self.contract = {
+        self.contract: dict[str, typing.Any] = {
             "version": 2,
             "id": name,
             "intent": "Copy each unique device observation.",
@@ -50,17 +53,17 @@ class GenericRuntimeTests(unittest.TestCase):
         for layer, preceding in (("trusted", "raw"), ("refined", "trusted")):
             self.sql(layer, f"WITH seen AS (SELECT * FROM {preceding}_{name}) SELECT DISTINCT * FROM seen")
 
-    def sql(self, layer, sql):
+    def sql(self, layer: str, sql: str) -> None:
         """Replace a layer transform with SQL for the current scenario."""
         target = self.work / "pipelines" / layer / self.contract["id"] / "transform.sql"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(sql)
 
-    def run_source(self, source):
+    def run_source(self, source: Path) -> str:
         """Deliver a fixture file into the temporary analytics warehouse."""
         return run_delivery(self.db, source, self.work, self.contract)
 
-    def read(self, sql):
+    def read(self, sql: str) -> list[tuple[typing.Any, ...]]:
         """Fetch warehouse results using an independent connection."""
         with connect(self.db) as con:
             return con.execute(sql).fetchall()

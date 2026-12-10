@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import json
+import typing
+from collections.abc import Hashable
 from pathlib import Path
 
 import yaml
@@ -13,13 +13,14 @@ import yaml
 class MetadataLoader(yaml.SafeLoader):
     """Read declarative YAML while rejecting ambiguous or indirect values."""
 
-    def compose_node(self, parent, index):
+    def compose_node(self, parent: yaml.Node | None, index: int | yaml.Node | None) -> yaml.Node | None:
         """Reject YAML aliases before constructing metadata nodes."""
         if self.check_event(yaml.AliasEvent):
             raise ValueError("YAML aliases are unsupported in pipeline metadata")
-        return super().compose_node(parent, index)
+        # PyYAML also passes None and mapping-key nodes; the pinned stub only lists int.
+        return super().compose_node(parent, typing.cast(int, index))
 
-    def construct_mapping(self, node, deep=False):
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, typing.Any]:
         """Reject repeated keys while constructing a metadata mapping."""
         keys = set()
         for key_node, _ in node.value:
@@ -32,7 +33,7 @@ class MetadataLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def parse_yaml(text: str) -> Any:
+def parse_yaml(text: str | bytes) -> typing.Any:
     """Load one document; contract validation checks all domain types afterward."""
     try:
         return yaml.load(text, Loader=MetadataLoader)

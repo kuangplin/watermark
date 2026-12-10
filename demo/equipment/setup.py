@@ -1,5 +1,7 @@
 """Install the equipment demonstration in the local workspace."""
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -7,12 +9,12 @@ from demo.install import install
 from pipelines.common.release import current_releases, restore
 
 
-def prepare(data, example):
+def prepare(data: Path, example: Path) -> str:
     """Seed the worked example and activate its verified release."""
     return install(data, example, "equipment", example / "input.csv")
 
 
-def bootstrap(data, example):
+def bootstrap(data: Path, example: Path) -> None:
     """Ensure the equipment release exists and restore verified product DAGs."""
     if not (data / "products").exists() and (data / "warehouse.duckdb").exists():
         raise ValueError(

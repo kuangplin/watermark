@@ -1,11 +1,14 @@
 """Freeze the first observed final file and record durable per-interval cutoff decisions."""
 
-from contextlib import ExitStack, closing
-from datetime import datetime, timedelta, timezone
+from __future__ import annotations
+
 import os
-from pathlib import Path
 import sqlite3
 import stat
+import typing
+from contextlib import ExitStack, closing
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from harness.contracts import identifier
 
@@ -18,7 +21,7 @@ class FilePending(Exception):
     """The raw task can release its executor and check again later."""
 
 
-def utc(value):
+def utc(value: datetime | str) -> datetime:
     """Normalize interval keys and observations to aware UTC datetimes."""
     if isinstance(value, str):
         value = datetime.fromisoformat(value)
@@ -27,7 +30,7 @@ def utc(value):
     return value.astimezone(timezone.utc)
 
 
-def final_file(path):
+def final_file(path: Path) -> bytes | None:
     """Open a regular final inode without following symlinks or blocking on a FIFO."""
     with ExitStack() as stack:
         directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -46,7 +49,14 @@ def final_file(path):
             return stream.read()
 
 
-def observation(data, name, interval_end, watch, now, contents):
+def observation(
+    data: Path,
+    name: str,
+    interval_end: datetime | str,
+    watch: dict[str, typing.Any],
+    now: datetime | None,
+    contents: bool,
+) -> tuple[str | None, str | bytes | None] | None:
     """Serialize first observations and select only metadata when monitoring."""
     end = utc(interval_end)
     basename = end.strftime(watch["pattern"])
@@ -80,17 +90,21 @@ def observation(data, name, interval_end, watch, now, contents):
         return instant, payload if contents else instant
 
 
-def observe_file(data, name, interval_end, watch, *, now=None):
+def observe_file(
+    data: Path, name: str, interval_end: datetime | str, watch: dict[str, typing.Any], *, now: datetime | None = None
+) -> bytes | None:
     """Return captured bytes, signal a pending file, or raise a durable hard cutoff."""
     row = observation(data, name, interval_end, watch, now, True)
     if row is None:
         return None
     if row[0] is None:
         raise FileCutoff(f"{name} missed the file deadline for {interval_end}")
-    return row[1]
+    return typing.cast(bytes, row[1])
 
 
-def arrival_time(data, name, interval_end, watch, *, now=None):
+def arrival_time(
+    data: Path, name: str, interval_end: datetime | str, watch: dict[str, typing.Any], *, now: datetime | None = None
+) -> datetime | None:
     """Capture a newly observed final file and return its first observation for SLA reporting."""
     row = observation(data, name, interval_end, watch, now, False)
     return utc(row[0]) if row and row[0] else None

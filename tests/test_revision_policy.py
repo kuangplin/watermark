@@ -1,6 +1,9 @@
 """Exercise correction order and ties across committed delivery boundaries."""
 
+from __future__ import annotations
+
 import ast
+import typing
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -73,7 +76,7 @@ class RevisionPolicyTests(unittest.TestCase):
                 path.write_text(content)
             source, db = root / "source.csv", root / "warehouse.duckdb"
 
-            def stage(layer, delivery):
+            def stage(layer: typing.Any, delivery: typing.Any) -> typing.Any:
                 """Execute the chosen layer under a fixed release identity."""
                 return run_stage(root, self.contract, db, layer, delivery, "one", source)
 

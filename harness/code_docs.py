@@ -1,12 +1,15 @@
 """Inspect Python documentation without importing or executing the source."""
 
+from __future__ import annotations
+
 import ast
 import re
 import tokenize
+import typing
 from pathlib import Path
 
 
-def check_python_docs(root, paths):
+def check_python_docs(root: Path, paths: typing.Iterable[Path | str]) -> list[dict[str, typing.Any]]:
     """Report missing descriptions on modules, classes, and every function, including tests."""
     root = Path(root).absolute()
     issues = []
@@ -14,7 +17,7 @@ def check_python_docs(root, paths):
         path = root / name
         relative = str(name.relative_to(root)) if name.is_absolute() and name.is_relative_to(root) else str(name)
 
-        def report(line, column, code, message):
+        def report(line: int, column: typing.Any, code: str, message: str) -> None:
             """Keep the filename and coordinates alongside each failed rule."""
             issues.append(dict(tool="python-docs", path=relative, line=line, column=column, code=code, message=message))
 

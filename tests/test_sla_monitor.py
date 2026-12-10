@@ -1,6 +1,9 @@
 """Deadline and recovery evidence for scheduled deliveries independent of Airflow tasks."""
 
+from __future__ import annotations
+
 import tempfile
+import typing
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -75,7 +78,7 @@ class MonitorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sla_monitor.status_page(self.data, **options)
 
-    def poll(self, seconds, **kwargs):
+    def poll(self, seconds: typing.Any, **kwargs: typing.Any) -> None:
         """Reopen the monitor against its durable cursor with the injected clock."""
         sla_monitor.tick(
             self.data,
@@ -91,6 +94,7 @@ class MonitorTests(unittest.TestCase):
         import json
         import sqlite3
         from contextlib import closing
+
         from pipelines.common.release import CATALOG, current_releases, digest
 
         healthy = json.dumps(self.active["orders_raw"]).encode()
@@ -116,6 +120,7 @@ class MonitorTests(unittest.TestCase):
         """Keep monitoring healthy intervals when a previously enrolled file policy is malformed."""
         self.poll(0)
         from contextlib import closing
+
         from pipelines.common.file_watch import arrival_time
 
         with closing(sla_monitor.connect(self.data)) as con, con:

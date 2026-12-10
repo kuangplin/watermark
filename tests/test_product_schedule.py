@@ -1,16 +1,27 @@
 """Verified Airflow packages pin each downstream attempt to its original raw delivery."""
 
+from __future__ import annotations
+
 import json
+import typing
+import unittest
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
-import unittest
 
 import duckdb
 
 from demo.equipment.setup import bootstrap, prepare
-from pipelines.common.release import current_releases
-from pipelines.common.release import ROOT, capture, digest, materialize, product_paths, publish, run_product
+from pipelines.common.release import (
+    ROOT,
+    capture,
+    current_releases,
+    digest,
+    materialize,
+    product_paths,
+    publish,
+    run_product,
+)
 
 
 class ProductScheduleTests(unittest.TestCase):
@@ -28,6 +39,7 @@ class ProductScheduleTests(unittest.TestCase):
     def test_raw_retry_override_is_installed_from_verified_metadata(self) -> None:
         """Restore the packaged raw retry policy even after an author edits the workspace."""
         from unittest.mock import Mock, patch
+
         from pipelines.common.release import install_product_dags
 
         layer = self.example / "pipelines/raw/equipment/layer.yaml"
@@ -43,7 +55,7 @@ class ProductScheduleTests(unittest.TestCase):
                 expected = {"count": 0, "delay_seconds": 30, "exponential_backoff": True}
                 self.assertEqual(factory.make_dag.call_args.kwargs, {"retry": expected} if stage == "raw" else {})
 
-    def capture(self):
+    def capture(self) -> typing.Any:
         """Capture the equipment release from the fixture workspace."""
         return capture(self.example / "contracts/equipment/contract.yaml", self.example, self.example / "input.csv")
 

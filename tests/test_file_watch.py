@@ -1,9 +1,12 @@
 """Exercise the scheduled inbox with a controlled clock and real atomic renames."""
 
+from __future__ import annotations
+
+import typing
+import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from pipelines.common import release
 
@@ -21,7 +24,7 @@ class FileWatchTests(unittest.TestCase):
         self.end = datetime(2026, 12, 10, tzinfo=timezone.utc)
         self.watch = {"pattern": "feed-%Y%m%d%H.csv", "deadline_seconds": 60}
 
-    def observe(self, seconds=0):
+    def observe(self, seconds: int = 0) -> typing.Any:
         """Inspect an interval using the same operation as the scheduler."""
         return release.observe_file(
             self.data,
@@ -63,6 +66,7 @@ class FileWatchTests(unittest.TestCase):
         import json
         from shutil import copytree
         from unittest.mock import patch
+
         from pipelines.common.file_watch import FilePending
 
         example = self.data / "example"

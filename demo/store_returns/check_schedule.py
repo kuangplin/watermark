@@ -1,17 +1,20 @@
 """Trace an hourly store returns poll through Airflow and its warehouse publication."""
 
-from contextlib import closing
+from __future__ import annotations
+
 import json
 import os
-from pathlib import Path
 import sqlite3
+import typing
+from contextlib import closing
+from pathlib import Path
 
 from adapters.duckdb_analytics import connect
 from pipelines.common.airflow_state import wait_for_scheduled
 from pipelines.common.release import STAGES, bound_release, product_paths, product_token
 
 
-def verify(home, data):
+def verify(home: str | Path, data: Path) -> dict[str, typing.Any]:
     """Follow the scheduled returns delivery through its published report."""
     raw = wait_for_scheduled(home, dag="store_returns_raw")
     manifest, release, _ = bound_release(data, raw["dag_id"], raw["run_id"], 1, bind=False)

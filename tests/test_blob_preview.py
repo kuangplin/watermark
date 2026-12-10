@@ -1,8 +1,11 @@
 """Bound the amount of SQLite blob data fetched for source previews."""
 
+from __future__ import annotations
+
+import typing
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 import duckdb
@@ -33,7 +36,7 @@ class BlobPreviewTests(unittest.TestCase):
             fetchall = duckdb.DuckDBPyConnection.fetchall
             fetched = []
 
-            def observe_fetch(cursor):
+            def observe_fetch(cursor: typing.Any) -> typing.Any:
                 """Record the values crossing the cursor boundary during preview."""
                 rows = fetchall(cursor)
                 if [column[0] for column in cursor.description] == columns:

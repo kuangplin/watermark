@@ -1,7 +1,8 @@
 """Independent acceptance using the owner's examples and disposable local sources."""
 
-import argparse
+from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
@@ -11,31 +12,38 @@ import secrets
 import sqlite3
 import subprocess
 import sys
+import typing
 from collections import Counter
 from contextlib import closing
 from datetime import date
 from pathlib import Path
-from typing import Any
 from tempfile import TemporaryDirectory
+from typing import Any
+
+import duckdb
 
 from harness.lineage import build_lineage
 from harness.metadata import parse_yaml
-from pipelines.common.product_layout import layer_checks
 from harness.pipeline import connect, product_revision, run_delivery
 from harness.standards import sql_check
 from harness.telemetry import journal_for, read_events
-
+from pipelines.common.product_layout import layer_checks
 
 CRASH_EXIT = 73
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def quoted(name):
+def quoted(name: str) -> str:
     """Escape a DuckDB identifier before interpolating a verifier query."""
     return '"' + name.replace('"', '""') + '"'
 
 
-def write_source(path, source, columns, rows):
+def write_source(
+    path: Path,
+    source: typing.Mapping[str, typing.Any],
+    columns: typing.Iterable[str],
+    rows: typing.Iterable[typing.Sequence[typing.Any]],
+) -> None:
     """Encode fixture rows using the source format in the contract."""
     kind = source["kind"]
     if kind == "csv":
@@ -61,13 +69,15 @@ def write_source(path, source, columns, rows):
         raise ValueError(f"Unsupported verification source {kind}")
 
 
-def compare(actual, expected, label):
+def compare(actual: object, expected: object, label: str) -> None:
     """Raise a labeled verification failure when values differ."""
     if actual != expected:
         raise AssertionError(f"{label}: expected {str(expected)[:700]}, got {str(actual)[:700]}")
 
 
-def table_rows(con, table, columns):
+def table_rows(
+    con: duckdb.DuckDBPyConnection, table: str, columns: typing.Mapping[str, str]
+) -> list[tuple[typing.Any, ...]]:
     """Fetch declared columns for comparison with expected rows."""
     name = quoted(table)
     schema = con.execute(f"DESCRIBE SELECT * FROM {name}").fetchall()
@@ -76,7 +86,12 @@ def table_rows(con, table, columns):
     return [tuple(cell.isoformat() if type(cell) is date else cell for cell in row) for row in rows]
 
 
-def by_key(rows, columns, key, label):
+def by_key(
+    rows: typing.Iterable[typing.Sequence[typing.Any]],
+    columns: typing.Iterable[str],
+    key: typing.Sequence[str],
+    label: str,
+) -> dict[tuple[typing.Any, ...], tuple[typing.Any, ...]]:
     """Index records by the declared grain and reject conflicting keys."""
     positions = [list(columns).index(field) for field in key]
     indexed = {}
@@ -88,7 +103,9 @@ def by_key(rows, columns, key, label):
     return indexed
 
 
-def trusted_reference(contract, rows):
+def trusted_reference(
+    contract: dict[str, typing.Any], rows: typing.Iterable[typing.Sequence[typing.Any]]
+) -> typing.Any:
     """Derive expected trusted rows from the approved correction policy."""
     columns = list(contract["columns"])
     unique = dict.fromkeys(map(tuple, rows))
@@ -111,7 +128,10 @@ def trusted_reference(contract, rows):
     return {key: row for key, (_, row) in winners.items()}
 
 
-def shuffle_variant(items, rng):
+_T = typing.TypeVar("_T")
+
+
+def shuffle_variant(items: typing.Sequence[_T], rng: random.Random) -> list[_T]:
     """Produce a reordered fixture for the order-independence check."""
     result = list(items)
     rng.shuffle(result)
@@ -124,7 +144,7 @@ def shuffle_variant(items, rng):
 class Trial:
     """Run a verification scenario against an isolated candidate warehouse."""
 
-    def __init__(self, work, label, contract, candidate):
+    def __init__(self, work: Path, label: str, contract: dict[str, typing.Any], candidate: Path) -> None:
         """Allocate the warehouse and fixture paths for this scenario."""
         self.work = work
         self.label = label
@@ -132,10 +152,12 @@ class Trial:
         self.candidate = candidate
         self.db = work / f"{label}.duckdb"
         self.number = 0
-        self.run_id = None
-        self.raw = []
+        self.run_id: str | None = None
+        self.raw: list[tuple[typing.Any, ...]] = []
 
-    def source(self, rows, columns=None):
+    def source(
+        self, rows: typing.Iterable[typing.Sequence[typing.Any]], columns: typing.Iterable[str] | None = None
+    ) -> Path:
         """Create a numbered source fixture from the supplied records."""
         self.number += 1
         spec = self.contract["source"]
@@ -149,13 +171,13 @@ class Trial:
         write_source(path, spec, self.contract["columns"] if columns is None else columns, rows)
         return path
 
-    def deliver(self, rows, source=None):
+    def deliver(self, rows: typing.Iterable[typing.Sequence[typing.Any]], source: Path | None = None) -> None:
         """Run the candidate pipeline against a fixture and track its input."""
         source = source or self.source(rows)
         self.run_id = run_delivery(self.db, source, self.candidate, self.contract, fixture=True)
         self.raw.extend(map(tuple, rows))
 
-    def check_result(self, case):
+    def check_result(self, case: dict[str, typing.Any]) -> None:
         """Compare published tables with the contract example and trusted reference."""
         contract = self.contract
         name = contract["id"]
@@ -170,7 +192,7 @@ class Trial:
             rows = table_rows(reader, f"refined_{name}", output["columns"])
             compare(by_key(rows, output["columns"], output["key"], "refined"), expected, "refined rows")
 
-    def publication(self):
+    def publication(self) -> tuple[typing.Any, typing.Any]:
         """Read the current published rows for rejection comparisons."""
         with connect(self.db, read_only=True) as reader:
             name = self.contract["id"]
@@ -181,7 +203,13 @@ class Trial:
             ).fetchall()
             return Counter(rows), markers
 
-    def reject(self, source, rules, extra_raw=(), early_checks=()):
+    def reject(
+        self,
+        source: Path,
+        rules: typing.Collection[str],
+        extra_raw: typing.Iterable[typing.Sequence[typing.Any]] = (),
+        early_checks: typing.Collection[str] = (),
+    ) -> typing.Any:
         """Verify rejection evidence and preservation of the previous publication."""
         previous = self.publication()
         try:
@@ -202,7 +230,7 @@ class Trial:
             compare(Counter(raw), Counter(self.raw) + Counter(map(tuple, extra_raw)), "raw rows after rejection")
         return rule
 
-    def named_rejection(self, fixture, baseline):
+    def named_rejection(self, fixture: dict[str, typing.Any], baseline: dict[str, typing.Any]) -> None:
         """Replay a known-good baseline before checking the agreed rejection fixture."""
         for rows in baseline["deliveries"]:
             self.deliver(rows)
@@ -225,7 +253,7 @@ class Trial:
             raise AssertionError(f"expected rejection by {expected}, delivery succeeded")
         compare(self.publication(), previous, "refined rows and commit markers after named rejection")
 
-    def crash_and_recover(self, contract_path, case):
+    def crash_and_recover(self, contract_path: typing.Any, case: dict[str, typing.Any]) -> None:
         # Reuse the sole approved batch if the case has no earlier publication.
         """Interrupt a delivery and verify publication after replay."""
         batches = case["deliveries"]
@@ -281,7 +309,7 @@ class Trial:
         )
 
 
-def check_stage_handoffs(trial, case):
+def check_stage_handoffs(trial: Trial, case: dict[str, typing.Any]) -> None:
     """Finish an older handoff after newer data arrived without overwriting newer results."""
     from pipelines.common.product_runtime import run_stage
 
@@ -325,7 +353,7 @@ def check_stage_handoffs(trial, case):
     compare(trial.publication(), previous, "current refined result and commit marker")
 
 
-def malformed_source(trial, batch):
+def malformed_source(trial: Trial, batch: list[list[typing.Any]]) -> tuple[Path, set[str]]:
     """Create an input that violates the declared record structure."""
     columns = trial.contract["columns"]
     if batch:
@@ -340,7 +368,7 @@ def malformed_source(trial, batch):
     return trial.source([["bad"] * len(extra_columns)], extra_columns), {"input_columns", "input_shape"}
 
 
-def conflicting_row(contract, record):
+def conflicting_row(contract: dict[str, typing.Any], record: typing.Sequence[typing.Any]) -> list[typing.Any] | None:
     """Change a non-key value while preserving the original business key."""
     row = list(record)
     for index, (name, kind) in enumerate(contract["columns"].items()):
@@ -359,7 +387,7 @@ def conflicting_row(contract, record):
     return None
 
 
-def verify(candidate, contract, seed=None):
+def verify(candidate: Path, contract: dict[str, typing.Any], seed: typing.Any = None) -> dict[str, typing.Any]:
     """Exercise acceptance scenarios using a replayable random seed."""
     seed = secrets.randbits(32) if seed is None else seed
     rng = random.Random(seed)
@@ -464,7 +492,7 @@ def verify(candidate, contract, seed=None):
     }
 
 
-def main():
+def main() -> int:
     """Execute verification or its crash worker from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--crash-worker", nargs=4, metavar=("CONTRACT", "DB", "SOURCE", "SNAPSHOT"))

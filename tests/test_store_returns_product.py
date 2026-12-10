@@ -1,6 +1,9 @@
 """Exercise the real store writer and the analyst-facing SQL together."""
 
+from __future__ import annotations
+
 import sqlite3
+import typing
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -67,7 +70,7 @@ class StoreReturnsProductTest(unittest.TestCase):
         )
         with duckdb.connect() as db:
 
-            def sql(stage, filename):
+            def sql(stage: str, filename: typing.Any) -> str:
                 """Read a named SQL artifact from the store returns product."""
                 return (DEMO / f"pipelines/{stage}/store_returns/{filename}.sql").read_text()
 
@@ -79,7 +82,7 @@ class StoreReturnsProductTest(unittest.TestCase):
                 ('Downtown',102,1,'kettle',1,1,100), ('Uptown',101,1,'kettle',1,1,100)""")
             db.execute("CREATE VIEW trusted_store_returns AS " + sql("trusted", "transform"))
 
-            def report():
+            def report() -> typing.Any:
                 """Fetch sorted rows produced by the actual refined transform."""
                 return sorted(db.execute(sql("refined", "transform")).fetchall())
 

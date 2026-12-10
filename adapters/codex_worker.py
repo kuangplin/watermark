@@ -1,10 +1,14 @@
 """Request schema-constrained SQL proposals from a read-only Codex process."""
 
+from __future__ import annotations
+
 import json
 import subprocess
+import typing
+from pathlib import Path
 
 
-def propose(job, context):
+def propose(job: Path, context: dict[str, typing.Any]) -> dict[str, typing.Any]:
     """The read-only Codex worker proposes SQL. The controller owns file writes."""
     models = context["models"]
     sql_edit = {

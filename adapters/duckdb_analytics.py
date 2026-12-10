@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
-from typing import Any
-
-from contextlib import contextmanager, ExitStack
 import fcntl
 import os
+import typing
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import sqlglot
@@ -102,9 +102,11 @@ def connect(db: str | Path, *, read_only: bool = False) -> Iterator[duckdb.DuckD
         yield connection
 
 
-def scalar(con, sql):
+def scalar(con: duckdb.DuckDBPyConnection, sql: str) -> typing.Any:
     """Return the first column of a single-result query."""
-    return con.execute(sql).fetchone()[0]
+    row = con.execute(sql).fetchone()
+    assert row is not None
+    return row[0]
 
 
 def schema(con: duckdb.DuckDBPyConnection, table: str, columns: Mapping[str, str]) -> None:
@@ -143,7 +145,12 @@ def duplicate_key(con: duckdb.DuckDBPyConnection, table: str, key: Iterable[str]
     return scalar(con, f"SELECT EXISTS(SELECT 1 FROM {table} GROUP BY {group} HAVING count(*) > 1)")
 
 
-def verify_output(con, table, output, required=None):
+def verify_output(
+    con: duckdb.DuckDBPyConnection,
+    table: str,
+    output: dict[str, typing.Any],
+    required: typing.Collection[str] | None = None,
+) -> int:
     """Check the refined relation against its declared output constraints."""
     columns = output["columns"]
     schema(con, table, columns)

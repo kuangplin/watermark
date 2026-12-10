@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import Any
-
 import json
 import re
+import typing
+from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import croniter
@@ -43,14 +43,14 @@ def mapping(value: object, required: Iterable[str], label: str, optional: Iterab
         raise ValueError(f"{label}: missing {sorted(missing)}, unknown {sorted(unknown)}")
 
 
-def check_deadline(settings, label):
+def check_deadline(settings: dict[str, typing.Any], label: str) -> None:
     """Require a positive integer deadline offset in seconds."""
     value = settings["deadline_seconds"]
     if type(value) is not int or not 0 < value <= 315360000:
         raise ValueError(f"{label}.deadline_seconds must be between one second and ten years")
 
 
-def validate_sla(settings):
+def validate_sla(settings: dict[str, typing.Any]) -> None:
     """Validate an interval-relative product or layer completion objective."""
     mapping(settings, ["deadline_seconds"], "sla")
     check_deadline(settings, "sla")
@@ -80,7 +80,7 @@ def validate_tags(tags: object) -> None:
         raise ValueError("contract.tags must not contain duplicates")
 
 
-def validate_governance(governance):
+def validate_governance(governance: typing.Any) -> None:
     """Validate the product's accountable team and operational priority."""
     mapping(governance, ["owner", "criticality"], "governance")
     owner = governance["owner"]
@@ -90,12 +90,12 @@ def validate_governance(governance):
         raise ValueError("governance.criticality must be P1, P2, P3, or P4")
 
 
-def column_pii(annotation):
+def column_pii(annotation: typing.Mapping[str, str]) -> str:
     """Resolve a validated annotation, treating absent evidence as unclassified."""
-    return annotation.get("pii", PII_BASIS.get(annotation.get("pii_basis"), "unclassified"))
+    return annotation.get("pii", PII_BASIS.get(annotation.get("pii_basis", ""), "unclassified"))
 
 
-def pipeline_tags(contract):
+def pipeline_tags(contract: dict[str, typing.Any]) -> dict[str, typing.Any]:
     """Summarize contract tags and classify declared input and refined columns."""
     classifications = {
         column_pii(scope.get("column_metadata", {}).get(column, {}))
@@ -111,7 +111,7 @@ def pipeline_tags(contract):
     }
 
 
-def validate_column_metadata(metadata, columns, scope):
+def validate_column_metadata(metadata: dict[str, typing.Any], columns: dict[str, str], scope: str) -> None:
     """Validate descriptive PII labels for declared columns without changing the schema."""
     label = f"{scope}.column_metadata"
     if not isinstance(metadata, dict):
@@ -147,7 +147,9 @@ def cell_ok(value: object, dtype: str) -> bool:
     return type(value) is (str if dtype == "VARCHAR" else bool)
 
 
-def rows_ok(rows, columns, key, label):
+def rows_ok(
+    rows: typing.Iterable[typing.Sequence[typing.Any]], columns: dict[str, str], key: typing.Sequence[str], label: str
+) -> None:
     """Validate the shape and typed cells of each example row."""
     if not isinstance(rows, list):
         raise ValueError(f"{label}: expected a list of rows")
@@ -161,7 +163,7 @@ def rows_ok(rows, columns, key, label):
                 raise ValueError(f"{label} row {i + 1}: {column} must be {dtype}")
 
 
-def validate(c):
+def validate(c: object) -> dict[str, typing.Any]:
     """Check product meaning, source rules and examples before accepting a contract."""
     mapping(
         c,
@@ -169,6 +171,7 @@ def validate(c):
         "contract",
         ["rejections", "corrections", "schedule", "sla", "tags", "column_metadata", "governance"],
     )
+    c = typing.cast(dict[str, typing.Any], c)
     if type(c["version"]) is not int or c["version"] != 2:
         raise ValueError("Expected contract version 2")
     identifier(c["id"])
@@ -265,7 +268,7 @@ def validate(c):
     return c
 
 
-def _unique(pairs):
+def _unique(pairs: typing.Iterable[tuple[str, object]]) -> dict[str, object]:
     """Reject duplicate keys while constructing a JSON object."""
     result = {}
     for key, value in pairs:

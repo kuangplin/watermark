@@ -1,15 +1,25 @@
 """A scheduled product runs only verified artifacts and the input pinned to the raw DAG."""
 
+from __future__ import annotations
+
 import json
+import sqlite3
+import typing
+import unittest
 from pathlib import Path
 from shutil import copytree
-import sqlite3
 from tempfile import TemporaryDirectory
-import unittest
 
 import duckdb
 
-from pipelines.common.release import CATALOG, ROOT, capture, materialize, publish, run_product
+from pipelines.common.release import (
+    CATALOG,
+    ROOT,
+    capture,
+    materialize,
+    publish,
+    run_product,
+)
 
 
 class ScheduledReleaseTests(unittest.TestCase):
@@ -27,7 +37,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.data = root / "data"
         self.data.mkdir()
 
-    def capture(self):
+    def capture(self) -> typing.Any:
         """Archive the fixture contract together with the selected input."""
         return capture(self.contract, self.example, self.input)
 

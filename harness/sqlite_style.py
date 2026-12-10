@@ -1,19 +1,23 @@
 """Format source schemas with the SQLite dialect, including STRICT tables and triggers."""
 
+from __future__ import annotations
+
 import os
-from pathlib import Path
 import subprocess
+import typing
+from pathlib import Path
 
 
-def is_sqlite_source(path):
+def is_sqlite_source(path: Path | str) -> bool:
     """Identify source.sql and explicitly named *.sqlite.sql scripts in any directory."""
     name = Path(path).name.lower()
     return name == "source.sql" or name.endswith(".sqlite.sql")
 
 
-def format_sqlite(sql, *, tool_root=None):
+def format_sqlite(sql: str, *, tool_root: Path | None = None) -> str:
     """Return canonical SQLite text using the installed checkout's pinned formatter."""
-    checkout = Path(tool_root or os.environ.get("WATERMARK_FORMAT_TOOLS", Path(__file__).resolve().parents[1]))
+    default = str(Path(__file__).resolve().parents[1])
+    checkout = Path(tool_root or os.environ.get("WATERMARK_FORMAT_TOOLS", default))
     cli = checkout / "node_modules/sql-formatter/bin/sql-formatter-cli.cjs"
     if not cli.is_file():
         raise RuntimeError("Install the SQLite formatter with npm ci --ignore-scripts in the checkout.")
@@ -30,7 +34,7 @@ def format_sqlite(sql, *, tool_root=None):
     return result.stdout
 
 
-def sqlite_format_issues(path, sql, *, tool_root=None):
+def sqlite_format_issues(path: Path | str, sql: str, *, tool_root: Path | None = None) -> list[dict[str, typing.Any]]:
     """Locate the first formatting difference or report a formatter parsing failure."""
     try:
         formatted = format_sqlite(sql, tool_root=tool_root)

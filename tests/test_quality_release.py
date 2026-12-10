@@ -1,14 +1,24 @@
 """Release packages retain exactly the quality specifications proved by the verifier."""
 
+from __future__ import annotations
+
 import copy
 import json
+import typing
+import unittest
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
-import unittest
 
 from harness.metadata import parse_yaml, yaml_text
-from pipelines.common.release import ROOT, bound_release, capture, materialize, publish, run_product
+from pipelines.common.release import (
+    ROOT,
+    bound_release,
+    capture,
+    materialize,
+    publish,
+    run_product,
+)
 
 
 class QualityReleaseTests(unittest.TestCase):
@@ -33,7 +43,7 @@ class QualityReleaseTests(unittest.TestCase):
         layer.write_text(yaml_text(settings))
         self.data = self.root / "data"
 
-    def capture(self):
+    def capture(self) -> typing.Any:
         """Package the fixture's approved equipment definitions and input."""
         return capture(self.example / "contracts/equipment/contract.yaml", self.example, self.example / "input.csv")
 

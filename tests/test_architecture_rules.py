@@ -1,14 +1,17 @@
 """Exercise dependency directions for shared rules, adapters and product entry points."""
 
+from __future__ import annotations
+
+import typing
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 
 class ArchitectureTests(unittest.TestCase):
     """Check the same static diagnostics that protect a staged file tree."""
 
-    def check(self, name, source):
+    def check(self, name: str, source: typing.Any) -> typing.Any:
         """Write one source file in an isolated checkout and inspect its imports."""
         from harness.architecture_rules import check_architecture
 

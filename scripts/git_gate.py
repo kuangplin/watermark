@@ -1,20 +1,23 @@
 """Run Watermark's fast checks against the content Git will commit."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess
 import sys
 import time
+import typing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def git(*args):
+def git(*args: str) -> bytes:
     """Read raw command output from the current Git repository."""
     return subprocess.check_output(["git", *args])
 
 
-def product(path):
+def product(path: Path) -> tuple[Path, str] | None:
     """Identify the workspace and pipeline owning a staged product path."""
     if path.name == "README.md":
         return None
@@ -33,7 +36,7 @@ def product(path):
     return None
 
 
-def export_index(root):
+def export_index(root: Path) -> set[tuple[Path, str]]:
     """Read blobs directly to avoid worktree filters, eol conversion and index writes."""
     products = set()
     records = git("ls-files", "--stage", "-z").split(b"\0")
@@ -75,7 +78,7 @@ def export_index(root):
     return products
 
 
-def selected_products(products, changed):
+def selected_products(products: set[tuple[Path, str]], changed: typing.Iterable[Path]) -> set[tuple[Path, str]]:
     """Determine which product checks a staged change requires."""
     selected = set()
     for path in changed:
@@ -89,14 +92,13 @@ def selected_products(products, changed):
     return products & selected
 
 
-def check_snapshot(root, products, changed, tool_root):
+def check_snapshot(root: Path, products: typing.Any, changed: typing.Any, tool_root: Path) -> int:
     # -I and a fresh interpreter keep working-tree modules out of staged checks.
     """Load the exported tree and run its static feedback gates."""
     inventory = [p.relative_to(root) for p in root.rglob("*") if p.is_file()]
     sys.path.insert(0, str(root))
-    from harness.standards import product_check, python_check
-
     from harness.repository_style import check_files, type_check
+    from harness.standards import product_check, python_check
 
     paths = [Path(name) for name in changed]
     policy_files = {
@@ -143,7 +145,7 @@ def check_snapshot(root, products, changed, tool_root):
     return int(bool(issues))
 
 
-def main():
+def main() -> int:
     """Export the index or check a previously exported snapshot."""
     if len(sys.argv) == 5 and sys.argv[1] == "--snapshot":
         return check_snapshot(Path.cwd(), json.loads(sys.argv[2]), json.loads(sys.argv[3]), Path(sys.argv[4]))

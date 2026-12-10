@@ -1,13 +1,16 @@
 """Bounded source data previews for the local Watermark Console."""
 
+from __future__ import annotations
+
 import csv
-from collections.abc import Iterator
-from contextlib import closing
 import io
 import json
+import sqlite3
+import typing
+from collections.abc import Iterator
+from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
-import sqlite3
 from tempfile import TemporaryDirectory
 
 from adapters.duckdb_analytics import quote
@@ -21,7 +24,7 @@ TEXT_BYTES = 256 * 1024
 SQLITE_SNAPSHOT_BYTES = 32 * 1024 * 1024
 
 
-def _sqlite_reader(path):
+def _sqlite_reader(path: Path) -> closing[sqlite3.Connection]:
     """Open a read-only SQLite connection for bounded preview queries."""
     connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.5)
     connection.execute("PRAGMA trusted_schema=OFF")
@@ -30,12 +33,15 @@ def _sqlite_reader(path):
     return closing(connection)
 
 
-def _cell(value):
+_T = typing.TypeVar("_T")
+
+
+def _cell(value: _T) -> _T | str:
     """Clip long text values before returning them to the viewer."""
     return value[:CHARS] + "…" if isinstance(value, str) and len(value) > CHARS else value
 
 
-def _sqlite(path, table, preferred):
+def _sqlite(path: Path, table: str | None, preferred: str | None) -> dict[str, typing.Any]:
     """List source tables or sample one selected SQLite table."""
     with _sqlite_reader(path) as db:
         tables = [
@@ -97,7 +103,7 @@ def _text(contents: bytes, kind: str) -> dict[str, object]:
     return dict(columns=columns[:COLUMNS], rows=rows, more=truncated or len(columns) > COLUMNS)
 
 
-def _kind(name):
+def _kind(name: str) -> str:
     """Classify an input file from its extension."""
     suffix = Path(name).suffix.lower()
     if suffix in {".sqlite", ".sqlite3", ".db"}:
@@ -110,16 +116,18 @@ def _kind(name):
 
 
 @lru_cache(maxsize=32)
-def _source_definition(text):
+def _source_definition(text: str) -> dict[str, typing.Any]:
     """Extract the source declaration from a contract preview."""
     return parse_yaml(text)["source"]
 
 
-def preview(data, explicit, selected, table):
+def preview(
+    data: Path | None, explicit: typing.Iterable[Path], selected: str | None, table: str | None
+) -> dict[str, typing.Any]:
     """Resolve a browser selection through the active releases or launcher-supplied files."""
-    entries = {}
+    entries: dict[str, tuple[str, str, str | None, Path | None, str | None]] = {}
     catalog = data / CATALOG if data else None
-    if catalog and catalog.is_file():
+    if data is not None and catalog is not None and catalog.is_file():
         with _sqlite_reader(catalog) as db:
             # Read metadata and a selected payload separately. Listing a source never copies its input.
             for dag, rid, manifest in db.execute(
@@ -138,11 +146,11 @@ def preview(data, explicit, selected, table):
                     data / "sources" / name if live else None,
                     rid,
                 )
-    for path in explicit:
-        key = "file:" + path.name
+    for explicit_path in explicit:
+        key = "file:" + explicit_path.name
         if key in entries:
             raise ValueError("Explicit input filenames must be unique")
-        entries[key] = (path.name, _kind(path.name), None, path, None)
+        entries[key] = (explicit_path.name, _kind(explicit_path.name), None, explicit_path, None)
     result = dict(
         sources=[[key, value[0]] for key, value in entries.items()],
         source=selected,
@@ -170,6 +178,7 @@ def preview(data, explicit, selected, table):
             with path.open("rb") as stream:
                 contents = stream.read(TEXT_BYTES + 1)
         else:
+            assert catalog is not None
             limit = SQLITE_SNAPSHOT_BYTES if kind == "sqlite" else TEXT_BYTES
             with _sqlite_reader(catalog) as db:
                 contents = db.execute("SELECT substr(input,1,?) FROM releases WHERE id=?", (limit + 1, rid)).fetchone()[

@@ -123,7 +123,7 @@ The budget counts model turns. Apply after `status` reports `accepted`. A `needs
 
 ## Checks and evidence
 
-Install the type checker with `.venv/bin/python -m pip install -r requirements-typecheck.txt`. Run `./scripts/check-types` to check every authored Python file, including tests, demos, DAGs and scripts. The same check runs on the staged snapshot and in GitHub Actions.
+Install the type checker with `.venv/bin/python -m pip install -r requirements-typecheck.txt`. Run `./scripts/check-types` to check every authored Python file, including tests, demos, DAGs and scripts. Mypy rejects missing parameter and return annotations. The same check runs on the staged snapshot and in GitHub Actions.
 
 Run `./scripts/format-code` to check authored code in your checkout, including new files. Run `./scripts/format-code --write` to apply mechanical formatting. Write the explanation yourself when a documentation check fails. The Git hook checks the index, so stage the corrected source before committing. See the [verification guide](docs/verification.md) for setup and scope.
 

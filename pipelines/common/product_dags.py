@@ -1,17 +1,27 @@
 """Airflow DAG definitions used by the verified per-product DAG entry points."""
 
-from datetime import timedelta
+from __future__ import annotations
+
 import json
 import subprocess
+import typing
+from datetime import timedelta
 
 import pendulum
-from airflow.sdk.exceptions import AirflowFailException, AirflowRescheduleException
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import DAG, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException, AirflowRescheduleException
 from airflow.timetables.interval import CronDataIntervalTimetable
 
 
-def make_dag(name, stage, settings, *, retry=None, file_watch=None):
+def make_dag(
+    name: str,
+    stage: str,
+    settings: dict[str, typing.Any],
+    *,
+    retry: dict[str, typing.Any] | None = None,
+    file_watch: dict[str, typing.Any] | None = None,
+) -> typing.Any:
     """Run a single product stage and hand its original delivery to the immediate successor."""
     retry = retry or {}
     successor = {"raw": "trusted", "trusted": "refined", "refined": None}[stage]
@@ -38,7 +48,7 @@ def make_dag(name, stage, settings, *, retry=None, file_watch=None):
     ) as dag:
 
         @task(task_id=stage, multiple_outputs=True)
-        def execute():
+        def execute() -> dict[str, typing.Any]:
             """Use the isolated factory runtime, forwarding only the verified raw-run token."""
             context = get_current_context()
             upstream = (context["dag_run"].conf or {}).get("watermark")

@@ -1,25 +1,28 @@
 """Pull one bounded SQLite outbox interval and advance only past a checked raw commit."""
 
-from contextlib import closing
-from datetime import datetime, timezone
+from __future__ import annotations
+
 import fcntl
 import hashlib
 import json
-from pathlib import Path
 import sqlite3
+import typing
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from adapters.sqlite_snapshot import capture
 from adapters.duckdb_analytics import connect, quote
+from adapters.sqlite_snapshot import capture
 from pipelines.common.product_runtime import run_stage
 
 
-def _now():
+def _now() -> str:
     """Return the current UTC timestamp for capture evidence."""
     return datetime.now(timezone.utc).isoformat()
 
 
-def _ledger(database):
+def _ledger(database: Path) -> sqlite3.Connection:
     """Open the warehouse's incremental capture ledger."""
     db = sqlite3.connect(str(database) + ".incremental.sqlite", timeout=60)
     db.row_factory = sqlite3.Row
@@ -33,7 +36,7 @@ def _ledger(database):
     return db
 
 
-def incremental_status(database, product):
+def incremental_status(database: Path, product: str) -> dict[str, typing.Any]:
     """Last observed poll health and last acknowledged source cursor."""
     ledger = Path(str(database) + ".incremental.sqlite")
     if not ledger.exists():
@@ -43,12 +46,12 @@ def incremental_status(database, product):
         return json.loads(row[0]) if row else {"status": "never_polled", "checkpoint": None}
 
 
-def _health(db, product, info):
+def _health(db: sqlite3.Connection, product: str, info: dict[str, typing.Any]) -> None:
     """Persist the latest capture-health observations for one product."""
     db.execute("INSERT OR REPLACE INTO health VALUES (?,?)", (product, json.dumps(info)))
 
 
-def _acknowledge(db, product, delivery, info):
+def _acknowledge(db: sqlite3.Connection, product: str, delivery: str, info: dict[str, typing.Any]) -> None:
     """Advance the consumed interval and persist its capture evidence."""
     with db:
         db.execute("UPDATE pulls SET acknowledged=1 WHERE product=? AND delivery=?", (product, delivery))
@@ -59,7 +62,7 @@ def _acknowledge(db, product, delivery, info):
         )
 
 
-def _raw_committed(database, product, delivery, release_id, digest):
+def _raw_committed(database: Path, product: str, delivery: str, release_id: str, digest: str) -> bool:
     """Check the warehouse for the committed raw delivery."""
     if not database.exists():
         return False
@@ -78,7 +81,9 @@ def _raw_committed(database, product, delivery, release_id, digest):
         )
 
 
-def _freeze(source, contract, spec, low, batch_path):
+def _freeze(
+    source: Path, contract: dict[str, typing.Any], spec: dict[str, typing.Any], low: int | None, batch_path: Path
+) -> dict[str, typing.Any]:
     """Capture the next eligible interval from the source change table."""
     changes = quote(spec.get("change_table", contract["source"]["table"]))
     current = quote(spec.get("current_table", "return_lines"))
@@ -151,7 +156,17 @@ def _freeze(source, contract, spec, low, batch_path):
     )
 
 
-def run_incremental_raw(workspace, contract, database, delivery, release_id, source, *, airflow=None, feed=None):
+def run_incremental_raw(
+    workspace: Path,
+    contract: dict[str, typing.Any],
+    database: Path,
+    delivery: str,
+    release_id: str,
+    source: typing.Any,
+    *,
+    airflow: dict[str, typing.Any] | None = None,
+    feed: typing.Any = None,
+) -> dict[str, typing.Any]:
     """Serialize overlapping pulls. One unresolved raw binding reserves the next interval."""
     product = contract["id"]
     database, source = Path(database).resolve(), Path(source).resolve()

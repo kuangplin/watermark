@@ -1,11 +1,13 @@
 """Check and format authored repository files using the same paths in Git and the working tree."""
 
+from __future__ import annotations
+
 import os
-from collections.abc import Iterable
-from pathlib import Path
 import subprocess
 import sys
-
+import typing
+from collections.abc import Iterable
+from pathlib import Path
 
 from harness.documentation_impact import update_references
 from harness.readme_maps import check_maps
@@ -50,12 +52,22 @@ def type_check(root: Path, paths: Iterable[Path]) -> list[dict[str, str]]:
     return [dict(tool="mypy", code="PYTHON_TYPES", message=message)]
 
 
-def check_files(root, paths, *, write=False, tool_root=None):
+def check_files(
+    root: Path, paths: typing.Iterable[Path], *, write: bool = False, tool_root: Path | None = None
+) -> list[dict[str, typing.Any]]:
     """Apply each language policy only to real authored files in the selected tree."""
     from harness.architecture_rules import check_architecture
     from harness.code_docs import check_python_docs
-    from harness.sqlite_style import format_sqlite, is_sqlite_source, sqlite_format_issues
-    from harness.standards import _sql_paths, format_duckdb_paths, sql_documentation_issue
+    from harness.sqlite_style import (
+        format_sqlite,
+        is_sqlite_source,
+        sqlite_format_issues,
+    )
+    from harness.standards import (
+        _sql_paths,
+        format_duckdb_paths,
+        sql_documentation_issue,
+    )
 
     tool_root = tool_root or root
     files = [

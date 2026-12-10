@@ -1,10 +1,13 @@
 """Reconcile scheduled delivery deadlines independently of Airflow task execution."""
 
+from __future__ import annotations
+
 import json
 import logging
 import os
 import sqlite3
 import time
+import typing
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,7 +37,7 @@ CREATE TABLE IF NOT EXISTS notifications (key TEXT PRIMARY KEY, payload TEXT NOT
 """
 
 
-def connect(data):
+def connect(data: Path) -> sqlite3.Connection:
     """Create a durable ledger shared by the watcher and committing workers."""
     data.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(data / DB, timeout=30)
@@ -43,7 +46,7 @@ def connect(data):
     return con
 
 
-def boundary(schedule, base, forward):
+def boundary(schedule: dict[str, typing.Any], base: datetime, forward: bool) -> datetime:
     """Apply Airflow cron interval wall-clock and repeated-hour conventions."""
     zone = ZoneInfo(schedule["timezone"])
     local = base.astimezone(zone)
@@ -58,7 +61,7 @@ def boundary(schedule, base, forward):
     return max(first, second)
 
 
-def enroll(con, manifest, now):
+def enroll(con: typing.Any, manifest: typing.Mapping[str, typing.Any], now: datetime) -> None:
     """Pin policies to elapsed intervals and atomically advance the enrollment cursor."""
     if manifest["version"] != 4:
         return
@@ -102,7 +105,9 @@ def enroll(con, manifest, now):
         end = following
 
 
-def transition(con, row, state, completed, detail):
+def transition(
+    con: typing.Any, row: dict[str, typing.Any], state: str, completed: typing.Any, detail: typing.Any
+) -> None:
     """Persist a deadline outcome and its notification intent in the same transaction."""
     key = (row["product"], row["interval_end"], row["scope"])
     con.execute(
@@ -118,7 +123,7 @@ def transition(con, row, state, completed, detail):
         )
 
 
-def reconcile(con, data, row, now, observe):
+def reconcile(con: typing.Any, data: Path, row: dict[str, typing.Any], now: datetime, observe: typing.Any) -> None:
     """Compare first commit or arrival against the immutable deadline of this interval."""
     scope, name, end = row["scope"], row["product"], row["interval_end"]
     watch = json.loads(row["watch"]) if row["watch"] else None
@@ -169,7 +174,7 @@ def reconcile(con, data, row, now, observe):
 
 
 @contextmanager
-def isolate_policy(con, label):
+def isolate_policy(con: typing.Any, label: str | tuple[str, str, str]) -> typing.Iterator[None]:
     """Roll back an invalid historical policy while allowing valid neighbors to proceed."""
     con.execute("SAVEPOINT deadline_policy")
     try:
@@ -181,7 +186,14 @@ def isolate_policy(con, label):
         con.execute("RELEASE deadline_policy")
 
 
-def tick(data, now=None, active=None, *, publish=None, observe=None):
+def tick(
+    data: Path,
+    now: datetime | None = None,
+    active: typing.Mapping[str, typing.Mapping[str, typing.Any]] | None = None,
+    *,
+    publish: typing.Any = None,
+    observe: typing.Any = None,
+) -> None:
     """Enroll elapsed intervals, evaluate outstanding deadlines, and relay durable intents."""
     now = instant(now or datetime.now(UTC))
     if active is None:
@@ -213,7 +225,9 @@ def tick(data, now=None, active=None, *, publish=None, observe=None):
                 con.execute("DELETE FROM notifications WHERE key=?", (entry["key"],))
 
 
-def status_page(data, *, product="", state="open", scope="", limit=40, cursor=""):
+def status_page(
+    data: Path | None, *, product: str = "", state: str = "open", scope: str = "", limit: int = 40, cursor: str = ""
+) -> dict[str, typing.Any]:
     """Read one newest-first page, keeping subsequent inserts outside its cursor traversal."""
     if not 1 <= limit <= 200:
         raise ValueError("SLA page size must be between 1 and 200")
@@ -276,12 +290,12 @@ def status_page(data, *, product="", state="open", scope="", limit=40, cursor=""
     return {"rows": rows, "next_cursor": continuation}
 
 
-def status(data):
+def status(data: Path) -> list[dict[str, typing.Any]]:
     """Return the most recent deadline records for existing local callers."""
     return status_page(data, state="recent", limit=200)["rows"]
 
 
-def dispatch_loop(data):
+def dispatch_loop(data: Path) -> None:
     """Retry notifications independently so a slow endpoint cannot delay file observations."""
     from watermark_alerts import dispatch
 
@@ -293,7 +307,7 @@ def dispatch_loop(data):
         time.sleep(5)
 
 
-def main():
+def main() -> None:
     """Continuously reconcile schedules and isolate remote dispatch from the polling clock."""
     data = Path(os.environ["WATERMARK_DATA"])
     Thread(target=dispatch_loop, args=(data,), daemon=True).start()
