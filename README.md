@@ -18,19 +18,57 @@ With a local Docker Engine already running on Linux, skip the Mac installer. Sta
 
 The checkout contains the **factory**. The **workspace** selected with `./pipe --workspace DIR` contains the products you build. The explorer shows files from both, so an installed model can appear alongside the factory source even when it lives outside the checkout.
 
-| In the checkout | What it owns |
-|---|---|
-| [pipe](pipe), [cli.py](cli.py) | Operator and agent commands for creating, verifying, installing, and running a pipeline. |
-| [controller/](controller/) | The coding job lifecycle, worker requests, candidate snapshots, verifier receipts, and installation. |
-| [factory_core/](factory_core/) | Delivery stages and the interfaces for reading a source, updating the warehouse, and recording events. |
-| [adapters/](adapters/) | Concrete source readers, DuckDB operations, and coding-worker integrations. |
-| [harness/](harness/) | Contract validation, runtime wiring, telemetry, lint checks, and executable acceptance cases. |
-| [environment/](environment/), [lab](lab), [scripts/](scripts/) | Container setup, the example Airflow DAG, scheduled-delivery verification, and the Mac runtime installer. |
-| [viewer.py](viewer.py), [repo-explorer.html](repo-explorer.html), [assets/](assets/) | The local HTTP service and the four-pane Watermark interface. |
-| [examples/golden/](examples/golden/), [tests/](tests/) | Worked contracts and sample inputs, plus regression tests for the factory. |
-| [AGENTS.md](AGENTS.md), [.agents/skills/](.agents/skills/), [docs/](docs/) | Agent routing, task procedures, and engineering guides. |
+### What you clone
 
-**Inside a product workspace**, the approved definition lives at `contracts/NAME/contract.json`. The installed SQL is grouped by layer in `pipelines/trusted/NAME.sql`, `pipelines/refined/NAME.sql`, and `pipelines/publish/NAME.sql`. The factory captures raw data during delivery. To trace a build or a delivery across these boundaries, see the [architecture walkthrough](docs/architecture.md).
+```text
+<checkout>/
+├── README.md
+├── AGENTS.md                 Agent entry points for this repository
+├── .agents/skills/           Setup, intake, and diagnostics procedures
+├── pipe                      Pipeline command launcher
+├── cli.py                    Pipeline command implementations
+├── controller/               Build jobs, candidate snapshots, receipts, and installation
+├── factory_core/             Delivery sequence and the interfaces it requires
+├── adapters/                 Source readers, DuckDB implementation, and coding workers
+├── harness/                  Contract checks, acceptance cases, runtime wiring, and telemetry
+├── examples/golden/
+│   ├── equipment/            Worked contract, CSV, and three layer SQL files
+│   └── sales/                Worked contract and CSV
+├── lab                       Local Watermark launcher
+├── environment/
+│   ├── Dockerfile            Runtime image
+│   ├── dags/                 Scheduled Airflow delivery
+│   ├── versions.env          Pinned runtime versions
+│   └── …                     Startup and scheduled-delivery checks
+├── scripts/                  Mac runtime installer
+├── viewer.py                 Local HTTP service
+├── repo-explorer.html        Workspace page
+├── assets/                   Browser code, styles, and Markdown renderer
+├── tests/                    Factory regression tests
+├── docs/                     Architecture, runbooks, and file formats
+├── requirements.txt          Python dependencies
+└── .sqlfluff                 SQL style rules
+```
+
+### What a build creates
+
+For a pipeline named `meters`, the product files in the workspace look like this after acceptance and installation:
+
+```text
+<workspace>/
+├── contracts/
+│   └── meters/
+│       └── contract.json
+└── pipelines/
+    ├── trusted/
+    │   └── meters.sql
+    ├── refined/
+    │   └── meters.sql
+    └── publish/
+        └── meters.sql
+```
+
+The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
 
 ## Build and use the equipment example
 
