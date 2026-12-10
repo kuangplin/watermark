@@ -62,7 +62,7 @@ class ProductLayoutTests(unittest.TestCase):
             "dag.py": (
                 '"""Airflow DAG for the raw_equipment product."""\n'
                 "from environment.product_dags import make_dag\n\n"
-                """dag = make_dag("equipment", "raw", {'cron': '0 0 * * *', 'timezone': 'UTC'})\n"""
+                """dag = make_dag("equipment", "raw", {'cron': '0 0 * * *', 'timezone': 'America/New_York'})\n"""
             ),
             "transform.sql": 'SELECT\n    "reading_id",\n    "site",\n    "temperature"\nFROM "incoming_equipment";\n',
             "checks.sql": 'SELECT *\nFROM "raw_equipment"\nWHERE "reading_id" IS NULL OR "site" IS NULL OR "temperature" IS NULL;\n',
@@ -78,6 +78,10 @@ class ProductLayoutTests(unittest.TestCase):
             {Path(issue["path"]).name for issue in issues if issue["code"] == "SQL_DOC"},
             {"transform.sql", "checks.sql", "ddl.sql"},
         )
+
+        (folder / "dag.py").write_text(old["dag.py"].replace("America/New_York", "UTC"))
+        with self.assertRaisesRegex(ValueError, r"Product definition differs.*raw/equipment/dag\.py"):
+            read_files(self.root, self.contract)
 
     def test_registration_supports_empty_worker_baseline_and_protects_existing_sql(self):
         """Preserve existing worker edits across repeated registration of the same agreement."""
