@@ -1,0 +1,49 @@
+"""Validation shared by the reviewed, local source readers."""
+import re
+from datetime import date
+
+
+class InputError(ValueError):
+    def __init__(self, message, rule, row=None, field=None):
+        super().__init__(message)
+        self.diagnostic = {"rule": rule, "source_row": row, "field": field}
+
+
+def check_header(header, columns):
+    if len(header) != len(columns) or set(header) != set(columns):
+        raise InputError("Source columns differ from the approved columns", "input_columns")
+
+
+def typed_value(value, kind):
+    if kind == "VARCHAR" and isinstance(value, str) and value != "":
+        return value
+    if kind == "BIGINT":
+        if type(value) is int or (isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value)):
+            number = int(value)
+            if -(2**63) <= number < 2**63:
+                return number
+    if kind == "BOOLEAN":
+        if type(value) is bool:
+            return value
+        if type(value) is int and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str) and value.lower() in ("true", "false", "0", "1"):
+            return value.lower() in ("true", "1")
+    if kind == "DATE" and isinstance(value, str):
+        day = date.fromisoformat(value)
+        if day.isoformat() == value:
+            return day
+    raise ValueError("invalid value")
+
+
+def typed_row(record, columns, number):
+    if not isinstance(record, dict) or record.keys() != columns.keys():
+        raise InputError(f"Unexpected fields at source row {number}", "input_shape", number)
+    result = []
+    for name, kind in columns.items():
+        try:
+            result.append(typed_value(record[name], kind))
+        except (ValueError, OverflowError) as exc:
+            raise InputError(f"Invalid {name} at source row {number} (expected {kind})",
+                             "input_type", number, name) from exc
+    return tuple(result)

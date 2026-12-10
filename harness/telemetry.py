@@ -1,0 +1,101 @@
+"""Local pipeline telemetry, independent of Codex and of the data transaction."""
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+
+def journal_for(database):
+    configured = os.environ.get("PIPE_TRACE_DB")
+    return Path(configured) if configured else Path(str(database) + ".runs.sqlite")
+
+
+class DeliveryTrace:
+    def __init__(self, database, source, pipeline=None):
+        self.id = str(uuid4())
+        self.database = Path(database).resolve()
+        self.path = journal_for(self.database)
+        self.unavailable = False
+        self.stage = "intake"
+        self.mark("started", source=source.name, database=self.database.name, pipeline=pipeline,
+                  job=os.environ.get("PIPE_TRACE_JOB"), attempt=os.environ.get("PIPE_TRACE_ATTEMPT"))
+
+    def mark(self, event, **facts):
+        if self.unavailable:
+            return
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        try:
+            db = sqlite3.connect(self.path, timeout=3)
+            try:
+                with db:
+                    db.execute("""CREATE TABLE IF NOT EXISTS events (
+                        seq INTEGER PRIMARY KEY, run TEXT, at TEXT, stage TEXT,
+                        event TEXT, facts TEXT)""")
+                    db.execute("CREATE INDEX IF NOT EXISTS events_run ON events(run,seq)")
+                    db.execute("INSERT INTO events(run,at,stage,event,facts) VALUES (?,?,?,?,?)",
+                               (self.id, now, self.stage, event, json.dumps(facts)))
+            finally:
+                db.close()
+        except sqlite3.Error as exc:
+            self.unavailable = True
+            print(f"Pipeline trace unavailable for {self.id}: {type(exc).__name__}", file=sys.stderr)
+
+    @contextmanager
+    def step(self, stage):
+        self.stage = stage
+        start = time.monotonic()
+        self.mark("stage_started")
+        facts = {}
+        try:
+            yield facts
+        except Exception as exc:
+            # Only controlled diagnostics enter the journal; never serialize input rows.
+            diagnostic = getattr(exc, "diagnostic", {})
+            self.mark("stage_failed", error_type=type(exc).__name__, **diagnostic,
+                      duration_ms=round((time.monotonic()-start)*1000, 2), **facts)
+            raise
+        else:
+            self.mark("stage_completed", duration_ms=round((time.monotonic()-start)*1000, 2),
+                      **facts)
+
+
+def fingerprint(queries):
+    return hashlib.sha256(json.dumps(queries, sort_keys=True).encode()).hexdigest()
+
+
+def read_events(path, run=None, limit=20):
+    if not path.is_file():
+        return []
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        if run:
+            rows = db.execute("SELECT run,at,stage,event,facts FROM events WHERE run=? ORDER BY seq", (run,))
+        else:
+            rows = db.execute("""SELECT run,at,stage,event,facts FROM events WHERE run IN
+                (SELECT run FROM events GROUP BY run ORDER BY max(seq) DESC LIMIT ?)
+                ORDER BY seq""", (limit,))
+        return [dict(run=r, at=t, stage=s, event=e, **json.loads(f)) for r,t,s,e,f in rows]
+    finally:
+        db.close()
+
+
+def summaries(events):
+    runs = {}
+    for item in events:
+        key = item["run"]
+        if key not in runs:
+            runs[key] = {"run": key, "source": item.get("source"), "started": item["at"], "pipeline": item.get("pipeline"),
+                         "publication": "unconfirmed"}
+        summary = runs[key]
+        summary.update(last_event=item["event"], last_stage=item["stage"], updated=item["at"])
+        if "publication" in item:
+            summary["publication"] = item["publication"]
+        if item["event"] == "stage_failed":
+            summary["first_failure"] = item
+    return sorted(runs.values(), key=lambda r: r["updated"], reverse=True)

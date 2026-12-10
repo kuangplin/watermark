@@ -1,0 +1,4 @@
+store_id,sale_id,business_date,amount_cents
+A,101,2026-12-01,1000
+A,102,2026-12-01,1500
+A,103,2026-12-01,2000

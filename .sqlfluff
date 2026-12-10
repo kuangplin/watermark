@@ -1,0 +1,17 @@
+[sqlfluff]
+dialect = duckdb
+templater = raw
+# Uppercase keywords, explicit AS for aliases, and conventional SQL spacing.
+rules = CP01,AL01,AL02,LT01
+disable_noqa = True
+large_file_skip_byte_limit = 0
+encoding = utf-8
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+
+[sqlfluff:rules:aliasing.table]
+aliasing = explicit
+
+[sqlfluff:rules:aliasing.column]
+aliasing = explicit

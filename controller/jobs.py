@@ -1,0 +1,119 @@
+import fcntl
+import hashlib
+import json
+import os
+import sqlite3
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
+
+def digest(files):
+    h = hashlib.sha256()
+    for name, value in sorted(files.items()):
+        h.update(json.dumps([name, value], ensure_ascii=True).encode())
+    return h.hexdigest()
+
+
+def directory(root):
+    base = Path(os.environ.get("PIPE_STATE_DIR", "~/Library/Application Support/pipeline-lab")).expanduser()
+    path = base.resolve() / hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return path
+
+
+@contextmanager
+def lock(path, *, exclusive=True, wait=True):
+    with path.open("a") as stream:
+        mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        fcntl.flock(stream, mode | (0 if wait else fcntl.LOCK_NB))
+        yield
+
+
+@contextmanager
+def workspace_lock(root, exclusive=False, *, applying=None):
+    """A reader sees a complete installed revision, including after a writer crash."""
+    state = directory(root)
+    marker = state / "pending-install"
+    with lock(state / "workspace.lock", exclusive=exclusive):
+        if marker.exists():
+            interrupted = marker.read_text()
+            if interrupted != applying:
+                raise ValueError(f"Interrupted installation. Finish with ./pipe apply {interrupted}")
+        yield marker
+
+
+@contextmanager
+def database(directory):
+    con = sqlite3.connect(directory / "jobs.sqlite", timeout=20)
+    con.row_factory = sqlite3.Row
+    try:
+        with con:
+            con.execute("""CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY, launch_key TEXT UNIQUE, status TEXT NOT NULL,
+                detail TEXT NOT NULL, attempts INTEGER NOT NULL, budget INTEGER NOT NULL,
+                answer TEXT NOT NULL, candidate_hash TEXT NOT NULL, trusted_hash TEXT NOT NULL)""")
+            # Existing jobs keep their original pinned worker and receipts.
+            additions = {"pipeline": "TEXT", "baseline_hash": "TEXT", "workspace": "TEXT",
+                         "installed": "INTEGER NOT NULL DEFAULT 0"}
+            missing = additions.keys() - {r["name"] for r in con.execute("PRAGMA table_info(jobs)")}
+            if missing:
+                con.execute("BEGIN IMMEDIATE")
+                present = {r["name"] for r in con.execute("PRAGMA table_info(jobs)")}
+                for name, decl in additions.items():
+                    if name not in present:
+                        con.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
+                con.commit()
+            yield con
+    finally:
+        con.close()
+
+
+def read(directory, job_id):
+    with database(directory) as con:
+        row = con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if row is None:
+        raise ValueError("Unknown job")
+    result = dict(row)
+    if result["pipeline"] is None:
+        contracts = list((directory / job_id / "approved/contracts").glob("*/contract.json"))
+        if len(contracts) == 1:
+            result["pipeline"] = contracts[0].parent.name
+    return result
+
+
+def update(directory, job_id, **fields):
+    valid = {"status", "detail", "attempts", "answer", "candidate_hash", "installed"}
+    if not set(fields).issubset(valid):
+        raise ValueError("Unknown job field")
+    columns = ", ".join(f"{key}=?" for key in fields)
+    with database(directory) as con:
+        con.execute(f"UPDATE jobs SET {columns} WHERE id=?", (*fields.values(), job_id))
+
+
+def record_answer(directory, job_id, answer):
+    if not answer or not answer.strip():
+        raise ValueError("This job requires a clarification with --answer")
+    with database(directory) as con:
+        changed = con.execute("""UPDATE jobs SET status='editing',answer=?
+                                 WHERE id=? AND status='needs_input'""", (answer, job_id))
+        if changed.rowcount != 1:
+            raise ValueError("Supply an answer only for a pending question")
+
+
+def atomic(path, text):
+    # Unique names also avoid following a pre-existing staging symlink.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=f".{path.name}.", delete=False) as file:
+        tmp = Path(file.name)
+        try:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
