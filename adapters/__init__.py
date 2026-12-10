@@ -1,5 +1,7 @@
 """Reviewed adapters. The contract selects from this fixed set of local readers."""
 
+from dataclasses import dataclass
+
 from adapters import csv_file, pubsub, sqlite_snapshot
 
 
@@ -12,7 +14,12 @@ def capture(source, spec):
 
 def rows(payload, contract, optional=()):
     """Decode a captured payload using its approved source adapter."""
-    reader = {"csv": csv_file, "sqlite": sqlite_snapshot, "pubsub": pubsub}[contract["source"]["kind"]]
+    reader = {
+        "csv": csv_file,
+        "sqlite": sqlite_snapshot,
+        "pubsub": pubsub,
+        "pipeline": pubsub,
+    }[contract["source"]["kind"]]
     return reader.rows(payload, contract["columns"], optional)
 
 
@@ -32,3 +39,10 @@ class LocalDelivery:
     def rows(self, payload, optional=()):
         """Decode a captured payload using its approved source adapter."""
         return rows(payload, self.contract, optional)
+
+
+@dataclass(frozen=True)
+class UpstreamInput:
+    """Select one exact, locally committed upstream snapshot by its run UUID."""
+
+    run: str

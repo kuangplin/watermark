@@ -13,6 +13,12 @@ from harness.metadata import parse_yaml, resolve_file
 IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
 TAG = re.compile(r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\Z")
 TYPES = {"VARCHAR", "BIGINT", "DATE", "BOOLEAN"}
+PII_BASIS = {
+    "direct_identifier": "pii",
+    "indirect_identifier": "pii",
+    "reviewed_non_identifying": "non_pii",
+    "unknown": "unclassified",
+}
 
 
 def identifier(value):
@@ -69,6 +75,37 @@ def validate_tags(tags):
         raise ValueError("contract.tags must not contain duplicates")
 
 
+def validate_governance(governance):
+    """Validate the product's accountable team and operational priority."""
+    mapping(governance, ["owner", "criticality"], "governance")
+    owner = governance["owner"]
+    if not isinstance(owner, str) or not owner.strip() or owner != owner.strip() or len(owner) > 128:
+        raise ValueError("governance.owner must be nonempty text of at most 128 characters")
+    if governance["criticality"] not in ("P1", "P2", "P3", "P4"):
+        raise ValueError("governance.criticality must be P1, P2, P3, or P4")
+
+
+def column_pii(annotation):
+    """Resolve a validated annotation, treating absent evidence as unclassified."""
+    return annotation.get("pii", PII_BASIS.get(annotation.get("pii_basis"), "unclassified"))
+
+
+def pipeline_tags(contract):
+    """Summarize contract tags and classify declared input and refined columns."""
+    classifications = {
+        column_pii(scope.get("column_metadata", {}).get(column, {}))
+        for scope in (contract, contract["output"])
+        for column in scope["columns"]
+    }
+    governance = contract.get("governance", {})
+    return {
+        "tags": contract.get("tags", []),
+        "owner": governance.get("owner"),
+        "criticality": governance.get("criticality"),
+        "contains_pii": True if "pii" in classifications else None if "unclassified" in classifications else False,
+    }
+
+
 def validate_column_metadata(metadata, columns, scope):
     """Validate descriptive PII labels for declared columns without changing the schema."""
     label = f"{scope}.column_metadata"
@@ -78,11 +115,17 @@ def validate_column_metadata(metadata, columns, scope):
         if name not in columns:
             raise ValueError(f"{label}: undeclared column {name!r}")
         try:
-            mapping(annotation, ["pii", "description"], "column annotation")
+            mapping(annotation, ["description"], "column annotation", ["pii", "pii_basis"])
         except ValueError as exc:
             raise ValueError(f"{label}.{name}: {exc}") from exc
-        if annotation["pii"] not in ("pii", "non_pii", "unclassified"):
+        if "pii" in annotation and annotation["pii"] not in ("pii", "non_pii", "unclassified"):
             raise ValueError(f"{label}.{name}.pii must be pii, non_pii, or unclassified")
+        if "pii_basis" in annotation:
+            basis = annotation["pii_basis"]
+            if not isinstance(basis, str) or basis not in PII_BASIS:
+                raise ValueError(f"{label}.{name}.pii_basis must be a supported classification basis")
+            if "pii" in annotation and annotation["pii"] != PII_BASIS[basis]:
+                raise ValueError(f"{label}.{name}: classification conflicts with pii_basis")
         if not isinstance(annotation["description"], str) or not annotation["description"].strip():
             raise ValueError(f"{label}.{name}.description must be nonempty text")
 
@@ -119,22 +162,34 @@ def validate(c):
         c,
         ["version", "id", "intent", "source", "columns", "key", "output", "cases"],
         "contract",
-        ["rejections", "corrections", "schedule", "sla", "tags", "column_metadata"],
+        ["rejections", "corrections", "schedule", "sla", "tags", "column_metadata", "governance"],
     )
     if type(c["version"]) is not int or c["version"] != 2:
         raise ValueError("Expected contract version 2")
     identifier(c["id"])
     if not isinstance(c["intent"], str) or not c["intent"].strip():
         raise ValueError("Describe the desired output in intent")
-    mapping(c["source"], ["kind"], "source", ["table"])
+    mapping(c["source"], ["kind"], "source", ["table", "product", "layer"])
     kind = c["source"]["kind"]
-    if kind not in ("csv", "sqlite", "pubsub"):
-        raise ValueError("source.kind must be csv, sqlite, or pubsub")
+    if kind not in ("csv", "sqlite", "pubsub", "pipeline"):
+        raise ValueError("source.kind must be csv, sqlite, pubsub, or pipeline")
     if kind == "sqlite":
         identifier(c["source"].get("table"))
     elif "table" in c["source"]:
         raise ValueError("source.table applies only to sqlite")
+    if kind == "pipeline":
+        source = c["source"]
+        if identifier(source.get("product")) == c["id"]:
+            raise ValueError("Product dependency cycle")
+        if source.get("layer") not in ("trusted", "refined"):
+            raise ValueError("Pipeline source.layer must be trusted or refined")
+        if "schedule" in c:
+            raise ValueError("Pipeline sources require explicit local ingest-upstream, not a schedule")
+    elif {"product", "layer"} & c["source"].keys():
+        raise ValueError("source.product and source.layer apply only to pipeline sources")
     fields(c["columns"], c["key"], "input")
+    if "governance" in c:
+        validate_governance(c["governance"])
     if "tags" in c:
         validate_tags(c["tags"])
     if "column_metadata" in c:
@@ -255,3 +310,25 @@ def model_inputs(contract):
         result[model] = previous
         previous = model
     return result
+
+
+def validate_dependencies(root, contract):
+    """Check the registered upstream chain for cycles and compatible field types and grain."""
+    seen = {contract["id"]}
+    current = contract
+    while current["source"]["kind"] == "pipeline":
+        source = current["source"]
+        name = source["product"]
+        if name in seen:
+            raise ValueError("Product dependency cycle")
+        seen.add(name)
+        path = contract_path(root, name)
+        if not path.is_file():
+            raise ValueError(f"Upstream product is not registered: {name}")
+        upstream = load_contract(root, name)
+        schema = upstream if source["layer"] == "trusted" else upstream["output"]
+        if any(schema["columns"].get(field) != kind for field, kind in current["columns"].items()):
+            raise ValueError(f"Upstream columns or types differ from the input contract: {name}.{source['layer']}")
+        if set(schema["key"]) != set(current["key"]):
+            raise ValueError(f"Downstream input key must preserve upstream grain: {name}.{source['layer']}")
+        current = upstream

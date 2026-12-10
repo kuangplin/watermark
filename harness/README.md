@@ -12,6 +12,7 @@ Contract validation, static checks, acceptance scenarios and run evidence.
 | [asset_style.py](asset_style.py) | Format web assets, configuration, and shell entry points from the selected file tree. |
 | [code_docs.py](code_docs.py) | Inspect Python documentation without importing or executing the source. |
 | [contracts.py](contracts.py) | Approved pipeline contracts and their versioned SQL module paths. |
+| [lineage.py](lineage.py) | Generate revision-bound column value and row-control lineage without SQL or data literals. |
 | [metadata.py](metadata.py) | Read declarative pipeline metadata without constructing Python objects or expanding aliases. |
 | [pipeline.py](pipeline.py) | Composition root for local deliveries. |
 | [repository_style.py](repository_style.py) | Check and format authored repository files using the same paths in Git and the working tree. |

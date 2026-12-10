@@ -161,6 +161,8 @@ def summaries(events):
             }
         summary = runs[key]
         summary.update(last_event=item["event"], last_stage=item["stage"], updated=item["at"])
+        if "upstream" in item:
+            summary["upstream"] = item["upstream"]
         if "publication" in item:
             summary["publication"] = item["publication"]
         if item["event"] == "stage_failed":

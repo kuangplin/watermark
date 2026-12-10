@@ -5,7 +5,7 @@ An approved contract defines the meaning of a source row, what one result row re
 | Field | Meaning |
 |---|---|
 | `version`, `id` | Use integer 2 for a layer product and a unique lowercase identifier of at most 63 characters, beginning with a letter. Single underscores can separate groups of letters and digits. |
-| `source` | Choose `{"kind":"csv"}`, `{"kind":"sqlite","table":"readings"}` or `{"kind":"pubsub"}`. |
+| `source` | Choose `{"kind":"csv"}`, `{"kind":"sqlite","table":"readings"}`, `{"kind":"pubsub"}` or a [pipeline dependency](#consume-an-upstream-layer). |
 | `columns`, `key` | Ordered input columns and a nonempty list of fields identifying one source fact. With the default immutable policy, repeated identical facts collapse in trusted. Different values for the same key hold publication. |
 | `intent` | Describe the measure, units, filters, grouping and interpretation of empty inputs in language a reviewer can check. |
 | `output.columns`, `output.key` | Ordered result fields and the combination identifying one output row. The runtime checks schema, required values and grain. |
@@ -17,9 +17,20 @@ The optional `corrections` mapping names the revision and update-time columns. T
 
 ## Product tags and column PII
 
-Use optional `tags` for product-level discovery labels, such as `[retail, returns]`. Tags must be unique, begin with a lowercase letter and use lowercase letters or digits, with single hyphens or underscores as separators. The maximum length is 63 characters. These tags do not change Airflow tags or alert routing.
+Use optional `tags` for product-level discovery labels, such as `[retail, returns]`. Tags must be unique, begin with a lowercase letter and use lowercase letters or digits, with single hyphens or underscores as separators. The maximum length is 63 characters. These tags do not change Airflow tags or alert routing. Use optional `governance: {owner: retail-data, criticality: P3}` for the accountable team and a priority from `P1` (highest) through `P4` (lowest). No ownership or priority is assumed for contracts without governance metadata.
 
-Use optional `column_metadata` alongside the input `columns`, and `output.column_metadata` for the refined columns. Each annotation names a declared column and includes a `pii` classification and a nonempty `description`. Keep descriptions free of real row values.
+Run `./pipe --workspace DIR list --metadata` to see tags, owner, criticality and `contains_pii`. The PII summary is derived from the declared input and refined columns. It is `true` if any column is PII, `false` only when all are classified non-PII, and `null` when no PII is declared but some classifications remain unknown. Do not set it manually. It is not a scan of live records.
+
+Use optional `column_metadata` alongside the input `columns`, and `output.column_metadata` for the refined columns. Each annotation names a declared column and requires a nonempty `description`. Keep descriptions free of real row values. Add an optional explicit `pii` classification, or supply a `pii_basis` to derive it:
+
+| Basis | Classification |
+|---|---|
+| `direct_identifier` | `pii` |
+| `indirect_identifier` | `pii` |
+| `reviewed_non_identifying` | `non_pii` |
+| `unknown` | `unclassified` |
+
+If both fields are present they must agree. A description alone does not make a column safe.
 
 | Classification | Meaning |
 |---|---|
@@ -28,6 +39,21 @@ Use optional `column_metadata` alongside the input `columns`, and `output.column
 | `unclassified` | The column has not been reviewed or linkability is uncertain. An omitted annotation also means unclassified. |
 
 The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) shows input and output annotations. Review output columns independently: transforming or renaming a value does not by itself remove identifiability. Existing contracts without these fields remain valid. This version validates and stores descriptions only. It does not infer lineage, mask values, or restrict access. Continue to use synthetic acceptance fixtures, because the coding worker may receive the contract and its examples.
+
+## Consume an upstream layer
+
+Register the upstream product in the same workspace first. A downstream contract can declare one explicit upstream input:
+
+```yaml
+source:
+  kind: pipeline
+  product: store_returns
+  layer: refined
+```
+
+Use `trusted` for the upstream input grain or `refined` for its published output grain. Downstream columns must use the upstream names and types and preserve its full key. Registration and ingestion reject missing products and dependency cycles. A downstream `non_pii` annotation cannot downgrade a protected or unclassified column on the selected snapshot; a snapshot with no recorded classification is unclassified. A verified downstream example uses synthetic rows of the declared upstream shape, not live data.
+
+Run `./pipe ingest-upstream NAME DATABASE --upstream-run RUN_UUID` against the same local warehouse. Watermark reads the chosen committed layer snapshot, never the rolling public table, and exposes its product, layer, delivery, release, and run in the downstream run journal. A refined snapshot must have published successfully; a trusted snapshot can be used before refined runs. Repeating the same selection resumes the same delivery. These deliveries retain the existing append/dedup and correction policy; absence does not retract a prior fact, and changed values require the approved correction columns or a separate rebuild. This version has no Airflow trigger, automatic latest-run selection, cross-warehouse reads, or multi-partition coverage.
 
 ## Find and edit a version 2 product
 
@@ -141,14 +167,15 @@ Airflow runs one active interval per layer DAG. An indefinitely waiting raw inte
 | Object | Required fields | Optional fields |
 |---|---|---|
 | `case` | `deliveries`, `expected`, `name` | None |
-| `column annotation` | `description`, `pii` | None |
-| `contract` | `cases`, `columns`, `id`, `intent`, `key`, `output`, `source`, `version` | `column_metadata`, `corrections`, `rejections`, `schedule`, `sla`, `tags` |
+| `column annotation` | `description` | `pii`, `pii_basis` |
+| `contract` | `cases`, `columns`, `id`, `intent`, `key`, `output`, `source`, `version` | `column_metadata`, `corrections`, `governance`, `rejections`, `schedule`, `sla`, `tags` |
 | `corrections` | `revision`, `updated_at` | None |
+| `governance` | `criticality`, `owner` | None |
 | `output` | `columns`, `key` | `column_metadata` |
 | `rejection` | `baseline`, `check`, `delivery`, `name`, `stage` | None |
 | `schedule` | `cron`, `timezone` | None |
 | `sla` | `deadline_seconds` | None |
-| `source` | `kind` | `table` |
+| `source` | `kind` | `layer`, `product`, `table` |
 
 Column types are `BIGINT`, `BOOLEAN`, `DATE`, `VARCHAR`.
 <!-- watermark:interface:end -->

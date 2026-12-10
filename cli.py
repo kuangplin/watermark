@@ -70,6 +70,7 @@ def register(root, name, source):
                 or list(prior["output"]["columns"]) != list(data["output"]["columns"])
             ):
                 raise ValueError("Different contract already registered. Review and version the change explicitly.")
+        contracts.validate_dependencies(root, data)
         support = product_layout.read_files(root, data, initialize=True)
         for stage in product_layout.STAGES:
             marker = f"pipelines/{stage}/{name}/checks/.gitkeep"
@@ -89,7 +90,11 @@ def parser():
     p = argparse.ArgumentParser(description="Create and verify local data pipelines")
     p.add_argument("--workspace", type=Path, default=APP)
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list")
+    catalog = sub.add_parser("list")
+    catalog.add_argument("--metadata", action="store_true", help="Include owners, priorities, tags, and PII summaries")
+    lineage = sub.add_parser("lineage", help="Show column dependencies in the working product")
+    lineage.add_argument("name")
+    lineage.add_argument("--with-upstreams", action="store_true", help="Include linked upstream product lineage")
     status = sub.add_parser("feed-status", help="Read the last incremental poll and durable cursor")
     status.add_argument("name")
     status.add_argument("--database", type=Path, required=True)
@@ -115,6 +120,10 @@ def parser():
         if command == "ingest":
             cmd.add_argument("input", type=Path)
             cmd.add_argument("database", type=Path)
+    upstream = sub.add_parser("ingest-upstream", help="Deliver from an explicitly selected upstream snapshot")
+    upstream.add_argument("name")
+    upstream.add_argument("database", type=Path)
+    upstream.add_argument("--upstream-run", required=True)
     for command in ("status", "apply", "resume"):
         cmd = sub.add_parser(command)
         cmd.add_argument("job")
@@ -168,6 +177,24 @@ def investigate(root, args):
     emit(records)
 
 
+def inspect_lineage(root, name, with_upstreams=False):
+    """Read working lineage and optionally include each explicitly linked upstream."""
+    from harness.lineage import build_lineage
+
+    reports = {}
+    current = name
+    while current:
+        if current in reports:
+            raise ValueError("Pipeline dependency cycle: " + " → ".join([*reports, current]))
+        contract = contracts.load_contract(root, current)
+        reports[current] = build_lineage(root, contract)
+        source = contract["source"]
+        current = source.get("product") if with_upstreams and source["kind"] == "pipeline" else None
+    if with_upstreams:
+        return {"pipeline": name, "products": reports}
+    return reports[name]
+
+
 def main():
     """Dispatch the selected pipeline operation and report its outcome."""
     from harness.acceptance import verify
@@ -187,7 +214,15 @@ def main():
         emit(incremental_status(args.database.resolve(), args.name))
         return 0
     if args.cmd == "list":
-        emit({"pipelines": names(root)})
+        products = names(root)
+        data = {"pipelines": products}
+        if args.metadata:
+            data["metadata"] = {name: contracts.pipeline_tags(contracts.load_contract(root, name)) for name in products}
+        emit(data)
+        return 0
+    if args.cmd == "lineage":
+        with jobs.workspace_lock(root):
+            emit(inspect_lineage(root, args.name, args.with_upstreams))
         return 0
     if args.cmd in ("build", "create"):
         dest = register(root, args.name, args.contract)
@@ -255,7 +290,13 @@ def main():
             return int(not report["passed"])
         journal = journal_for(args.database.resolve())
         try:
-            run = run_delivery(args.database, args.input, root, contract)
+            run = run_delivery(
+                args.database,
+                getattr(args, "input", None),
+                root,
+                contract,
+                upstream_run=getattr(args, "upstream_run", None),
+            )
         except Exception as exc:
             emit({"error": str(exc), "run": getattr(exc, "pipeline_run", None), "journal": str(journal)})
             return 1

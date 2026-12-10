@@ -27,6 +27,7 @@ Framework regression tests and browser interaction tests.
 | [test_incremental_schedule.py](test_incremental_schedule.py) | The scheduled product uses a live source only during its raw capture. |
 | [test_layer_quality_rules.py](test_layer_quality_rules.py) | Quality rules see the proposed layer and its own delivery's predecessor. |
 | [test_metadata.py](test_metadata.py) | Exercise YAML authoring and file discovery at the pipeline metadata boundary. |
+| [test_lineage.py](test_lineage.py) | Verify lineage origins, row controls, and unknown handling. |
 | [test_named_rejections.py](test_named_rejections.py) | Require named acceptance failures to match the approved stage and check. |
 | [test_onboarding.py](test_onboarding.py) | Keep the agent and operator setup paths connected to the executable entry points. |
 | [test_product_layout.py](test_product_layout.py) | Validate the generated layer definitions, approved bundle, and editable boundary. |

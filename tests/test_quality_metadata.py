@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from harness.contracts import read_contract, validate
+from harness.contracts import column_pii, pipeline_tags, read_contract, validate
 from harness.metadata import parse_yaml, yaml_text
 from pipelines.common.product_layout import (
     custom_check_paths,
@@ -132,18 +132,107 @@ class ContractMetadataTests(unittest.TestCase):
         """Preserve all three classifications and permit independent input and output annotations."""
         self.contract["tags"] = ["operations", "equipment-readings"]
         self.contract["column_metadata"] = {
-            "reading_id": {"pii": "unclassified", "description": "Lookup relationship not yet reviewed."},
-            "site": {"pii": "pii", "description": "Test case for a site value that identifies a person."},
+            "reading_id": {
+                "pii": "unclassified",
+                "description": "Lookup relationship not yet reviewed.",
+            },
+            "site": {
+                "pii": "pii",
+                "description": "Test case for a site value that identifies a person.",
+            },
         }
         self.contract["output"]["column_metadata"] = {
-            "site": {"pii": "non_pii", "description": "Test case for a shared facility label."}
+            "site": {
+                "pii": "non_pii",
+                "description": "Test case for a shared facility label.",
+            }
         }
         self.assertEqual(validate(self.contract), self.contract)
 
+    def test_description_only_and_reviewed_classification_basis(self):
+        """Resolve declared classification evidence and default descriptions alone to unknown."""
+        self.contract["column_metadata"] = {
+            "reading_id": {
+                "description": "Stable identifier.",
+                "pii_basis": "indirect_identifier",
+            },
+            "site": {"description": "Site name."},
+            "temperature": {
+                "description": "Temperature reading.",
+                "pii_basis": "reviewed_non_identifying",
+            },
+        }
+        metadata = validate(self.contract)["column_metadata"]
+        self.assertEqual(column_pii(metadata["reading_id"]), "pii")
+        self.assertEqual(column_pii(metadata["site"]), "unclassified")
+        self.assertEqual(column_pii(metadata["temperature"]), "non_pii")
+        self.assertEqual(column_pii({}), "unclassified")
+
+    def test_rejects_claim_contradicting_classification_basis(self):
+        """Prevent a direct identifier from being declared non-PII."""
+        self.contract["column_metadata"] = {
+            "site": {
+                "description": "Personal identifier.",
+                "pii": "non_pii",
+                "pii_basis": "direct_identifier",
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "classification conflicts"):
+            validate(self.contract)
+
+    def test_governance_tags_never_assume_missing_classification_is_safe(self):
+        """Derive true, false, or unknown across all input and output declarations."""
+        self.contract["governance"] = {"owner": "retail-data", "criticality": "P2"}
+        self.contract["tags"] = ["retail"]
+        validate(self.contract)
+        summary = pipeline_tags(self.contract)
+        self.assertEqual(
+            summary,
+            {
+                "tags": ["retail"],
+                "owner": "retail-data",
+                "criticality": "P2",
+                "contains_pii": None,
+            },
+        )
+        for scope in (self.contract, self.contract["output"]):
+            scope["column_metadata"] = {
+                name: {
+                    "description": "Reviewed.",
+                    "pii_basis": "reviewed_non_identifying",
+                }
+                for name in scope["columns"]
+            }
+        self.assertIs(pipeline_tags(validate(self.contract))["contains_pii"], False)
+        self.contract["column_metadata"]["reading_id"]["pii_basis"] = "indirect_identifier"
+        self.assertIs(pipeline_tags(validate(self.contract))["contains_pii"], True)
+
+    def test_governance_validates_owner_priority_and_rejects_manual_pii_override(self):
+        """Keep operations metadata structured and the PII summary derived."""
+        for governance in (
+            {"owner": " ", "criticality": "P2"},
+            {"owner": "retail-data", "criticality": "P5"},
+            {"owner": "retail-data", "criticality": "P2", "contains_pii": False},
+        ):
+            with (
+                self.subTest(governance=governance),
+                self.assertRaisesRegex(ValueError, "governance"),
+            ):
+                validate({**self.contract, "governance": governance})
+
     def test_rejects_invalid_tags(self):
         """Require a list of unique, lowercase tags."""
-        for tags in ("operations", ["Operations"], ["operations", "operations"], [None], [""]):
-            with self.subTest(tags=tags), self.assertRaisesRegex(ValueError, "contract.tags"):
+        for tags in (
+            "operations",
+            ["Operations"],
+            ["operations", "operations"],
+            [None],
+            [""],
+        ):
+            with (
+                self.subTest(tags=tags),
+                self.assertRaisesRegex(ValueError, "contract.tags"),
+            ):
                 validate({**self.contract, "tags": tags})
 
     def test_rejects_invalid_column_annotations(self):
@@ -157,7 +246,10 @@ class ContractMetadataTests(unittest.TestCase):
             {"site": {"pii": "pii"}},
             [],
         ):
-            with self.subTest(annotations=annotations), self.assertRaisesRegex(ValueError, "input.column_metadata"):
+            with (
+                self.subTest(annotations=annotations),
+                self.assertRaisesRegex(ValueError, "input.column_metadata"),
+            ):
                 validate({**self.contract, "column_metadata": annotations})
         self.contract["output"]["column_metadata"] = {"reading_id": valid}
         with self.assertRaisesRegex(ValueError, "output.column_metadata"):

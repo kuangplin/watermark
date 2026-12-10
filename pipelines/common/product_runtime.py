@@ -2,14 +2,15 @@
 
 import json
 from datetime import datetime, timezone
+from io import BytesIO
 from itertools import islice
 from pathlib import Path
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import duckdb
 import sqlglot
 
-from adapters import LocalDelivery
+from adapters import LocalDelivery, UpstreamInput
 from adapters.duckdb_analytics import (
     checked_select,
     connect,
@@ -21,7 +22,7 @@ from adapters.duckdb_analytics import (
     verify_output,
 )
 from pipelines.common.errors import QualityError
-from harness.contracts import fields, identifier
+from harness.contracts import column_pii, fields, identifier
 from harness.metadata import parse_yaml
 from pipelines.common.product_layout import effective_layer_sql, layer_checks, layer_schema, workspace_file
 from harness.telemetry import DeliveryTrace
@@ -41,6 +42,8 @@ def _initialize(con):
     con.execute("""CREATE TABLE IF NOT EXISTS watermark_state.deliveries (
       run_id UUID PRIMARY KEY, product VARCHAR, delivery VARCHAR, release_id VARCHAR,
       generation BIGINT, source_name VARCHAR, payload BLOB, UNIQUE(product, generation))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS watermark_state.upstream_origins (
+      run_id UUID PRIMARY KEY, origin VARCHAR NOT NULL)""")
     con.execute("""CREATE TABLE IF NOT EXISTS watermark_state.stages (
       run_id UUID, stage VARCHAR, product VARCHAR, generation BIGINT,
       result VARCHAR, PRIMARY KEY(run_id, stage))""")
@@ -84,6 +87,49 @@ def compile_stage_sql(workspace, contract, stage):
     return ddl, model, declared, checks
 
 
+def _capture_upstream(con, contract, selection):
+    """Read only the explicitly chosen successful stage snapshot and preserve its origin."""
+    source = contract["source"]
+    product, layer = source["product"], source["layer"]
+    run = str(UUID(selection.run))
+    receipt = con.execute(
+        """SELECT d.delivery, d.release_id, s.result
+           FROM watermark_state.deliveries d JOIN watermark_state.stages s USING (run_id)
+           WHERE d.run_id=? AND d.product=? AND s.product=? AND s.stage=?""",
+        [run, product, product, layer],
+    ).fetchone()
+    stage_receipt = json.loads(receipt[2]) if receipt is not None else {}
+    if not receipt or (layer == "refined" and stage_receipt["publication"] != "committed"):
+        raise ValueError(f"Upstream snapshot is not committed for {product}.{layer}: {run}")
+    pinned_pii = stage_receipt.get("column_pii", {})
+    for column, annotation in contract.get("column_metadata", {}).items():
+        if column_pii(annotation) == "non_pii" and pinned_pii.get(column) != "non_pii":
+            raise ValueError(f"Input column {column} cannot downgrade pinned upstream PII classification")
+    snapshot = _snapshot(layer, run)
+    columns = contract["columns"]
+    selected = ", ".join(map(quote, columns))
+    query = f"SELECT {selected} FROM {snapshot}"
+    desc = con.execute(f"DESCRIBE {query}").fetchall()
+    if [(item[0], item[1]) for item in desc] != list(columns.items()):
+        raise ValueError("Pinned upstream snapshot types differ from the downstream input contract")
+    origin = dict(
+        product=product,
+        layer=layer,
+        run=run,
+        delivery=receipt[0],
+        release_id=receipt[1],
+    )
+    payload = BytesIO()
+    cursor = con.execute(query)
+    i = 0
+    while batch := cursor.fetchmany(1024):
+        for row in batch:
+            i += 1
+            envelope = {"message_id": f"{run}:{i}", "data": dict(zip(columns, row))}
+            payload.write(json.dumps(envelope, default=str).encode("utf-8") + b"\n")
+    return f"{product}.{layer}.{run}", payload.getvalue(), origin
+
+
 def _bind(con, contract, public, run, delivery, release_id, stage, source):
     """Freeze the input bytes and the pre-append raw baseline before parsing can fail."""
     existing = con.execute(
@@ -94,11 +140,22 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
     if existing:
         if existing[0] != release_id:
             raise ValueError("Delivery already belongs to a different release")
+        if isinstance(source, UpstreamInput):
+            origin = con.execute(
+                "SELECT origin FROM watermark_state.upstream_origins WHERE run_id=?",
+                [run],
+            ).fetchone()
+            if origin is None or json.loads(origin[0])["run"] != str(UUID(source.run)):
+                raise ValueError("Delivery already belongs to a different upstream run")
         return existing[1]
     if stage != "raw" or source is None:
         raise ValueError("The raw stage must capture this delivery first")
-    reader = LocalDelivery(source, contract)
-    payload = reader.capture()
+    origin = None
+    if isinstance(source, UpstreamInput):
+        source_name, payload, origin = _capture_upstream(con, contract, source)
+    else:
+        reader = LocalDelivery(source, contract)
+        source_name, payload = reader.name, reader.capture()
     name = contract["id"]
     generation = con.execute(
         "SELECT COALESCE(MAX(generation), 0) + 1 FROM watermark_state.deliveries WHERE product=?", [name]
@@ -108,8 +165,13 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
     con.begin()
     con.execute(
         "INSERT INTO watermark_state.deliveries VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [run, name, delivery, release_id, generation, reader.name, payload],
+        [run, name, delivery, release_id, generation, source_name, payload],
     )
+    if origin is not None:
+        con.execute(
+            "INSERT INTO watermark_state.upstream_origins VALUES (?, ?)",
+            [run, json.dumps(origin)],
+        )
     if con.execute(
         "SELECT 1 FROM information_schema.tables WHERE table_catalog=current_database() "
         "AND table_schema='main' AND table_name=?",
@@ -333,6 +395,10 @@ def _execute(con, workspace, contract, public, run, stage, generation, before_co
         if before_commit:
             before_commit()
         result["committed_at"] = datetime.now(timezone.utc).isoformat()
+        schema_contract = contract["output"] if stage == "refined" else contract
+        result["column_pii"] = {
+            column: column_pii(annotation) for column, annotation in schema_contract.get("column_metadata", {}).items()
+        }
         con.execute(
             "INSERT INTO watermark_state.stages VALUES (?, ?, ?, ?, ?)",
             [run, stage, name, generation, json.dumps(result)],
@@ -352,6 +418,7 @@ def run_stage(
     before_commit=None,
     *,
     airflow=None,
+    fixture=False,
 ):
     """Execute or resume exactly one stage. A completed attempt returns its persisted receipt."""
     workspace = Path(workspace).resolve()
@@ -361,14 +428,20 @@ def run_stage(
     name = identifier(contract["id"])
     fields(contract["columns"], contract["key"], "input")
     fields(contract["output"]["columns"], contract["output"]["key"], "output")
-    source = Path(source) if source is not None else None
+    pinned = isinstance(source, UpstreamInput)
+    if pinned and contract["source"]["kind"] != "pipeline":
+        raise ValueError("A pinned upstream run applies only to a pipeline source")
+    if stage == "raw" and contract["source"]["kind"] == "pipeline" and not (pinned or fixture):
+        raise ValueError("Pipeline inputs require an explicit upstream run")
+    if not pinned and source is not None:
+        source = Path(source)
     run = str(uuid5(NAMESPACE_URL, json.dumps(["watermark-product", name, delivery])))
     result = dict(run=run, stage=stage, delivery=delivery, release_id=release_id, publication="pending")
     # DuckDB supports one writer process. This local lock also orders captures and visible
     # layer promotion across different products or simultaneous Airflow task processes.
     trace = DeliveryTrace(
         database,
-        source or Path(name),
+        Path(f"upstream-{source.run}") if pinned else source or Path(name),
         name,
         run_id=run,
         stage=stage,
@@ -381,6 +454,13 @@ def run_stage(
                 public = quote(scalar(con, "SELECT current_database()")) + ".main."
                 with trace.operation("Bind delivery to verified release"):
                     generation = _bind(con, contract, public, run, delivery, release_id, stage, source)
+                origin = con.execute(
+                    "SELECT origin FROM watermark_state.upstream_origins WHERE run_id=?",
+                    [run],
+                ).fetchone()
+                if origin is not None:
+                    result["upstream"] = json.loads(origin[0])
+                    metrics["upstream"] = result["upstream"]
                 saved = con.execute(
                     "SELECT result FROM watermark_state.stages WHERE run_id=? AND stage=?", [run, stage]
                 ).fetchone()

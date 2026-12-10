@@ -2,6 +2,8 @@
 
 import json
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,8 +11,8 @@ from pathlib import Path
 from tests.product_fixture import write_product
 from adapters.records import InputError
 from pipelines.common.errors import QualityError
-from pipelines.common.product_runtime import compile_stage_sql
-from harness.pipeline import connect, run_delivery
+from pipelines.common.product_runtime import compile_stage_sql, run_stage
+from harness.pipeline import connect, product_revision, run_delivery
 from harness.telemetry import journal_for, read_events, summaries
 
 
@@ -198,3 +200,143 @@ class GenericRuntimeTests(unittest.TestCase):
         with self.assertRaises(InputError):
             self.run_source(source)
         self.assertEqual(self.read("SELECT count(*) FROM raw_events"), [(4,)])
+
+    def test_upstream_refined_uses_exact_prior_commit(self):
+        """Pin the old published snapshot even after the public table advanced."""
+        base = self.run_source(self.csv)
+        self.csv.write_text("device,active,quantity\nk2,true,7\n")
+        self.run_source(self.csv)
+        self.model("observations")
+        self.contract["source"] = {
+            "kind": "pipeline",
+            "product": "inventory",
+            "layer": "refined",
+        }
+        write_product(self.work, self.contract)
+        cli = Path(__file__).resolve().parents[1] / "cli.py"
+        command = [
+            sys.executable,
+            str(cli),
+            "--workspace",
+            str(self.work),
+            "ingest-upstream",
+            "observations",
+            str(self.db),
+            "--upstream-run",
+            base,
+        ]
+        response = subprocess.run(command, check=True, capture_output=True, text=True)
+        run = json.loads(response.stdout)["run"]
+        self.assertEqual(self.read("SELECT * FROM refined_observations"), [("k1", True, 2)])
+        self.assertEqual(
+            run,
+            run_delivery(self.db, None, self.work, self.contract, upstream_run=base),
+        )
+        self.assertEqual(self.read("SELECT count(*) FROM raw_observations"), [(1,)])
+        origin = summaries(read_events(journal_for(self.db), run))[0]["upstream"]
+        self.assertEqual(
+            (origin["product"], origin["layer"], origin["run"]),
+            ("inventory", "refined", base),
+        )
+        self.assertIn("release_id", origin)
+        lineage = subprocess.run(
+            command[:4] + ["lineage", "observations", "--with-upstreams"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        products = json.loads(lineage.stdout)["products"]
+        self.assertEqual(set(products), {"observations", "inventory"})
+        self.assertEqual(products["observations"]["upstream"]["layer"], "refined")
+        self.assertEqual(products["observations"]["upstream"]["columns"]["quantity"], "quantity")
+
+    def test_upstream_trusted_waits_for_the_selected_stage(self):
+        """Reject an unfinished layer then consume trusted without requiring refined."""
+        upstream = self.contract
+        release = product_revision(self.work, upstream)
+        raw = run_stage(self.work, upstream, self.db, "raw", "chosen", release, source=self.csv)
+        self.model("observations")
+        self.contract["source"] = {
+            "kind": "pipeline",
+            "product": "inventory",
+            "layer": "trusted",
+        }
+        write_product(self.work, self.contract)
+        with self.assertRaisesRegex(ValueError, "not committed"):
+            run_delivery(self.db, None, self.work, self.contract, upstream_run=raw["run"])
+        run_stage(self.work, upstream, self.db, "trusted", "chosen", release)
+        run_delivery(self.db, None, self.work, self.contract, upstream_run=raw["run"])
+        self.assertEqual(self.read("SELECT * FROM refined_observations"), [("k1", True, 2)])
+
+    def test_upstream_rejects_unpinned_inputs_and_cycles(self):
+        """Disallow file bypasses and fail closed on a cross-product dependency cycle."""
+        upstream = self.contract
+        self.model("observations")
+        self.contract["source"] = {
+            "kind": "pipeline",
+            "product": "inventory",
+            "layer": "refined",
+        }
+        write_product(self.work, self.contract)
+        with self.assertRaisesRegex(ValueError, "upstream run"):
+            run_delivery(self.db, self.csv, self.work, self.contract)
+        upstream["source"] = {
+            "kind": "pipeline",
+            "product": "observations",
+            "layer": "trusted",
+        }
+        write_product(self.work, upstream)
+        with self.assertRaisesRegex(ValueError, "dependency cycle"):
+            run_delivery(
+                self.db,
+                None,
+                self.work,
+                self.contract,
+                upstream_run="00000000-0000-0000-0000-000000000001",
+            )
+
+    def test_upstream_prevents_downgrading_missing_or_sensitive_pinned_labels(self):
+        """Use classification on the actual snapshot, not a current, less strict contract."""
+        upstream = self.contract
+        upstream["output"]["column_metadata"] = {
+            "device": {"pii_basis": "indirect_identifier", "description": "May identify an individual."},
+        }
+        write_product(self.work, upstream)
+        base = self.run_source(self.csv)
+        upstream["output"]["column_metadata"]["device"]["pii_basis"] = "reviewed_non_identifying"
+        write_product(self.work, upstream)
+        newer = self.run_source(self.csv)
+        self.model("observations")
+        self.contract["source"] = {
+            "kind": "pipeline",
+            "product": "inventory",
+            "layer": "refined",
+        }
+        self.contract["column_metadata"] = {
+            "device": {"pii_basis": "reviewed_non_identifying", "description": "Nonpersonal device label."}
+        }
+        write_product(self.work, self.contract)
+        with self.assertRaisesRegex(ValueError, "cannot downgrade pinned upstream PII"):
+            run_delivery(self.db, None, self.work, self.contract, upstream_run=base)
+        run_delivery(self.db, None, self.work, self.contract, upstream_run=newer)
+        self.assertEqual(self.read("SELECT * FROM refined_observations"), [("k1", True, 2)])
+
+    def test_verifier_exercises_pipeline_sources_with_synthetic_inputs(self):
+        """Verify downstream SQL without requiring a production upstream delivery."""
+        from harness.acceptance import verify
+
+        self.model("observations")
+        self.contract["source"] = {
+            "kind": "pipeline",
+            "product": "inventory",
+            "layer": "refined",
+        }
+        write_product(self.work, self.contract)
+        for layer, input_layer in (("trusted", "raw"), ("refined", "trusted")):
+            self.sql(
+                layer,
+                "-- Keep each approved device record once.\n"
+                f"SELECT DISTINCT\n    device,\n    active,\n    quantity\nFROM {input_layer}_observations;\n",
+            )
+        report = verify(self.work, self.contract, 23)
+        self.assertTrue(report["passed"], report)

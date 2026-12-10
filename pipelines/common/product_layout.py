@@ -132,7 +132,7 @@ def validate_expectations(contract, stage, metadata):
         validate_sla(metadata["sla"])
     if "file_watch" not in metadata:
         return
-    if stage != "raw" or contract["source"]["kind"] == "sqlite":
+    if stage != "raw" or contract["source"]["kind"] in ("sqlite", "pipeline"):
         raise ValueError("file_watch requires a raw file source")
     watch = metadata["file_watch"]
     mapping(watch, ["pattern", "deadline_seconds"], "file_watch", ["on_late"])
