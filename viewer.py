@@ -1,5 +1,6 @@
 """Serve the local source explorer, bounded DuckDB previews and run evidence."""
 import argparse
+import hashlib
 from contextlib import closing
 from functools import partial
 from http import HTTPStatus
@@ -24,6 +25,13 @@ DIRECTORIES = {".agents", "adapters", "contracts", "controller", "docs", "exampl
 ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff", "watermark"}
 SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
 PAGE_SIZE = 40
+
+
+def viewer_revision():
+    digest = hashlib.sha256()
+    for path in ("watermark.html", "assets/work-plan.js", "assets/watermark.js", "assets/watermark.css"):
+        digest.update((ROOT / path).read_bytes())
+    return digest.hexdigest()
 
 
 class Watermark:
@@ -165,7 +173,9 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         path = query.get("path", [""])[0]
         try:
-            if url.path == "/api/watermark":
+            if url.path == "/api/viewer-revision":
+                self.send_json(viewer_revision())
+            elif url.path == "/api/watermark":
                 self.send_json({"airflow": self.watermark.airflow_url, "database": self.watermark.database.name})
             elif url.path == "/api/airflow":
                 address = self.watermark.airflow_url
@@ -181,10 +191,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(self.watermark.deliveries(query.get("run", [""])[0]))
             elif url.path == "/api/builds":
                 self.send_json(self.watermark.builds())
-            elif url.path in {"/", "/repo-explorer.html", "/assets/markdown-it/markdown-it.umd.min.js",
+            elif url.path in {"/", "/repo-explorer.html"}:
+                self.send_response(HTTPStatus.TEMPORARY_REDIRECT)
+                self.send_header("Location", "/watermark" + ("?" + url.query if url.query else ""))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif url.path in {"/watermark", "/assets/markdown-it/markdown-it.umd.min.js",
                               "/assets/watermark.js", "/assets/work-plan.js", "/assets/watermark.css"}:
-                asset = ROOT / (url.path.lstrip("/") or "repo-explorer.html")
-                self.send_content(asset.read_bytes(), mimetypes.guess_type(asset.name)[0] or "text/plain")
+                asset = ROOT / ("watermark.html" if url.path == "/watermark" else url.path.lstrip("/"))
+                content = asset.read_bytes()
+                if asset.name == "watermark.html":
+                    content = content.replace(b"__WATERMARK_VIEWER_REVISION__", viewer_revision().encode())
+                self.send_content(content, mimetypes.guess_type(asset.name)[0] or "text/plain")
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
         except (OSError, sqlite3.Error, duckdb.Error) as exc:
@@ -203,7 +221,7 @@ def main():
     args = parser.parse_args()
     watermark = Watermark(args.workspace, args.database, args.journal)
     with ThreadingHTTPServer((args.bind, args.port), partial(Handler, watermark=watermark)) as server:
-        print(f"Watermark: http://127.0.0.1:{server.server_port}/repo-explorer.html", flush=True)
+        print(f"Watermark: http://127.0.0.1:{server.server_port}/watermark", flush=True)
         server.serve_forever()
 
 

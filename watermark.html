@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Watermark · Workspace</title><style>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="watermark-viewer-revision" content="__WATERMARK_VIEWER_REVISION__"><title>Watermark · Workspace</title><style>
 *{box-sizing:border-box}body{margin:0;background:#1e1f22;color:#dfe1e5;font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif}header,.tab,footer{background:#2b2d30;border-bottom:1px solid #404247}header{height:48px;display:flex;align-items:center;gap:13px;padding:0 18px}.logo{font:bold 13px monospace;background:#252034;color:#e3c5ff;border:1px solid #946cea;padding:4px 6px;border-radius:5px}.dim,footer{color:#adb1bb}main{display:grid;grid-template-columns:clamp(230px,32vw,390px) minmax(0,1fr);height:calc(100dvh - 78px)}aside{background:#26282c;border-right:1px solid #43454c;overflow:auto}.tab{padding:11px 18px;font-weight:600;position:sticky;top:0}.tree{padding:8px 7px 20px}.row{display:block;width:100%;border:0;border-radius:4px;background:none;color:inherit;text-align:left;font:inherit;white-space:nowrap;line-height:29px;cursor:pointer}.row:hover{background:#34363c}.row.sel{background:#324b74;color:white}.glyph{color:#9abced;margin-right:7px;font:14px monospace}.caret{display:inline-block;width:14px;color:#afb5c1}section{min-width:0;overflow:auto}.tab{font:14px monospace;box-shadow:inset 0 -2px #638ee8}.editor{overflow:auto;padding:18px 12px 32px;min-height:40vh}.line{display:flex;white-space:pre;font:14px/1.85 "IBM Plex Mono",Menlo,monospace;color:#c2d4e8}.ln{user-select:none;min-width:36px;color:#7c828d;text-align:right;margin-right:18px}.key{color:#e9a475}h2{font-size:20px;margin:3px 0 8px}footer{height:30px;padding:4px 15px;font:12px/20px Menlo,monospace;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}button:focus-visible{outline:2px solid #81a6ff}@media(max-width:650px){main{grid-template-columns:1fr;grid-template-rows:minmax(160px,34%) 1fr}aside{border-bottom:1px solid #555}.editor{min-height:120px}.row{line-height:26px}.tab{padding:6px 12px}}
 
 .markdown{max-width:82ch;margin:0 auto;padding:4px 20px 36px;color:#e0e2e6;line-height:1.65;overflow-wrap:anywhere}
@@ -98,7 +98,8 @@ function renderMarkdown(content, path) {
     const top = relative.split('/')[0];
     if (target.origin === baseURL.origin && target.pathname.startsWith(baseURL.pathname) &&
         (rootFolders.has(top) || rootFiles.has(top))) {
-      const view = new URL('repo-explorer.html', baseURL);
+      const view = new URL(location.href);
+      view.pathname = '/watermark';
       view.searchParams.set('file', relative);
       view.hash = target.hash;
       link.href = view.href;

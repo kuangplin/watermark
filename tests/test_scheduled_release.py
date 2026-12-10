@@ -35,6 +35,22 @@ class ScheduledReleaseTests(unittest.TestCase):
         with duckdb.connect(str(self.data / "warehouse.duckdb"), read_only=True) as con:
             return con.execute(sql).fetchall()
 
+    def test_manifest_gate_rejects_weak_checks_and_wrong_scheduler(self):
+        release, source = capture(self.example / "contract.json", self.example, self.example / "input.csv")
+        files = json.loads(release)["files"]
+        check = "pipelines/checks/equipment.sql"
+        self.assertIn(check, files)
+        with self.assertRaisesRegex(ValueError, "DAG differs"):
+            publish(self.data, "another_scheduler", release, source)
+        path = self.example / check
+        path.write_text("SELECT 1 WHERE FALSE;")
+        with self.assertRaisesRegex(ValueError, "differs from the approved contract"):
+            capture(self.example / "contract.json", self.example, self.example / "input.csv")
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "Incomplete pipeline manifest bundle"):
+            capture(self.example / "contract.json", self.example, self.example / "input.csv")
+        self.assertFalse((self.data / CATALOG).exists())
+
     def test_workspace_edit_and_new_release_do_not_change_retry(self):
         original = prepare(self.data, self.example)
         editable = self.data / "workspace/pipelines/refined/equipment.sql"

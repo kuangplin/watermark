@@ -2,7 +2,7 @@
 
 For a fresh checkout, start with the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
-For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Start a separate local checklist for each task, record its path at handoff, and resume that same file. The coordinating agent records evidence and removes its checklist after completion.
+For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Start a separate local checklist for each task, record its path at handoff, and resume that same file. When reporting what the user sees, verify the title and steps in their open Work plan panel. The coordinating agent records evidence and removes its checklist after completion.
 
 | Task | Start here |
 |---|---|
@@ -13,6 +13,6 @@ For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Start a 
 | Change a source, warehouse, execution rule or worker | Read the corresponding boundary in [architecture](docs/architecture.md) or the [worker protocol](docs/worker.md). |
 | Install, test or walk through the equipment example | [README](README.md) |
 
-Keep approved contracts in `contracts/NAME/contract.json`. The factory owns raw capture and typed rows. Group the three editable queries under `pipelines/{trusted,refined,publish}/NAME.sql`. Each reads its immediate predecessor.
+Keep approved contracts in `contracts/NAME/contract.json`. Start at the generated `pipelines/manifests/NAME.json` for the DAG, DDL, checks and models. The factory owns raw capture and typed rows. Group the three editable queries under `pipelines/{trusted,refined,publish}/NAME.sql`. Each reads its immediate predecessor.
 
 Only a matching independent verifier receipt establishes acceptance. Surface a `needs_input` question and record an agreed clarification with `resume JOB --answer TEXT`. Changed business meaning calls for a revised agreement, approval and a new job.

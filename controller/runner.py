@@ -10,6 +10,7 @@ from typing import Optional
 from adapters import codex_worker, command_worker
 from controller import agent, jobs, verifier
 from harness.contracts import load_contract, modules
+from harness.layout import DAG, read_artifacts
 from harness.pipeline import model_guidance
 from harness.telemetry import read_events, summaries
 
@@ -32,6 +33,8 @@ def bundle(root, name):
     contract = f"contracts/{name}/contract.json"
     files = {contract: source_text(file_at(root, contract)),
              agent.PROCEDURE: source_text(APP / agent.PROCEDURE)}
+    files.update(read_artifacts(root, load_contract(root, name)))
+    files[DAG] = source_text(APP / DAG)
     for name in (".sqlfluff", "requirements.txt"):
         files[name] = source_text(APP / name)
     for folder in ("adapters", "harness", "controller", "factory_core"):

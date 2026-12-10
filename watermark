@@ -89,7 +89,7 @@ up)
     fi
     viewer_port=$(docker port "$instance" 58175/tcp | head -1 | cut -d: -f2)
     airflow_port=$(docker port "$instance" 8080/tcp | head -1 | cut -d: -f2)
-    url="http://127.0.0.1:$viewer_port/repo-explorer.html"
+    url="http://127.0.0.1:$viewer_port/watermark"
     i=0
     until curl -fsS "http://127.0.0.1:$viewer_port/api/watermark" >/dev/null 2>&1 && \
           curl -fsS "http://127.0.0.1:$airflow_port/api/v2/monitor/health" >/dev/null 2>&1; do

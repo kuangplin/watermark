@@ -10,6 +10,7 @@ from sqlglot.optimizer.scope import traverse_scope
 
 from factory_core.execution import ModelPlan, QualityError, RawCounts, TrustedCounts
 from harness.contracts import model_inputs, modules, validate
+from harness.layout import layout, read_artifacts
 from harness.telemetry import fingerprint
 
 # Candidate SQL has a small analytical vocabulary. Unknown/dynamic functions
@@ -38,6 +39,7 @@ def quote(name):
 
 def load_queries(candidate, contract):
     validate(contract)
+    read_artifacts(candidate, contract)
     specs = modules(contract)
     inputs = model_inputs(contract)
     root = Path(candidate).resolve()
@@ -102,13 +104,15 @@ def duplicate_key(con, table, key):
     return scalar(con, f"SELECT EXISTS(SELECT 1 FROM {table} GROUP BY {group} HAVING count(*) > 1)")
 
 
-def verify_output(con, table, output):
+def verify_output(con, table, output, grain_check=None):
     columns = output["columns"]
     schema(con, table, columns)
     nulls = " OR ".join(f"{quote(column)} IS NULL" for column in columns)
     if scalar(con, f"SELECT EXISTS(SELECT 1 FROM {table} WHERE {nulls})"):
         raise QualityError(f"Required output is null in {table}", "output_null")
-    if duplicate_key(con, table, output["key"]):
+    duplicates = (con.execute(grain_check).fetchone() is not None if grain_check
+                  else duplicate_key(con, table, output["key"]))
+    if duplicates:
         raise QualityError(f"{table} has multiple rows for an output key", "output_grain")
     return count_rows(con, table)
 
@@ -128,12 +132,15 @@ class DuckDBWarehouse:
     @contextmanager
     def session(self):
         with connect(self.db) as con:
-            yield DuckDBSession(con, self.contract)
+            yield DuckDBSession(con, self.contract, read_artifacts(self.candidate, self.contract))
 
 
 class DuckDBSession:
-    def __init__(self, con, contract):
+    def __init__(self, con, contract, support):
         self.con = con
+        spec = layout(contract)
+        self.raw_ddl = support[spec["raw_ddl"]]
+        self.publication_check = support[spec["publication_check"]]
         self.contract = contract
         self.name = contract["id"]
         self.landed, self.raw, self.trusted, self.refined, self.published = (
@@ -147,9 +154,8 @@ class DuckDBSession:
 
     def append_raw(self, rows):
         columns = self.contract["columns"]
-        fields = ", ".join(f"{quote(column)} {kind} NOT NULL" for column, kind in columns.items())
         self.con.begin()
-        self.con.execute(f"CREATE TABLE IF NOT EXISTS {self.raw} ({fields})")
+        self.con.execute(self.raw_ddl)
         schema(self.con, self.raw, columns)
         insert = f"INSERT INTO {self.raw} VALUES ({', '.join('?' for _ in columns)})"
         parsed = iter(rows)
@@ -189,7 +195,7 @@ class DuckDBSession:
 
     def stage_publication(self, model, run_id):
         self.con.execute(f"CREATE OR REPLACE TABLE {self.published} AS " + model)
-        count = verify_output(self.con, self.published, self.contract["output"])
+        count = verify_output(self.con, self.published, self.contract["output"], self.publication_check)
         if different(self.con, self.published, self.refined):
             raise QualityError("Published facts differ from the refined output", "publication_identity",
                                actual_rows=count)

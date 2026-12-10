@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from controller import jobs, runner
-from harness import contracts
+from harness import contracts, layout
 from harness.telemetry import journal_for, read_events, summaries
 
 APP = Path(__file__).resolve().parent
@@ -43,6 +43,7 @@ def register(root, name, source):
         if any(p.is_symlink() for p in [dest, dest.parent, dest.parent.parent]):
             raise ValueError("Contract registration requires a regular workspace path")
         content = json.dumps(data, indent=2) + "\n"
+        support = layout.read_artifacts(root, data, initialize=True)
         if dest.exists():
             # Column order defines the positional rows in the approved fixtures.
             prior = contracts.load_contract(root, name)
@@ -52,6 +53,7 @@ def register(root, name, source):
         else:
             dest.parent.mkdir(parents=True, exist_ok=True)
             jobs.atomic(dest, content)
+        runner.save_files(root, {k: v for k, v in support.items() if not (root / k).exists()})
     return dest
 
 

@@ -101,7 +101,6 @@
       let selected = new URL(location.href).searchParams.get('plan');
       if (!selected && names.length === 1) {
         selected = names[0];
-        selectPlan(selected);
       }
       const exists = names.includes(selected);
       choice.hidden = !names.length || (exists && names.length === 1);
@@ -117,6 +116,7 @@
       if (previous === current) return;
       const sourceUrl = new URL(location.href);
       sourceUrl.searchParams.set('file', path);
+      sourceUrl.searchParams.set('plan', selected);
       fileLink.href = sourceUrl.href;
       fileLink.hidden = false;
       const steps = [];
@@ -154,9 +154,25 @@
       toggle.textContent = 'Work plan · offline';
     }
   }
+  const loadedRevision = document.querySelector('meta[name="watermark-viewer-revision"]').content;
+  let refreshing = false;
+  async function sync() {
+    if (document.hidden || refreshing) return;
+    refreshing = true;
+    try {
+      const response = await fetch('/api/viewer-revision', {cache: 'no-store'});
+      if (response.ok && await response.json() !== loadedRevision) {
+        location.reload();
+        return;
+      }
+    } catch { /* Keep the current page during a viewer restart. */ }
+    finally { refreshing = false; }
+    await update();
+  }
   place();
   window.addEventListener('resize', place);
   new ResizeObserver(place).observe(panel);
   update();
-  setInterval(() => { if (!document.hidden) update(); }, 4000);
+  document.addEventListener('visibilitychange', sync);
+  setInterval(sync, 4000);
 })();

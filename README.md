@@ -42,7 +42,7 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 │   └── …                     Startup and scheduled-delivery checks
 ├── scripts/                  Mac runtime installer
 ├── viewer.py                 Local HTTP service
-├── repo-explorer.html        Workspace page
+├── watermark.html            Workspace page
 ├── assets/                   Browser code, styles, and Markdown renderer
 ├── tests/                    Factory regression tests
 ├── docs/                     Architecture, runbooks, and file formats
@@ -60,6 +60,9 @@ For a pipeline named `meters`, the product files in the workspace look like this
 │   └── meters/
 │       └── contract.json
 └── pipelines/
+    ├── manifests/meters.json     Pipeline entry point
+    ├── ddl/meters.sql           Raw table definition
+    ├── checks/meters.sql        Published output grain check
     ├── trusted/
     │   └── meters.sql
     ├── refined/
@@ -70,7 +73,7 @@ For a pipeline named `meters`, the product files in the workspace look like this
 
 The `create` command deterministically validates and registers the approved contract. The `build` command verifies the current SQL and can invoke a coding worker to write or repair the models using verifier feedback. It installs the SQL once the independent verifier accepts the candidate.
 
-The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
+Start at the [equipment manifest](examples/golden/equipment/pipelines/manifests/equipment.json) to see how a contract connects its DAG, table DDL, checks, and transformations. Paths resolve from the workspace, except the DAG which lives in the factory checkout. The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
 
 ## Build and use the equipment example
 

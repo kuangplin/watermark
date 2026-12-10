@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from harness.layout import DAG, artifacts, read_artifacts
 from harness.contracts import contract_path, identifier, modules, read_contract
 
 
@@ -28,8 +29,10 @@ def capture(contract_file, model_root, source):
     files = {str(contract_path(Path(), pipeline)): contract_text}
     for model in modules(contract).values():
         files[model] = (model_root / model).read_bytes().decode()
+    files.update(read_artifacts(model_root, contract))
+    files[DAG] = (ROOT / DAG).read_text()
     contents = source.read_bytes()
-    manifest = json.dumps({"version": 1, "pipeline": pipeline, "files": files,
+    manifest = json.dumps({"version": 2, "pipeline": pipeline, "files": files,
                            "input_sha256": digest(contents), "input_name": source.name},
                           sort_keys=True).encode()
     return manifest, contents
@@ -44,12 +47,21 @@ def materialize(workspace, manifest):
     contract_file.parent.mkdir(parents=True)
     contract_file.write_bytes(files[relative].encode())
     contract = read_contract(contract_file)
-    if contract["id"] != name or set(files) != {relative, *modules(contract).values()}:
+    support = artifacts(contract)
+    expected = {relative, *modules(contract).values()}
+    version = manifest["version"]
+    if version == 2:
+        expected.update([DAG, *support])
+        if any(files.get(path) != content for path, content in support.items()):
+            raise ValueError("Scheduled manifest, DDL or quality check differs from the contract")
+    elif version != 1:
+        raise ValueError("Unsupported scheduled release version")
+    if contract["id"] != name or set(files) != expected:
         raise ValueError("Invalid scheduled model paths or contract")
-    for model in modules(contract).values():
+    for model in (*modules(contract).values(), *support):
         path = workspace / model
-        path.parent.mkdir(parents=True)
-        path.write_bytes(files[model].encode())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((support[model] if model in support else files[model]).encode())
 
 
 def pipe(workspace, *args):
@@ -65,6 +77,8 @@ def pipe(workspace, *args):
 def publish(data, dag, manifest_bytes, source_bytes):
     """Verify before atomically registering and activating this content-addressed release."""
     manifest = json.loads(manifest_bytes)
+    if manifest["version"] == 2 and (dag != Path(DAG).stem or manifest["files"].get(DAG) != (ROOT / DAG).read_text()):
+        raise ValueError("Scheduled DAG differs from the release binding")
     input_hash = digest(source_bytes)
     if manifest["input_sha256"] != input_hash:
         raise ValueError("Scheduled input differs from release manifest")

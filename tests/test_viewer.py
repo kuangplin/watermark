@@ -1,4 +1,8 @@
 import json
+from functools import partial
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from threading import Thread
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,7 +11,7 @@ from unittest.mock import patch
 import duckdb
 
 from harness.telemetry import DeliveryTrace
-from viewer import Watermark
+from viewer import Handler, Watermark, viewer_revision
 
 
 class WatermarkTests(unittest.TestCase):
@@ -20,6 +24,28 @@ class WatermarkTests(unittest.TestCase):
         sql.write_text("SELECT 1")
         with patch.dict("os.environ", PIPE_STATE_DIR=str(root / "state")):
             self.viewer = Watermark(root, root / "sample.duckdb")
+
+    def test_watermark_redirect_preserves_file_and_plan_and_serves_current_revision(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, watermark=self.viewer)) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                client = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                self.addCleanup(client.close)
+                query = "?file=contracts%2Fdemo.json&plan=demo"
+                for old in ("/", "/repo-explorer.html"):
+                    client.request("GET", old + query)
+                    response = client.getresponse()
+                    self.assertEqual(response.status, 307)
+                    self.assertEqual(response.getheader("Location"), "/watermark" + query)
+                    response.read()
+                client.request("GET", "/watermark" + query)
+                response = client.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertIn(viewer_revision().encode(), response.read())
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_projection_and_read_only_table_pages(self):
         self.assertFalse(self.viewer.tables("", 0)["tables"])
