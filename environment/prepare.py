@@ -19,9 +19,9 @@ def prepare(data, example):
         input_hash = digest(source)
         old = json.loads(legacy.read_text())
         if old != {"pipeline": name, "input": input_hash + ".csv", "sha256": input_hash}:
-            raise ValueError("Existing lab release differs from the demo; preserve it and use a new lab instance")
+            raise ValueError("Existing Watermark release differs from the demo; preserve it and use a new Watermark instance")
         if digest((data / "inputs" / old["input"]).read_bytes()) != input_hash:
-            raise ValueError("Existing lab input differs from the recorded release")
+            raise ValueError("Existing Watermark input differs from the recorded release")
 
     register(workspace, name, example / "contract.json")
     for relative, content in package["files"].items():
@@ -36,4 +36,4 @@ def prepare(data, example):
 
 
 if __name__ == "__main__":
-    prepare(Path(os.environ["LAB_DATA"]), ROOT / "examples/golden/equipment")
+    prepare(Path(os.environ["WATERMARK_DATA"]), ROOT / "examples/golden/equipment")

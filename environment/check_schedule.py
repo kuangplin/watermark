@@ -12,7 +12,7 @@ from airflow_state import wait_for_scheduled
 
 def verify():
     home = Path(os.environ["AIRFLOW_HOME"])
-    data = Path(os.environ["LAB_DATA"])
+    data = Path(os.environ["WATERMARK_DATA"])
     run = wait_for_scheduled(home)
     # Exercise the same automatic session that a new visitor gets in the local UI.
     browser = build_opener(HTTPCookieProcessor())

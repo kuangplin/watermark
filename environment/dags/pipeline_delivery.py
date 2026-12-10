@@ -9,7 +9,7 @@ from airflow.timetables.interval import CronDataIntervalTimetable
 
 @dag(dag_id="pipeline_delivery", schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"),
      start_date=pendulum.datetime(2025, 1, 1, tz="UTC"), catchup=False, max_active_runs=1,
-     is_paused_upon_creation=False, tags=["pipeline-lab"])
+     is_paused_upon_creation=False, tags=["watermark"])
 def pipeline_delivery():
     @task(retries=2, retry_delay=timedelta(seconds=20))
     def ingest():

@@ -140,4 +140,4 @@ def deliver(data, dag, run, attempt):
 
 
 if __name__ == "__main__":
-    print(json.dumps(deliver(Path(os.environ["LAB_DATA"]), sys.argv[1], sys.argv[2], int(sys.argv[3])), indent=2), flush=True)
+    print(json.dumps(deliver(Path(os.environ["WATERMARK_DATA"]), sys.argv[1], sys.argv[2], int(sys.argv[3])), indent=2), flush=True)

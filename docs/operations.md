@@ -79,7 +79,7 @@ The verifier certifies a specific snapshot. Direct ingestion reads the current w
 |---|---|
 | Installation checkout | `pipe`, `cli.py`, Python packages, pinned package requirements, skills and optional fixtures. The operator needs read and execute access. Installing dependencies writes the checkout's virtual environment. |
 | Workspace | `contracts/NAME/contract.json` and installed `pipelines/{trusted,refined,publish}/NAME.sql`. Registration and application need write access. |
-| Controller state | By default, `~/Library/Application Support/pipeline-lab/<workspace-hash>/`. The 16-character hash is derived from the resolved workspace path. This directory holds `jobs.sqlite`, locks, standalone verification journals and per-job directories. |
+| Controller state | By default, `~/Library/Application Support/watermark/<workspace-hash>/`. Existing workspaces can continue using their previous state directory, preserving jobs and locks. The 16-character hash is derived from the resolved workspace path. This directory holds `jobs.sqlite`, locks, standalone verification journals and per-job directories. |
 | Job directory | `approved/` holds the pinned bundle. `snapshots/<candidate-hash>/` holds revisions. `receipt-N.json`, `pipeline-N.sqlite`, `controller.log` and, for coding turns, `agent.log` carry the evidence for attempt N or the job. A journal appears when an attempt emits a delivery event. |
 | Target and trace | The DuckDB file supplied to `ingest` holds source payloads, raw data, derived tables and publication markers. Its default trace is the separate SQLite file `<target>.runs.sqlite`. Both need a writable location. |
 

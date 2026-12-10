@@ -166,7 +166,7 @@
     showAirflow(expand.getAttribute('aria-expanded') === 'true');
     if (!changed('dag-runs', data)) return;
     if (!data.url || !data.runs.length) {
-      runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start the scheduled lab with ./lab up.';
+      runList.textContent = data.url ? 'Waiting for the first scheduled run…' : 'Start Watermark with ./watermark up.';
       return;
     }
     if (selectedRun === null) selectedRun = data.runs[0].run_id;

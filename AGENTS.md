@@ -1,12 +1,12 @@
 # Watermark
 
-For a fresh checkout, start with the [lab setup skill](.agents/skills/lab-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
+For a fresh checkout, start with the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
 For multi-step repository changes, write the intended steps and acceptance checks in [the work plan](docs/PLAN.md) before editing. Update that file when work starts, a blocker appears, or a check supplies evidence. Watermark reads it directly. Step markers are `[ ]` planned, `[~]` active, `[!]` blocked, and `[x]` verified. Indent a short evidence or next-action line beneath each step.
 
 | Task | Start here |
 |---|---|
-| Onboard, start or verify the scheduled lab | [Lab setup skill](.agents/skills/lab-setup/SKILL.md). Start here on a fresh checkout before using host-only commands. |
+| Onboard, start or verify the scheduled Watermark workspace | [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md). Start here on a fresh checkout before using host-only commands. |
 | Agree on a new source or change business meaning | [Pipeline intake](.agents/skills/pipeline-intake/SKILL.md), then the [contract format](docs/contracts.md) and [source semantics](docs/sources.md) as needed. |
 | Build an approved contract | `./pipe --workspace DIR build NAME --contract FILE`. Retain the job ID and follow through to a receipt and application. The [runbook](docs/operations.md) covers background jobs and recovery. |
 | Explain a failed check, rejected delivery or unknown publication | Follow [Pipeline diagnostics](.agents/skills/pipeline-diagnostics/SKILL.md) for the original route. Use [verification](docs/verification.md) for receipt interpretation. |

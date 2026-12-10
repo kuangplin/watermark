@@ -21,17 +21,19 @@ from harness.telemetry import journal_for, read_events, summaries
 ROOT = Path(__file__).resolve().parent
 DIRECTORIES = {".agents", "adapters", "contracts", "controller", "docs", "examples",
                "factory_core", "harness", "pipelines", "tests", "environment", "scripts"}
-ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff", "lab"}
+ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff", "watermark"}
 SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
 PAGE_SIZE = 40
 
 
-class Lab:
+class Watermark:
     def __init__(self, workspace, database, journal=None):
         self.workspace = workspace.resolve()
         self.database = database.resolve()
         self.journal = journal or journal_for(self.database)
         self.state = jobs.directory(self.workspace)
+        # Existing containers retain the environment from their original launch.
+        self.airflow_url = os.environ.get("WATERMARK_AIRFLOW_URL", os.environ.get("LAB_AIRFLOW_URL"))
 
     def source(self, name):
         parts = Path(name).parts
@@ -139,8 +141,8 @@ class Lab:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, lab, **kwargs):
-        self.lab = lab
+    def __init__(self, *args, watermark, **kwargs):
+        self.watermark = watermark
         super().__init__(*args, **kwargs)
 
     def send_content(self, content, mime, status=200):
@@ -163,24 +165,24 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         path = query.get("path", [""])[0]
         try:
-            if url.path == "/api/lab":
-                self.send_json({"airflow": os.environ.get("LAB_AIRFLOW_URL"), "database": self.lab.database.name})
+            if url.path == "/api/watermark":
+                self.send_json({"airflow": self.watermark.airflow_url, "database": self.watermark.database.name})
             elif url.path == "/api/airflow":
-                address = os.environ.get("LAB_AIRFLOW_URL")
+                address = self.watermark.airflow_url
                 runs = recent(os.environ["AIRFLOW_HOME"]) if address else []
                 self.send_json({"url": address, "runs": runs})
             elif url.path == "/api/tree":
-                self.send_json(self.lab.tree(path))
+                self.send_json(self.watermark.tree(path))
             elif url.path == "/api/source":
-                self.send_content(self.lab.source(path).read_bytes(), "text/plain; charset=utf-8")
+                self.send_content(self.watermark.source(path).read_bytes(), "text/plain; charset=utf-8")
             elif url.path == "/api/database":
-                self.send_json(self.lab.tables(query.get("table", [""])[0], int(query.get("offset", ["0"])[0])))
+                self.send_json(self.watermark.tables(query.get("table", [""])[0], int(query.get("offset", ["0"])[0])))
             elif url.path == "/api/deliveries":
-                self.send_json(self.lab.deliveries(query.get("run", [""])[0]))
+                self.send_json(self.watermark.deliveries(query.get("run", [""])[0]))
             elif url.path == "/api/builds":
-                self.send_json(self.lab.builds())
+                self.send_json(self.watermark.builds())
             elif url.path in {"/", "/repo-explorer.html", "/assets/markdown-it/markdown-it.umd.min.js",
-                              "/assets/lab.js", "/assets/work-plan.js", "/assets/lab.css"}:
+                              "/assets/watermark.js", "/assets/work-plan.js", "/assets/watermark.css"}:
                 asset = ROOT / (url.path.lstrip("/") or "repo-explorer.html")
                 self.send_content(asset.read_bytes(), mimetypes.guess_type(asset.name)[0] or "text/plain")
             else:
@@ -199,8 +201,8 @@ def main():
     parser.add_argument("--bind", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=58173)
     args = parser.parse_args()
-    lab = Lab(args.workspace, args.database, args.journal)
-    with ThreadingHTTPServer((args.bind, args.port), partial(Handler, lab=lab)) as server:
+    watermark = Watermark(args.workspace, args.database, args.journal)
+    with ThreadingHTTPServer((args.bind, args.port), partial(Handler, watermark=watermark)) as server:
         print(f"Watermark: http://127.0.0.1:{server.server_port}/repo-explorer.html", flush=True)
         server.serve_forever()
 

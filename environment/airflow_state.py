@@ -48,5 +48,5 @@ def wait_for_scheduled(home, timeout=150):
                 return run
         if time.monotonic() >= deadline:
             target = f"scheduled run {selected}" if selected else "a scheduler-created run"
-            raise ValueError(f"Timed out waiting for {target}. Inspect Airflow run history and ./lab logs.")
+            raise ValueError(f"Timed out waiting for {target}. Inspect Airflow run history and ./watermark logs.")
         time.sleep(2)

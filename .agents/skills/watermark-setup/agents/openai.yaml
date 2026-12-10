@@ -1,0 +1,3 @@
+interface:
+  display_name: "Watermark Setup"
+  short_description: "Start Watermark and verify its first scheduled delivery"

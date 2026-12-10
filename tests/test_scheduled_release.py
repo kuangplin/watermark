@@ -102,7 +102,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         saved = self.data / "inputs" / old["input"]
         saved.parent.mkdir()
         saved.write_bytes(PEAK_INPUT + b"\n")
-        with self.assertRaisesRegex(ValueError, "Existing lab input"):
+        with self.assertRaisesRegex(ValueError, "Existing Watermark input"):
             prepare(self.data, self.example)
         self.assertFalse((self.data / CATALOG).exists())
         saved.write_bytes(PEAK_INPUT)

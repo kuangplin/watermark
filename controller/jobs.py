@@ -16,8 +16,17 @@ def digest(files):
 
 
 def directory(root):
-    base = Path(os.environ.get("PIPE_STATE_DIR", "~/Library/Application Support/pipeline-lab")).expanduser()
-    path = base.resolve() / hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
+    key = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
+    override = os.environ.get("PIPE_STATE_DIR")
+    if override:
+        path = Path(override).expanduser().resolve() / key
+    else:
+        support = Path.home() / "Library" / "Application Support"
+        path = support / "watermark" / key
+        # Existing jobs and running workers share their original SQLite store and locks.
+        previous = support / "pipeline-lab" / key
+        if previous.is_dir() and not path.exists():
+            path = previous
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 

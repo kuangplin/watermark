@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import duckdb
 
-from viewer import Lab
+from viewer import Watermark
 
 
 class BlobPreviewTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class BlobPreviewTests(unittest.TestCase):
                 return rows
 
             with patch.object(duckdb.DuckDBPyConnection, "fetchall", observe_fetch):
-                page = Lab(root, database).tables('landed"input', 0)
+                page = Watermark(root, database).tables('landed"input', 0)
 
             self.assertEqual(page["columns"], columns)
             self.assertEqual(len(fetched), 8)

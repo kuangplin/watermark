@@ -2,17 +2,17 @@
 
 Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files.
 
-## Start the scheduled lab from a fresh clone
+## Start the Watermark from a fresh clone
 
 From the checkout root on an Apple Silicon Mac:
 
 ```sh
 ./scripts/install-runtime
-./lab up
-./lab verify
+./watermark up
+./watermark verify
 ```
 
-With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. The local Airflow UI opens with admin access and no sign-in. Verification follows a real scheduled task through its DuckDB commit. Use `./lab sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [lab setup skill](.agents/skills/lab-setup/SKILL.md).
+With a local Docker Engine already running on Linux, skip the Mac installer. Startup opens a four-pane browser workspace with repository source, DuckDB, Airflow and activity logs. The local Airflow UI opens with admin access and no sign-in. Verification follows a real scheduled task through its DuckDB commit. Use `./watermark sleep` to release the dedicated VM's memory. For supported hosts, exact versions, ports and recovery, see the [setup guide](docs/setup.md) and [version manifest](environment/versions.env). Agents can use the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md).
 
 ## Repository layout
 
@@ -34,7 +34,7 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 ├── examples/golden/
 │   ├── equipment/            Worked contract, CSV, and three layer SQL files
 │   └── sales/                Worked contract and CSV
-├── lab                       Local Watermark launcher
+├── watermark                 Local Watermark launcher
 ├── environment/
 │   ├── Dockerfile            Runtime image
 │   ├── dags/                 Scheduled Airflow delivery
@@ -67,6 +67,8 @@ For a pipeline named `meters`, the product files in the workspace look like this
     └── publish/
         └── meters.sql
 ```
+
+The `create` command deterministically validates and registers the approved contract. The `build` command verifies the current SQL and can invoke a coding worker to write or repair the models using verifier feedback. It installs the SQL once the independent verifier accepts the candidate.
 
 The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
 
@@ -144,7 +146,7 @@ Codex is the default adapter. Both `build` and `run` also accept a local executa
 
 ## Browse the source
 
-Start the read-only lab viewer from the checkout with the workspace and DuckDB file used for ingestion.
+Start the read-only Watermark viewer from the checkout with the workspace and DuckDB file used for ingestion.
 
 ```sh
 .venv/bin/python viewer.py --workspace "$work" --database "$db"

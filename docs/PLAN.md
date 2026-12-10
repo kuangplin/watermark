@@ -12,7 +12,9 @@
   Folder listings, source rendering, and Markdown previews passed the explorer check.
 - [x] Apply Watermark’s palette to native Airflow
   A fresh container rendered the configured palette and opened the scheduled task logs.
-- [~] Add the floating work plan to the actual viewer
-  Checking dragging, minimizing, and live plan updates against the current four-pane screen.
-- [ ] Verify the combined changes in a fresh clone and restart the live lab
-  Acceptance requires a scheduler-created delivery, a matching commit, and the expected DuckDB rows.
+- [x] Add the floating work plan to the actual viewer
+  Dragged and minimized the panel, reopened at the same position, then reloaded alongside native Airflow.
+- [x] Verify the combined changes in a fresh clone and restart Watermark
+  All 50 tests passed. A fresh Airflow run recorded the pinned release and input, committed, and returned the expected rows.
+- [~] Roll out Watermark naming across the checkout and local runtime
+  Checking documentation, the renamed launcher, and upgrade compatibility with existing data.

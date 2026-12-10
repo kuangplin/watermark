@@ -1,9 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 factory_python=/home/airflow/factory-venv/bin/python
+# Older containers have immutable LAB_* settings; recreated containers may mount their original volume.
+if [[ -z ${WATERMARK_DATA:-} ]]; then
+    if [[ -n ${LAB_DATA:-} ]]; then
+        WATERMARK_DATA=$LAB_DATA
+    elif [[ -d /opt/airflow/lab && ! -d /opt/airflow/watermark ]]; then
+        WATERMARK_DATA=/opt/airflow/lab
+    elif [[ -d /opt/airflow/lab && -d /opt/airflow/watermark ]]; then
+        echo 'Two data directories exist. Set WATERMARK_DATA to the intended directory.' >&2
+        exit 1
+    else
+        WATERMARK_DATA=/opt/airflow/watermark
+    fi
+fi
+export WATERMARK_DATA
+export WATERMARK_AIRFLOW_URL="${WATERMARK_AIRFLOW_URL:-${LAB_AIRFLOW_URL:-http://127.0.0.1:8080}}"
+export PIPE_STATE_DIR="${PIPE_STATE_DIR:-$WATERMARK_DATA/controller}"
+if [[ ${1:-} == verify ]]; then
+    exec "$factory_python" /opt/factory/environment/check_schedule.py
+fi
 (cd /opt/factory && "$factory_python" -m environment.prepare)
 "$factory_python" /opt/factory/viewer.py --bind 0.0.0.0 --port 58175 \
-    --workspace "$LAB_DATA/workspace" --database "$LAB_DATA/warehouse.duckdb" &
+    --workspace "$WATERMARK_DATA/workspace" --database "$WATERMARK_DATA/warehouse.duckdb" &
 viewer=$!
 theme=$(</opt/factory/environment/airflow-theme.json)
 AIRFLOW__API__THEME="$theme" airflow standalone &

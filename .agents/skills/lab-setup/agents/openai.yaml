@@ -1,3 +1,0 @@
-interface:
-  display_name: "Watermark Setup"
-  short_description: "Start the Watermark workspace and verify its first scheduled delivery"

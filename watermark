@@ -1,0 +1,97 @@
+#!/bin/sh
+# A single Airflow standalone container also serves Watermark.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$root/environment/versions.env"
+export PATH="$HOME/.local/bin:$PATH"
+command_name=${1:-up}
+instance=${WATERMARK_INSTANCE:-watermark}
+case "$instance" in ''|*[!a-zA-Z0-9_-]*) echo 'Invalid WATERMARK_INSTANCE' >&2; exit 2 ;; esac
+viewer_port=${WATERMARK_PORT:-58175}
+airflow_port=${WATERMARK_AIRFLOW_PORT:-8080}
+case "$command_name" in
+    help|--help|-h) echo "Usage: ./watermark [up|status|verify|logs|password|stop|sleep]. See docs/setup.md."; exit 0 ;;
+esac
+if ! command -v docker >/dev/null; then echo "Docker CLI missing. On Apple Silicon run ./scripts/install-runtime first." >&2; exit 1; fi
+# Earlier checkouts may already own a container and data on the previous Colima engine.
+legacy=pipeline-lab
+profile=watermark
+if [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}" ] && [ "$(uname -s)" = Darwin ] && command -v colima >/dev/null; then
+    if docker context inspect "colima-$legacy" >/dev/null 2>&1; then
+        if ! docker context inspect colima-watermark >/dev/null 2>&1 ||
+           [ -n "$(docker --context "colima-$legacy" ps -aq --filter "label=$legacy.checkout=$root" 2>/dev/null)" ]; then
+            profile=$legacy
+        fi
+    fi
+    if [ "$command_name" = up ] && ! colima status --profile "$profile" >/dev/null 2>&1; then
+        colima start --profile "$profile" --cpu 2 --memory 4 --disk 20 --vm-type vz --runtime docker --kubernetes=false
+    fi
+    export DOCKER_CONTEXT=colima-$profile
+fi
+owner() {
+    docker inspect --type container --format '{{with index .Config.Labels "watermark.checkout"}}{{.}}{{else}}{{index .Config.Labels "pipeline-lab.checkout"}}{{end}}' "$1"
+}
+if [ -z "${WATERMARK_INSTANCE:-}" ] && [ "$(owner watermark 2>/dev/null || true)" != "$root" ]; then
+    if [ "$(owner "$legacy" 2>/dev/null || true)" = "$root" ]; then
+        instance=$legacy
+    elif ! docker container inspect "$legacy" >/dev/null 2>&1 &&
+         docker volume inspect "$legacy-home" >/dev/null 2>&1; then
+        echo "Found a retained legacy volume with no checkout owner. Set WATERMARK_INSTANCE=$legacy to use it, or WATERMARK_INSTANCE=watermark for a separate instance." >&2
+        exit 1
+    fi
+fi
+guard() {
+    if [ "$(owner "$instance")" != "$root" ]; then
+        echo "Container belongs to another checkout. Set WATERMARK_INSTANCE and unused ports." >&2; exit 1
+    fi
+}
+case "$command_name" in
+up)
+    docker info >/dev/null
+    if docker inspect "$instance" >/dev/null 2>&1; then
+        guard
+        docker start "$instance" >/dev/null
+    else
+        # A tiny build context excludes host virtualenvs, job state and source data.
+        build_dir=$(mktemp -d)
+        trap 'rm -rf "$build_dir"' EXIT
+        cp "$root/environment/Dockerfile" "$root/requirements.txt" "$build_dir/"
+        DOCKER_BUILDKIT=0 docker build --build-arg "AIRFLOW_IMAGE=$AIRFLOW_IMAGE" \
+            -t "$instance:local" "$build_dir"
+        docker run -d --name "$instance" --label "watermark.checkout=$root" \
+            -p "127.0.0.1:$viewer_port:58175" -p "127.0.0.1:$airflow_port:8080" \
+            --mount "type=bind,source=$root,target=/opt/factory,readonly" \
+            --mount "type=volume,source=$instance-home,target=/opt/airflow" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=False -e AIRFLOW__CORE__PARALLELISM=1 \
+            -e AIRFLOW__API__WORKERS=1 -e AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES=1 \
+            -e AIRFLOW__CORE__DAGS_FOLDER=/opt/factory/environment/dags \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e "WATERMARK_AIRFLOW_URL=http://127.0.0.1:$airflow_port" \
+            "$instance:local" bash /opt/factory/environment/start.sh
+    fi
+    viewer_port=$(docker port "$instance" 58175/tcp | head -1 | cut -d: -f2)
+    airflow_port=$(docker port "$instance" 8080/tcp | head -1 | cut -d: -f2)
+    url="http://127.0.0.1:$viewer_port/repo-explorer.html"
+    i=0
+    until curl -fsS "http://127.0.0.1:$viewer_port/api/watermark" >/dev/null 2>&1 && \
+          curl -fsS "http://127.0.0.1:$airflow_port/api/v2/monitor/health" >/dev/null 2>&1; do
+        if [ "$(docker inspect -f '{{.State.Running}}' "$instance")" != true ] || [ "$i" -ge 180 ]; then
+            echo "Startup incomplete. Inspect ./watermark logs." >&2; exit 1
+        fi
+        i=$((i+1)); sleep 1
+    done
+    echo "Watermark ready: $url"
+    if [ "${WATERMARK_OPEN:-1}" != 0 ]; then
+        if command -v open >/dev/null && [ "$(uname -s)" = Darwin ]; then open "$url"
+        elif command -v xdg-open >/dev/null; then xdg-open "$url" || true; fi
+    fi ;;
+status) guard; docker ps -a --filter "name=^/$instance$"; docker stats --no-stream "$instance" ;;
+logs) guard; docker logs --tail 80 "$instance" ;;
+password) guard; docker exec "$instance" cat /opt/airflow/simple_auth_manager_passwords.json.generated ;;
+verify) guard; docker exec "$instance" bash /opt/factory/environment/start.sh verify ;;
+stop) guard; docker stop "$instance" ;;
+sleep)
+    guard; docker stop "$instance"
+    case "${DOCKER_CONTEXT:-}" in colima-watermark|"colima-$legacy") colima stop --profile "${DOCKER_CONTEXT#colima-}" ;; esac ;;
+*) echo "Unknown command. Run ./watermark help." >&2; exit 2 ;;
+esac

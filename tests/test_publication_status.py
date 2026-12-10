@@ -14,7 +14,7 @@ from cli import main
 from harness.contracts import read_contract
 from harness.pipeline import connect, run_delivery
 from harness.telemetry import DeliveryTrace, journal_for, read_events
-from viewer import Lab
+from viewer import Watermark
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +55,7 @@ class PublicationStatusTests(unittest.TestCase):
         self.addCleanup(env.stop)
         self.contract = read_contract(EXAMPLE / "contract.json")
         self.first = run_delivery(self.db, EXAMPLE / "input.csv", EXAMPLE, self.contract)
-        self.viewer = Lab(self.work, self.db)
+        self.viewer = Watermark(self.work, self.db)
 
     def assert_status(self, run, publication, evidence):
         args = ["pipe", "--workspace", str(self.work), "runs", "equipment",
@@ -114,7 +114,7 @@ class PublicationStatusTests(unittest.TestCase):
 
     def test_failure_before_any_marker_table_is_still_a_rejection(self):
         self.db = self.work / "fresh.duckdb"
-        self.viewer = Lab(self.work, self.db)
+        self.viewer = Watermark(self.work, self.db)
         self.source.write_text("reading_id,site,temperature\nbad,west,invalid\n")
         with self.assertRaises(ValueError) as result:
             run_delivery(self.db, self.source, EXAMPLE, self.contract)

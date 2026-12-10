@@ -10,7 +10,7 @@
 .markdown pre code{background:none;padding:0;white-space:pre}.markdown table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}
 .markdown th,.markdown td{border:1px solid #464950;padding:7px 11px;vertical-align:top;text-align:left}.markdown th{background:#2c2f34}
 .markdown blockquote{margin:1em 0;padding-left:1em;border-left:3px solid #7297c5}.markdown img{max-width:100%}
-</style><link rel="stylesheet" href="/assets/lab.css"><header><b class="logo" aria-hidden="true">&gt;_</b><b class="brand">Watermark</b><span class="dim">Local pipeline workbench</span><button id="plan-toggle" type="button" aria-controls="work-plan" aria-expanded="false">Work plan</button><button id="refresh" type="button">Refresh</button></header><main><div id="repository"><div class="repo-title">Repository source<button id="tree-toggle" type="button" aria-controls="project-tree" aria-expanded="true">Hide files</button></div><aside id="project-tree"><nav class="tree" aria-label="Project files"></nav></aside><div id="tree-divider" role="separator" tabindex="0" aria-label="File tree width" aria-orientation="vertical" aria-controls="project-tree"></div><section><div class="tab"></div><div class="editor"></div></section></div>
+</style><link rel="stylesheet" href="/assets/watermark.css"><header><b class="logo" aria-hidden="true">&gt;_</b><b class="brand">Watermark</b><span class="dim">Local pipeline workbench</span><button id="plan-toggle" type="button" aria-controls="work-plan" aria-expanded="false">Work plan</button><button id="refresh" type="button">Refresh</button></header><main><div id="repository"><div class="repo-title">Repository source<button id="tree-toggle" type="button" aria-controls="project-tree" aria-expanded="true">Hide files</button></div><aside id="project-tree"><nav class="tree" aria-label="Project files"></nav></aside><div id="tree-divider" role="separator" tabindex="0" aria-label="File tree width" aria-orientation="vertical" aria-controls="project-tree"></div><section><div class="tab"></div><div class="editor"></div></section></div>
 <section class="panel" id="orchestration" aria-label="Airflow scheduler">
 <div class="panelhead controls airflow-toolbar"><h2>Airflow</h2><select id="airflow-view" aria-label="Airflow view"><option value="native">Airflow UI</option><option value="history">Run history</option></select><a id="airflow-link" target="_blank" rel="noopener" hidden>Open Airflow ↗</a><button type="button" id="airflow-expand" disabled aria-expanded="false" aria-controls="orchestration">Expand</button></div>
 <div id="dag-runs" class="panelbody">Waiting for scheduler history…</div>
@@ -26,14 +26,14 @@
 <div class="plan-content"><h2 id="plan-goal">Work plan</h2><p id="plan-status" aria-live="polite">Loading…</p><ol id="plan-steps"></ol><a href="?file=docs%2FPLAN.md">Open plan file ↗</a></div>
 </section><script src="assets/markdown-it/markdown-it.umd.min.js"></script><script>
 const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'examples', 'factory_core', 'harness', 'pipelines', 'tests', 'environment', 'scripts']);
-const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'viewer.py', 'pipe', 'lab', 'requirements.txt', '.sqlfluff']);
+const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'viewer.py', 'pipe', 'watermark', 'requirements.txt', '.sqlfluff']);
 const element = selector => document.querySelector(selector);
 const entries = new Map();
 const folders = new Set(['']);
 const expanded = new Set(['']);
 let selected = '';
 let revision = 0;
-const leaf = path => path.split('/').pop() || 'Pipeline factory';
+const leaf = path => path.split('/').pop() || 'Watermark';
 
 async function getText(path) {
   const response = await fetch('/api/source?' + new URLSearchParams({path}), {cache: 'no-store'});
@@ -60,7 +60,7 @@ function tree() {
     const button = document.createElement('button');
     button.className = 'row' + (path === selected ? ' sel' : '');
     button.style.paddingLeft = (6 + depth * 14) + 'px';
-    button.setAttribute('aria-label', path || 'Pipeline factory');
+    button.setAttribute('aria-label', path || 'Watermark');
     if (folder) button.setAttribute('aria-expanded', expanded.has(path));
     const caret = document.createElement('span');
     caret.className = 'tree-caret'; caret.textContent = folder ? (expanded.has(path) ? '⌄' : '›') : '';
@@ -114,7 +114,7 @@ async function openPath(path) {
   selected = path;
   const editor = element('.editor');
   element('.tab').textContent = path || 'Project';
-  element('#source-status').textContent = 'Pipeline factory  ›  ' + (path || 'Project');
+  element('#source-status').textContent = 'Watermark  ›  ' + (path || 'Project');
   editor.textContent = 'Loading…';
   tree();
   try {
@@ -163,4 +163,4 @@ async function start() {
   await openPath(current);
 }
 start().catch(error => { element('.editor').textContent = error.message; });
-</script><script src="/assets/lab.js"></script><script src="/assets/work-plan.js"></script></html>
+</script><script src="/assets/watermark.js"></script><script src="/assets/work-plan.js"></script></html>
