@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import typing
 from collections.abc import Callable
-from typing import Any
 from datetime import datetime, timezone
 from io import BytesIO
 from itertools import islice
 from pathlib import Path
+from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import duckdb
@@ -25,17 +26,16 @@ from adapters.duckdb_analytics import (
     schema,
     verify_output,
 )
-from pipelines.common.errors import QualityError
 from harness.contracts import column_pii, fields, identifier
 from harness.metadata import parse_yaml
+from harness.telemetry import DeliveryTrace
+from pipelines.common.errors import QualityError
 from pipelines.common.product_layout import (
     effective_layer_sql,
     layer_checks,
     layer_schema,
     workspace_file,
 )
-from harness.telemetry import DeliveryTrace
-
 
 PREDECESSOR = {"raw": "incoming", "trusted": "raw", "refined": "trusted"}
 
@@ -58,7 +58,9 @@ def _initialize(con: duckdb.DuckDBPyConnection) -> None:
       result VARCHAR, PRIMARY KEY(run_id, stage))""")
 
 
-def compile_stage_sql(workspace, contract, stage):
+def compile_stage_sql(
+    workspace: Path, contract: dict[str, typing.Any], stage: str
+) -> tuple[str, str, dict[str, typing.Any], list[tuple[str, str]]]:
     """Load and validate the layer's DDL, transform and declared checks."""
     name = contract["id"]
     output = stage + "_" + name
@@ -66,7 +68,7 @@ def compile_stage_sql(workspace, contract, stage):
     columns = contract["output"]["columns"] if stage == "refined" else contract["columns"]
     folder = Path("pipelines") / stage / name
 
-    def read(filename):
+    def read(filename: str) -> str:
         """Read a declared stage artifact within the product workspace."""
         return workspace_file(workspace, folder / filename).read_text(encoding="utf-8")
 
@@ -96,7 +98,9 @@ def compile_stage_sql(workspace, contract, stage):
     return ddl, model, declared, checks
 
 
-def _capture_upstream(con, contract, selection):
+def _capture_upstream(
+    con: duckdb.DuckDBPyConnection, contract: dict[str, typing.Any], selection: UpstreamInput
+) -> tuple[str, bytes, dict[str, typing.Any]]:
     """Read only the explicitly chosen successful stage snapshot and preserve its origin."""
     source = contract["source"]
     product, layer = source["product"], source["layer"]
@@ -139,7 +143,16 @@ def _capture_upstream(con, contract, selection):
     return f"{product}.{layer}.{run}", payload.getvalue(), origin
 
 
-def _bind(con, contract, public, run, delivery, release_id, stage, source):
+def _bind(
+    con: duckdb.DuckDBPyConnection,
+    contract: dict[str, typing.Any],
+    public: str,
+    run: str,
+    delivery: str,
+    release_id: str,
+    stage: str,
+    source: Path | UpstreamInput | None,
+) -> int:
     """Freeze the input bytes and the pre-append raw baseline before parsing can fail."""
     existing = con.execute(
         """SELECT release_id, generation FROM watermark_state.deliveries
@@ -150,11 +163,11 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
         if existing[0] != release_id:
             raise ValueError("Delivery already belongs to a different release")
         if isinstance(source, UpstreamInput):
-            origin = con.execute(
+            existing_origin = con.execute(
                 "SELECT origin FROM watermark_state.upstream_origins WHERE run_id=?",
                 [run],
             ).fetchone()
-            if origin is None or json.loads(origin[0])["run"] != str(UUID(source.run)):
+            if existing_origin is None or json.loads(existing_origin[0])["run"] != str(UUID(source.run)):
                 raise ValueError("Delivery already belongs to a different upstream run")
         return existing[1]
     if stage != "raw" or source is None:
@@ -166,9 +179,11 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
         reader = LocalDelivery(source, contract)
         source_name, payload = reader.name, reader.capture()
     name = contract["id"]
-    generation = con.execute(
+    maximum_generation = con.execute(
         "SELECT COALESCE(MAX(generation), 0) + 1 FROM watermark_state.deliveries WHERE product=?", [name]
-    ).fetchone()[0]
+    ).fetchone()
+    assert maximum_generation is not None
+    generation = maximum_generation[0]
     raw = "raw_" + name
     snapshot = _snapshot("raw", run)
     con.begin()
@@ -195,11 +210,19 @@ def _bind(con, contract, public, run, delivery, release_id, stage, source):
     return generation
 
 
-def _load_incoming(con, run, incoming, contract, optional):
+def _load_incoming(
+    con: duckdb.DuckDBPyConnection,
+    run: str,
+    incoming: str,
+    contract: dict[str, typing.Any],
+    optional: typing.Collection[str],
+) -> None:
     """Decode frozen input bytes into a typed temporary DuckDB table."""
-    source_name, payload = con.execute(
+    captured = con.execute(
         "SELECT source_name, payload FROM watermark_state.deliveries WHERE run_id=?", [run]
     ).fetchone()
+    assert captured is not None
+    source_name, payload = captured
     columns = contract["columns"]
     definitions = ", ".join(f"{quote(c)} {t}" for c, t in columns.items())
     con.execute(f"CREATE TEMP TABLE {incoming} ({definitions})")
@@ -209,7 +232,15 @@ def _load_incoming(con, run, incoming, contract, optional):
         con.executemany(insert, batch)
 
 
-def _compare(trace, result, label, rule, expected, observed, **context):
+def _compare(
+    trace: DeliveryTrace,
+    result: dict[str, typing.Any],
+    label: str,
+    rule: str,
+    expected: object,
+    observed: object,
+    **context: object,
+) -> None:
     """Record a measured check and reject unexpected results."""
     with trace.operation(f"Run quality check {label}") as facts:
         facts.update(check_name=label, expected=expected, actual=observed, **context)
@@ -218,7 +249,9 @@ def _compare(trace, result, label, rule, expected, observed, **context):
         result["checks"].append(label)
 
 
-def _check_schema(con, declared, trace, result):
+def _check_schema(
+    con: duckdb.DuckDBPyConnection, declared: typing.Any, trace: DeliveryTrace, result: dict[str, typing.Any]
+) -> None:
     """Check staged column order and types against the declared schema."""
     table = "_stage_result"
     result["checks"] = []
@@ -238,11 +271,18 @@ def _check_schema(con, declared, trace, result):
         )
 
 
-def _check_required(con, table, required, trace, result):
+def _check_required(
+    con: duckdb.DuckDBPyConnection,
+    table: str,
+    required: typing.Collection[str],
+    trace: DeliveryTrace,
+    result: dict[str, typing.Any],
+) -> None:
     """Measure null violations for columns declared required."""
     if required:
         expressions = ", ".join(f"count(*) FILTER (WHERE {quote(c)} IS NULL)" for c in required)
         null_counts = con.execute(f"SELECT {expressions} FROM {table}").fetchone()
+        assert null_counts is not None
         for column, count in zip(required, null_counts):
             _compare(
                 trace,
@@ -256,7 +296,7 @@ def _check_required(con, table, required, trace, result):
             )
 
 
-def _verify_trusted(con, input_table, contract):
+def _verify_trusted(con: duckdb.DuckDBPyConnection, input_table: str, contract: dict[str, typing.Any]) -> None:
     """Check trusted rows against key conflicts and correction ordering."""
     facts = f"(SELECT DISTINCT * FROM {input_table})"
     keys = [quote(column) for column in contract["key"]]
@@ -291,7 +331,18 @@ def _verify_trusted(con, input_table, contract):
         )
 
 
-def _execute(con, workspace, contract, public, run, stage, generation, before_commit, result, trace):
+def _execute(
+    con: duckdb.DuckDBPyConnection,
+    workspace: Path,
+    contract: dict[str, typing.Any],
+    public: str,
+    run: str,
+    stage: str,
+    generation: int,
+    before_commit: typing.Callable[[], None] | None,
+    result: dict[str, typing.Any],
+    trace: DeliveryTrace,
+) -> dict[str, typing.Any]:
     """Build, check and publish one stage within the caller's transaction."""
     name = contract["id"]
     output = quote(stage + "_" + name)
@@ -474,12 +525,12 @@ def run_stage(
                 public = quote(scalar(con, "SELECT current_database()")) + ".main."
                 with trace.operation("Bind delivery to verified release"):
                     generation = _bind(con, contract, public, run, delivery, release_id, stage, source)
-                origin = con.execute(
+                existing_origin = con.execute(
                     "SELECT origin FROM watermark_state.upstream_origins WHERE run_id=?",
                     [run],
                 ).fetchone()
-                if origin is not None:
-                    result["upstream"] = json.loads(origin[0])
+                if existing_origin is not None:
+                    result["upstream"] = json.loads(existing_origin[0])
                     metrics["upstream"] = result["upstream"]
                 saved = con.execute(
                     "SELECT result FROM watermark_state.stages WHERE run_id=? AND stage=?",

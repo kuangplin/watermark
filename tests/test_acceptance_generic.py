@@ -1,20 +1,23 @@
 """Verify candidate models against packet fixtures across supported source formats."""
 
+from __future__ import annotations
+
 import copy
 import subprocess
 import tempfile
+import typing
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.product_fixture import write_product
 from harness import acceptance
 from harness.contracts import modules
 from harness.metadata import parse_yaml, yaml_text
 from pipelines.common.product_layout import generated_files
+from tests.product_fixture import write_product
 
 
-def packet_contract(kind):
+def packet_contract(kind: typing.Any) -> dict[str, typing.Any]:
     """Build a packet-total contract for the requested source adapter."""
     return {
         "version": 2,
@@ -37,7 +40,7 @@ def packet_contract(kind):
     }
 
 
-def install_models(folder, contract):
+def install_models(folder: typing.Any, contract: typing.Any) -> None:
     """Write the packet product and its accepted transforms into a fixture workspace."""
     write_product(folder, contract)
     model_sql = {
@@ -167,7 +170,7 @@ class GenericAcceptanceTests(unittest.TestCase):
         """Reject a simulated crash whose supposedly rolled-back transaction actually committed."""
         real_run = subprocess.run
 
-        def commit_instead(command, *args, **kwargs):
+        def commit_instead(command: typing.Any, *args: typing.Any, **kwargs: typing.Any) -> typing.Any:
             """Replace the simulated crash with a commit to challenge the rollback proof."""
             if "--crash-worker" not in command:
                 return real_run(command, *args, **kwargs)

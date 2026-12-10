@@ -1,17 +1,20 @@
 """Format web assets, configuration, and shell entry points from the selected file tree."""
 
+from __future__ import annotations
+
 import argparse
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+import typing
+from pathlib import Path
 
 from harness.metadata import parse_yaml, yaml_text
 
 
-def shell_file(path):
+def shell_file(path: Path) -> bool:
     """Recognize shell entry points by extension or interpreter, including Git hooks."""
     if path.suffix in {".sh", ".bash", ".env"}:
         return True
@@ -21,7 +24,7 @@ def shell_file(path):
         return bool(re.match(rb"^#![^\n]*[ /](?:sh|bash)(?:\s|$)", stream.readline(256)))
 
 
-def format_files(paths, write, checkout):
+def format_files(paths: typing.Iterable[Path], write: bool, checkout: Path) -> int:
     """Batch files per formatter and report any failed check without modifying files in check mode."""
     web = []
     shell = []
@@ -89,7 +92,7 @@ def format_files(paths, write, checkout):
     return failed
 
 
-def main():
+def main() -> int:
     """Select check or write mode and locate tools independently of the working tree."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")

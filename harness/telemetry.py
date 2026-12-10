@@ -8,6 +8,7 @@ import os
 import sqlite3
 import sys
 import time
+import typing
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -24,7 +25,16 @@ def journal_for(database: str | Path) -> Path:
 class DeliveryTrace:
     """Append ordered evidence for the stages of one delivery."""
 
-    def __init__(self, database, source, pipeline=None, *, run_id=None, stage="intake", context=None):
+    def __init__(
+        self,
+        database: Path,
+        source: typing.Any,
+        pipeline: typing.Any = None,
+        *,
+        run_id: typing.Any = None,
+        stage: str = "intake",
+        context: dict[str, typing.Any] | None = None,
+    ) -> None:
         """Bind run identity and execution context to the journal."""
         self.id = run_id or str(uuid4())
         self.database = Path(database).resolve()
@@ -134,7 +144,9 @@ def fingerprint(queries: object) -> str:
     return hashlib.sha256(json.dumps(queries, sort_keys=True).encode()).hexdigest()
 
 
-def read_events(path, run=None, limit=20, pipeline=None):
+def read_events(
+    path: Path, run: str | None = None, limit: int = 20, pipeline: str | None = None
+) -> list[dict[str, typing.Any]]:
     """Load recorded delivery events from the selected journal."""
     if not path.is_file():
         return []
@@ -161,7 +173,7 @@ def read_events(path, run=None, limit=20, pipeline=None):
         db.close()
 
 
-def summaries(events):
+def summaries(events: typing.Iterable[dict[str, typing.Any]]) -> list[dict[str, typing.Any]]:
     """Group journal events into per-run status summaries."""
     runs = {}
     for item in events:

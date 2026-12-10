@@ -1,18 +1,23 @@
 """Deliver incidents to a local recording, SMTP relay or HTTPS webhook."""
 
+from __future__ import annotations
+
 import json
 import os
 import smtplib
 import ssl
+import typing
 from email.message import EmailMessage
 from functools import partial
+from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .outbox import connection
+from .ports import AlertPort
 
 
-def configured_routes():
+def configured_routes() -> list[str]:
     """Always record locally and enroll remote routes configured at publication."""
     routes = ["journal"]
     for name, setting in (("email", "SMTP_HOST"), ("slack", "SLACK_WEBHOOK_URL"), ("teams", "TEAMS_WEBHOOK_URL")):
@@ -21,18 +26,18 @@ def configured_routes():
     return routes
 
 
-def record(data, key, payload):
+def record(data: Path, key: str, payload: dict[str, typing.Any]) -> None:
     """Keep one durable journal entry per incident across dispatcher restarts."""
     with connection(data) as db:
         db.execute("INSERT OR IGNORE INTO journal VALUES (?,?)", (key, json.dumps(payload)))
 
 
-def message(key, payload):
+def message(key: str, payload: typing.Mapping[str, typing.Any]) -> str:
     """Render a stable incident identity and structured diagnostic fields."""
     return f"Watermark alert {key}\n{json.dumps(payload, sort_keys=True, ensure_ascii=False)}"
 
 
-def email(key, payload):
+def email(key: str, payload: dict[str, typing.Any]) -> None:
     """Send one plain-text incident to the configured SMTP recipient."""
     env = os.environ
     msg = EmailMessage()
@@ -55,18 +60,18 @@ def email(key, payload):
 class NoRedirect(HTTPRedirectHandler):
     """Keep webhook content at its configured destination."""
 
-    def redirect_request(self, *args):
+    def redirect_request(self, *args: object) -> None:
         """Report redirects as failures so operators can update the destination."""
         return None
 
 
-def webhook(route, key, payload):
+def webhook(route: str, key: str, payload: dict[str, typing.Any]) -> None:
     """POST a Slack text message or Teams workflow adaptive card."""
     url = os.environ[f"WATERMARK_ALERT_{route.upper()}_WEBHOOK_URL"]
     if urlsplit(url).scheme != "https":
         raise ValueError("HTTPS is required")
     text = message(key, payload)
-    body = {"text": text}
+    body: dict[str, object] = {"text": text}
     if route == "teams":
         body = {
             "type": "message",
@@ -87,7 +92,7 @@ def webhook(route, key, payload):
             raise RuntimeError("Webhook delivery failed")
 
 
-def senders(data):
+def senders(data: Path) -> dict[str, AlertPort]:
     """Bind infrastructure dependencies at dispatcher startup."""
     return {
         "journal": partial(record, data),

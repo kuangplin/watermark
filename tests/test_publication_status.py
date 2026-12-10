@@ -1,14 +1,17 @@
 """Database-backed status has the same meaning in the CLI and Watermark."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess
 import sys
+import typing
+import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from cli import main
@@ -16,7 +19,6 @@ from harness.contracts import read_contract
 from harness.pipeline import connect, run_delivery
 from harness.telemetry import DeliveryTrace, journal_for, read_events
 from watermark_console.server import Watermark
-
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "demo/equipment"
@@ -63,7 +65,7 @@ class PublicationStatusTests(unittest.TestCase):
         self.first = run_delivery(self.db, EXAMPLE / "input.csv", EXAMPLE, self.contract)
         self.viewer = Watermark(self.work, self.db)
 
-    def assert_status(self, run, publication, evidence):
+    def assert_status(self, run: typing.Any, publication: typing.Any, evidence: typing.Any) -> None:
         """Compare a delivery's observed status across the CLI and viewer."""
         args = ["pipe", "--workspace", str(self.work), "runs", "equipment", "--database", str(self.db), "--run", run]
         output = StringIO()
@@ -74,7 +76,7 @@ class PublicationStatusTests(unittest.TestCase):
         self.assertEqual(viewer, cli)
         self.assertEqual((cli["publication"], cli["evidence"]), (publication, evidence))
 
-    def interrupted(self, side):
+    def interrupted(self, side: typing.Any) -> typing.Any:
         """Crash a subprocess on the selected side of the publication commit."""
         process = subprocess.run(
             [sys.executable, "-c", CRASH_AT_COMMIT, str(self.db), str(self.source), str(EXAMPLE), side],

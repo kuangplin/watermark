@@ -1,10 +1,13 @@
 """Run the pinned local linters and return stable, source-relative diagnostics."""
 
+from __future__ import annotations
+
 import json
 import os
 import re
 import subprocess
 import sys
+import typing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -17,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INLINE_CONFIG = re.compile(r"^\s*--\s*sqlfluff\s*:", re.IGNORECASE)
 
 
-def _lint(tool, args, cwd):
+def _lint(tool: typing.Any, args: typing.Any, cwd: typing.Any) -> tuple[typing.Any, typing.Any]:
     # -I keeps user packages and a checkout's Python modules off the import path.
     """Run the isolated linter and require a structured JSON report."""
     result = subprocess.run(
@@ -40,7 +43,9 @@ def _lint(tool, args, cwd):
     return records, result.returncode
 
 
-def _diagnostic(tool, path, line, column, code, message):
+def _diagnostic(
+    tool: typing.Any, path: Path | str, line: int, column: int, code: str, message: str
+) -> dict[str, typing.Any]:
     """Attach a source location and rule identifier to a finding."""
     return dict(tool=tool, path=str(path), line=line, column=column, code=code, message=message)
 
@@ -55,7 +60,7 @@ def sql_check(candidate: Path, contract: dict) -> list:
     return _sql_paths(base, paths)
 
 
-def sql_documentation_issue(path, sql):
+def sql_documentation_issue(path: str | Path, sql: str) -> dict[str, typing.Any] | None:
     """Require a leading purpose comment across both SQL dialects."""
     header = sql.lstrip().splitlines()[:1]
     words = re.findall(r"[a-zA-Z]+", header[0][2:].lower()) if header and header[0].startswith("--") else []
@@ -66,12 +71,12 @@ def sql_documentation_issue(path, sql):
     return None
 
 
-def format_duckdb_paths(base, paths):
+def format_duckdb_paths(base: Path, paths: typing.Iterable[str]) -> list[dict[str, typing.Any]]:
     """Fix SQLFluff layout in isolated copies, then report any remaining findings."""
     return _sql_paths(Path(base).resolve(), paths, fix=True)
 
 
-def _sql_paths(base, paths, *, fix=False):
+def _sql_paths(base: Path, paths: typing.Iterable[str], *, fix: bool = False) -> list[dict[str, typing.Any]]:
     """Run SQLFluff once over the supplied workspace-relative paths."""
     diagnostics = []
     with TemporaryDirectory() as temp:
@@ -250,7 +255,7 @@ def python_check(root: Path) -> list:
     return diagnostics
 
 
-def python_format(root, paths, *, write):
+def python_format(root: Path, paths: typing.Iterable[Path], *, write: bool) -> list[typing.Any]:
     """Use Ruff's list of changed files to produce stable working-tree or staged diagnostics."""
     if not paths:
         return []
@@ -286,7 +291,7 @@ def python_format(root, paths, *, write):
     ]
 
 
-def framework_check(root):
+def framework_check(root: Path) -> list[dict[str, typing.Any]]:
     """Check Python documentation, lint and dependencies before a local code build."""
     from harness.architecture_rules import check_architecture
     from harness.code_docs import check_python_docs

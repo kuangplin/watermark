@@ -1,8 +1,11 @@
 """Exercise incident delivery without contacting external destinations."""
 
+from __future__ import annotations
+
 import json
 import sqlite3
 import tempfile
+import typing
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -41,7 +44,7 @@ class AlertTests(unittest.TestCase):
         }
         received = []
 
-        def post(request, timeout):
+        def post(request: typing.Any, timeout: typing.Any) -> typing.Any:
             """Record webhook requests and reject the first Slack attempt."""
             received.append((request.host, json.loads(request.data)))
             if request.host == "slack.invalid" and len(received) == 1:
@@ -81,7 +84,9 @@ class AlertTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch.dict("os.environ", {}, clear=True):
             data = Path(root)
             publish(data, "original", {"transition": "late"})
-            key, _, payload, _, _ = outbox.claim(data)
+            lease = outbox.claim(data)
+            assert lease is not None
+            key, _, payload, _, _ = lease
             adapters.record(data, key, payload)
             self.assertEqual(dispatch(data), {"delivered": 0, "failed": 0})
             with sqlite3.connect(data / "alerts.sqlite3") as db:

@@ -1,29 +1,32 @@
 """Serve the local source explorer, bounded DuckDB previews and run evidence."""
 
-import ast
+from __future__ import annotations
+
 import argparse
+import ast
 import hashlib
-from contextlib import closing
-from functools import partial
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import os
 import re
-from pathlib import Path
-import subprocess
 import sqlite3
+import subprocess
+import typing
+from contextlib import closing
+from functools import partial
+from http import HTTPStatus
 from http.client import HTTPException
-from urllib.request import urlopen
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
 
 import duckdb
 
 from controller import jobs
-from pipelines.common.airflow_state import recent
 from harness.pipeline import reconcile_publication
 from harness.telemetry import journal_for, read_events, summaries
+from pipelines.common.airflow_state import recent
 from watermark_console import inputs
 from watermark_console.timeline import find_airflow_delivery, stage_timeline
 
@@ -32,15 +35,15 @@ ROOT = CONSOLE.parent
 PAGE_SIZE = 40
 
 
-def source_outline(source):
+def source_outline(source: str | bytes) -> list[tuple[str, int, int]]:
     """Index Python classes and functions in lexical order without executing the file."""
     try:
         root = ast.parse(source)
     except SyntaxError:
         return []
-    symbols = []
+    symbols: list[tuple[str, int, int]] = []
 
-    def visit(node, depth):
+    def visit(node: ast.AST, depth: int) -> None:
         """Keep nesting depth for declarations inside classes and functions."""
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             symbols.append((node.name, node.lineno, depth))
@@ -52,7 +55,7 @@ def source_outline(source):
     return symbols
 
 
-def viewer_revision():
+def viewer_revision() -> str:
     """Fingerprint the assets used by the running console."""
     digest = hashlib.sha256()
     for asset in [CONSOLE / "watermark.html", *sorted((CONSOLE / "assets").rglob("*"))]:
@@ -62,7 +65,7 @@ def viewer_revision():
     return digest.hexdigest()
 
 
-def airflow_ready():
+def airflow_ready() -> bool:
     """Probe the native web service inside the standalone container before embedding it."""
     try:
         with urlopen("http://127.0.0.1:8080/api/v2/monitor/health", timeout=1) as response:
@@ -74,7 +77,7 @@ def airflow_ready():
 class Watermark:
     """Read local workspace, warehouse and execution evidence for the console."""
 
-    def __init__(self, workspace, database, journal=None, sources=()):
+    def __init__(self, workspace: Path, database: Path, journal: typing.Any = None, sources: typing.Any = ()) -> None:
         """Resolve workspace inputs and bind local inspection stores."""
         self.sources = tuple(Path(path).absolute() for path in sources)
         self.source_data = Path(os.environ["WATERMARK_DATA"]) if "WATERMARK_DATA" in os.environ else None
@@ -85,7 +88,7 @@ class Watermark:
         # Existing containers retain the environment from their original launch.
         self.airflow_url = os.environ.get("WATERMARK_AIRFLOW_URL", os.environ.get("LAB_AIRFLOW_URL"))
 
-    def checkout_paths(self):
+    def checkout_paths(self) -> set[Path]:
         """Index tracked and nonignored working files, including local Markdown work plans."""
         listing = subprocess.run(
             [
@@ -105,7 +108,7 @@ class Watermark:
         files.update(path.relative_to(ROOT) for path in (ROOT / "docs/plans").glob("*.md"))
         return files | {parent for path in files for parent in path.parents}
 
-    def visible_paths(self, name, checkout):
+    def visible_paths(self, name: str | Path, checkout: typing.Collection[Path]) -> list[Path]:
         """Resolve overlay and checkout entries without traversing links or private Git metadata."""
         rel = Path(name)
         if rel.is_absolute() or ".." in rel.parts or ".git" in rel.parts:
@@ -124,14 +127,14 @@ class Watermark:
             if (root / rel).resolve() == root / rel and ((root / rel).is_file() or (root / rel).is_dir())
         ]
 
-    def source(self, name):
+    def source(self, name: str) -> Path:
         """Open the same visible file that the tree lists."""
         paths = self.visible_paths(name, self.checkout_paths())
         if not name or not paths:
             raise ValueError("Repository path is unavailable")
         return paths[0]
 
-    def tree(self, name):
+    def tree(self, name: str) -> list[dict[str, str | bool]]:
         """Merge checkout entries with installed product files for the selected folder."""
         checkout = self.checkout_paths()
         parent = Path(name)
@@ -148,7 +151,7 @@ class Watermark:
                     for item in paths[0].iterdir()
                     if not item.name.startswith(".") and item.name != "__pycache__"
                 )
-        result = []
+        result: list[dict[str, str | bool]] = []
         for child in children:
             paths = self.visible_paths(str(child), checkout)
             if paths:
@@ -170,17 +173,17 @@ class Watermark:
                 continue
         return result
 
-    def inputs(self, selected, table):
+    def inputs(self, selected: str | None, table: str | None) -> dict[str, typing.Any]:
         """Preview an explicit source or the selected scheduled product's input."""
         return inputs.preview(self.source_data, self.sources, selected, table)
 
-    def tables(self, table, offset):
+    def tables(self, table: str, offset: int) -> dict[str, typing.Any]:
         """Read warehouse metadata and a bounded page of selected rows."""
         from adapters.duckdb_analytics import connect, quote
 
         if offset < 0 or offset > 2147483647:
             raise ValueError("Invalid row offset")
-        result = dict(
+        result: dict[str, typing.Any] = dict(
             database=self.database.name,
             tables=[],
             table=None,
@@ -233,7 +236,7 @@ class Watermark:
                 rows=preview,
             )
 
-    def deliveries(self, run="", *, dag_id="", dag_run_id=""):
+    def deliveries(self, run: str | None = "", *, dag_id: str = "", dag_run_id: str = "") -> dict[str, typing.Any]:
         """Look up delivery evidence by run or Airflow task identity."""
         by_dag = bool(dag_id or dag_run_id)
         if by_dag:
@@ -264,7 +267,7 @@ class Watermark:
             delivery=next((e["delivery"] for e in events if e.get("delivery")), None),
         )
 
-    def task_logs(self, run, execution, offset):
+    def task_logs(self, run: str, execution: typing.Any, offset: int) -> dict[str, typing.Any]:
         """Page through Airflow task files belonging to this recorded stage execution."""
         events = read_events(self.journal, run=run) if run and execution else []
         ref = next(
@@ -301,7 +304,7 @@ class Watermark:
                 break
         return dict(parts=parts, bytes=65536 - remaining, more=not remaining)
 
-    def builds(self):
+    def builds(self) -> list[dict[str, typing.Any]]:
         """List controller jobs from the workspace state database."""
         path = self.state / "jobs.sqlite"
         if not path.is_file():
@@ -336,12 +339,12 @@ class Watermark:
 class Handler(BaseHTTPRequestHandler):
     """Serve local console assets and workspace inspection endpoints."""
 
-    def __init__(self, *args, watermark, **kwargs):
+    def __init__(self, *args: typing.Any, watermark: Watermark, **kwargs: typing.Any) -> None:
         """Attach the shared workspace reader to this HTTP request."""
         self.watermark = watermark
         super().__init__(*args, **kwargs)
 
-    def send_content(self, content, mime, status=200, etag=None):
+    def send_content(self, content: bytes, mime: str, status: int = 200, etag: str | None = None) -> None:
         """Write the status, MIME type and bytes for one response."""
         self.send_response(status)
         if etag:
@@ -353,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
-    def send_json(self, value, status=200):
+    def send_json(self, value: object, status: int = 200) -> None:
         """Encode a console result as JSON and return its HTTP status."""
         self.send_content(
             json.dumps(value, default=str, allow_nan=False).encode(),
@@ -361,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
             status,
         )
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         """Dispatch local requests to assets or read-only inspection endpoints."""
         if self.headers.get("Host", "").split(":")[0] not in {"localhost", "127.0.0.1"}:
             self.send_error(HTTPStatus.FORBIDDEN)
@@ -470,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": str(exc)}, 400)
 
 
-def main():
+def main() -> None:
     """Bind the console server to its configured workspace and address."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True, type=Path)

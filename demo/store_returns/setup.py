@@ -1,5 +1,7 @@
 """Install the hourly store returns example and its writable SQLite source."""
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -8,7 +10,7 @@ from demo.store_returns.seed import seed
 from pipelines.common.release import current_releases, restore
 
 
-def bootstrap(data, example):
+def bootstrap(data: Path, example: Path) -> None:
     """Preserve the live source and already promoted release across restarts."""
     active = current_releases(data)
     if "store_returns_raw" not in active:

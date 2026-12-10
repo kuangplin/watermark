@@ -1,10 +1,10 @@
 """Invoke the independent local verifier in the approved job bundle."""
 
-from collections.abc import Mapping
 import hashlib
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -35,7 +35,7 @@ def check(approved: Path, name: str, snapshot: Path, env: Mapping[str, str]) -> 
         workspace = Path(tmp)
         definitions = read_files(approved, contract, require_models=False)
         relative = contract_path(approved, name).relative_to(approved)
-        for path in [relative, *definitions]:
+        for path in [relative.as_posix(), *definitions]:
             (workspace / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(approved / path, workspace / path)
         for path in modules(contract).values():

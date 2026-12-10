@@ -1,5 +1,7 @@
 """Mount the Watermark run-selection reporter on Airflow's supported base UI extension."""
 
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.get("/reporter.js", include_in_schema=False)
-def reporter():
+def reporter() -> Response:
     """Serve the local UI bundle with the launcher's configured loopback console port."""
     port = int(os.environ.get("WATERMARK_CONSOLE_PORT", "58175"))
     if not 1 <= port <= 65535:

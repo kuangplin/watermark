@@ -1,26 +1,30 @@
 """Timeline joins always use the selected delivery, execution and Airflow task identities."""
 
+from __future__ import annotations
+
 import json
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+import typing
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from adapters.duckdb_analytics import connect
-from pipelines.common.release import product_token
 from harness.contracts import read_contract
-from pipelines.common.product_runtime import run_stage
 from harness.telemetry import DeliveryTrace
+from pipelines.common.product_runtime import run_stage
+from pipelines.common.release import product_token
 from watermark_console.server import Watermark
 from watermark_console.timeline import stage_timeline
-
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "demo/equipment"
 
 
-def event(stage, kind, n, execution=None, run="A", **facts):
+def event(
+    stage: str, kind: typing.Any, n: typing.Any, execution: typing.Any = None, run: str = "A", **facts: object
+) -> dict[str, typing.Any]:
     """Create a timestamped journal event with explicit run and execution identity."""
     return dict(stage=stage, event=kind, run=run, at=f"2026-01-01T01:00:{n:02}+00:00", execution_id=execution, **facts)
 
@@ -110,7 +114,7 @@ class TimelineTests(unittest.TestCase):
                 self.assertIsNone(missing["run"])
                 self.assertEqual(missing["timeline"], [])
 
-    def test_interleaved_real_deliveries_keep_recovered_and_incomplete_attempts_separate(self):
+    def test_interleaved_real_deliveries_keep_recovered_and_incomplete_attempts_separate(self) -> None:
         """Keep retry evidence scoped to its own delivery when two runs interleave."""
         with TemporaryDirectory() as temp:
             work = Path(temp)
@@ -120,7 +124,7 @@ class TimelineTests(unittest.TestCase):
                 run_stage(EXAMPLE, contract, db, "raw", delivery, "rev", EXAMPLE / "input.csv")
             token = dict(dag_id="equipment_trusted", run_id="watermark__A", task_id="trusted")
 
-            def interrupt():
+            def interrupt() -> None:
                 """Simulate transient storage failure during a traced operation."""
                 raise RuntimeError("transient storage interruption")
 

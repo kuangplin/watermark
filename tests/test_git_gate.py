@@ -1,10 +1,13 @@
 """Exercise Git's actual commit hook and index with an isolated test repository."""
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
 import subprocess
 import sys
+import typing
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -51,13 +54,13 @@ def product_check(root, name):
         self.command("git", "commit", "-qm", "baseline")
         self.command("./scripts/install-git-hooks")
 
-    def write(self, rel, data):
+    def write(self, rel: typing.Any, data: typing.Any) -> None:
         """Create a fixture file relative to the isolated repository."""
         dest = self.root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(data)
 
-    def command(self, *args, ok=True, cwd=None):
+    def command(self, *args: str, ok: bool = True, cwd: Path | None = None) -> typing.Any:
         """Run a repository command and assert the expected exit status."""
         result = subprocess.run(
             args,
@@ -74,7 +77,7 @@ def product_check(root, name):
         self.assertEqual(result.returncode == 0, ok, result)
         return result
 
-    def report(self, ok=True, cwd=None):
+    def report(self, ok: bool = True, cwd: Path | None = None) -> typing.Any:
         """Run the staged gate and decode its structured report."""
         out = self.command("./scripts/check-staged", ok=ok, cwd=cwd).stdout
         return json.JSONDecoder().raw_decode(out)[0]

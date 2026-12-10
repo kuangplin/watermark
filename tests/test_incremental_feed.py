@@ -1,10 +1,13 @@
 """Outbox intervals are bound to raw commits, including interrupted pulls."""
 
-from contextlib import closing
-from pathlib import Path
+from __future__ import annotations
+
 import sqlite3
 import tempfile
+import typing
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
 from tests.product_fixture import write_product
@@ -40,7 +43,7 @@ class IncrementalFeedTests(unittest.TestCase):
                 INSERT INTO return_changes(change_id,item) VALUES(1,10),(4,40);
                 INSERT INTO return_lines VALUES(10),(40);""")
 
-    def pull(self, delivery):
+    def pull(self, delivery: typing.Any) -> typing.Any:
         """Run raw incremental capture against the fixture ledger."""
         from pipelines.common.incremental import run_incremental_raw
 
@@ -62,6 +65,7 @@ class IncrementalFeedTests(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             self.pull("c")
         status = incremental.incremental_status(self.database, "items")
+        assert status is not None
         self.assertEqual((status["status"], status["checkpoint"]), ("source_error", 4))
 
     def test_bootstrap_empty_and_retention_gap(self) -> None:
@@ -82,8 +86,8 @@ class IncrementalFeedTests(unittest.TestCase):
 
     def test_uncommitted_retry_uses_original_payload_and_blocks_next_pull(self) -> None:
         """Require the pending delivery to consume its original bytes before another pull can begin."""
-        from pipelines.common import incremental
         from adapters.duckdb_analytics import connect
+        from pipelines.common import incremental
 
         with patch.object(incremental, "run_stage", side_effect=RuntimeError("raw failed")):
             with self.assertRaisesRegex(RuntimeError, "raw failed"):
@@ -111,8 +115,8 @@ class IncrementalFeedTests(unittest.TestCase):
 
     def test_collision_with_existing_raw_receipt_cannot_advance_checkpoint(self) -> None:
         """Leave the cursor untouched when a mismatched raw receipt already uses the delivery ID."""
-        from pipelines.common.product_runtime import run_stage
         from pipelines.common.incremental import incremental_status
+        from pipelines.common.product_runtime import run_stage
 
         other = self.work / "other.sqlite"
         with closing(sqlite3.connect(other)) as db:
@@ -120,7 +124,9 @@ class IncrementalFeedTests(unittest.TestCase):
         run_stage(self.work, self.contract, self.database, "raw", "a", "v1", other)
         with self.assertRaisesRegex(ValueError, "target warehouse"):
             self.pull("a")
-        self.assertIsNone(incremental_status(self.database, "items")["checkpoint"])
+        status = incremental_status(self.database, "items")
+        assert status is not None
+        self.assertIsNone(status["checkpoint"])
 
     def test_full_drain_records_incoming_backlog_and_age(self) -> None:
         """Record backlog size and oldest change age before consuming the full interval."""

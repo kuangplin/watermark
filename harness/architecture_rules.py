@@ -1,6 +1,9 @@
 """Enforce static dependency directions for Watermark's authored Python modules."""
 
+from __future__ import annotations
+
 import ast
+import typing
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -91,7 +94,7 @@ PACKAGE_ROLES = {
 }
 
 
-def role(module):
+def role(module: str) -> str | None:
     """Classify a module or imported attribute by the closest declared module boundary."""
     parts = module.split(".")
     for index, part in enumerate(parts[:-1]):
@@ -107,7 +110,7 @@ def role(module):
     return None
 
 
-def imports(tree, package):
+def imports(tree: typing.Any, package: typing.Any) -> typing.Iterator[typing.Any]:
     """Resolve direct and from-imports, including aliases inside functions and conditionals."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -124,7 +127,7 @@ def imports(tree, package):
                 yield node, ".".join(filter(None, [base, item.name]))
 
 
-def check_architecture(root, paths):
+def check_architecture(root: Path, paths: typing.Iterable[Path]) -> list[dict[str, typing.Any]]:
     """Read the selected Python sources and report each prohibited static import."""
     findings = []
     for path in sorted(map(Path, paths)):

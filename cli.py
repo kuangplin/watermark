@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-
 import json
 import os
 import sys
@@ -14,20 +13,20 @@ from uuid import uuid4
 
 from controller import jobs, runner
 from harness import contracts
-from pipelines.common.file_map import guides
-from pipelines.common import product_layout
 from harness.metadata import yaml_text
 from harness.telemetry import journal_for, read_events, summaries
+from pipelines.common import product_layout
+from pipelines.common.file_map import guides
 
 APP = Path(__file__).resolve().parent
 
 
-def emit(data):
+def emit(data: object) -> None:
     """Write a JSON result to the command's output stream."""
     print(json.dumps(data, indent=2, default=str), flush=True)
 
 
-def names(root):
+def names(root: Path) -> list[str]:
     """List product identifiers with an installed contract."""
     return sorted(
         {
@@ -38,7 +37,7 @@ def names(root):
     )
 
 
-def worker_command(value):
+def worker_command(value: str) -> list[str]:
     """Parse the worker command argument for a build request."""
     try:
         command = json.loads(value)
@@ -54,7 +53,7 @@ def worker_command(value):
     return command
 
 
-def register(root, name, source):
+def register(root: Path, name: str, source: str | Path) -> Path:
     """Install a validated source contract into the selected workspace."""
     source = Path(source)
     source_text = source.read_text()
@@ -89,7 +88,7 @@ def register(root, name, source):
     return dest
 
 
-def parser():
+def parser() -> argparse.ArgumentParser:
     """Define the command vocabulary and its workspace options."""
     p = argparse.ArgumentParser(description="Create and verify local data pipelines")
     p.add_argument("--workspace", type=Path, default=APP)
@@ -145,7 +144,7 @@ def parser():
     return p
 
 
-def investigate(root, args):
+def investigate(root: Path, args: argparse.Namespace) -> None:
     """Gather execution and publication evidence for a selected delivery."""
     from harness.pipeline import reconcile_publication
 
@@ -199,7 +198,7 @@ def inspect_lineage(root: Path, name: str, with_upstreams: bool = False) -> dict
     return reports[name]
 
 
-def main():
+def main() -> int:
     """Dispatch the selected pipeline operation and report its outcome."""
     from harness.acceptance import verify
     from harness.pipeline import run_delivery
@@ -219,7 +218,7 @@ def main():
         return 0
     if args.cmd == "list":
         products = names(root)
-        data = {"pipelines": products}
+        data: dict[str, object] = {"pipelines": products}
         if args.metadata:
             data["metadata"] = {name: contracts.pipeline_tags(contracts.load_contract(root, name)) for name in products}
         emit(data)

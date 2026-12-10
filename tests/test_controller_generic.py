@@ -1,18 +1,21 @@
 """Exercise the build controller with an isolated meter contract and worker."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess
 import sys
-import time
 import tempfile
+import time
+import typing
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from tests.product_fixture import write_product
 from controller import jobs, runner
 from harness.contracts import modules
+from tests.product_fixture import write_product
 
 
 class GenericControllerTests(unittest.TestCase):
@@ -51,7 +54,7 @@ class GenericControllerTests(unittest.TestCase):
         write_product(self.root, self.contract)
         runner.save_files(self.root, {"contracts/other/contract.yaml": "{}"})
 
-    def start(self):
+    def start(self) -> typing.Any:
         """Start the approved meter build with a three-turn budget."""
         return runner.start(self.root, self.state, "meters", 3, "owner-approved")
 
@@ -64,7 +67,7 @@ class GenericControllerTests(unittest.TestCase):
         real_run = subprocess.run
         prompts = []
 
-        def codex(command, *args, **kwargs):
+        def codex(command: typing.Any, *args: typing.Any, **kwargs: typing.Any) -> typing.Any:
             """Respond to the mock Codex invocation using the meter fixture."""
             if command[0] != "codex":
                 return real_run(command, *args, **kwargs)
@@ -109,7 +112,7 @@ class GenericControllerTests(unittest.TestCase):
         # If a writer is interrupted after one replacement, readers wait for a complete revision.
         original_atomic = jobs.atomic
 
-        def interrupt_on_refined(path, text):
+        def interrupt_on_refined(path: typing.Any, text: typing.Any) -> None:
             """Interrupt installation at the refined meter model."""
             if path == self.root / modules(self.contract)["refined_meters"]:
                 raise OSError("simulated interrupted installation")
@@ -244,7 +247,7 @@ print(json.dumps(reply))
         """Block a repair when its initial failure receipt belongs to another job."""
         job_id = self.start()
 
-        def worker(job, context):
+        def worker(job: typing.Any, context: typing.Any) -> dict[str, typing.Any]:
             """Replace the receipt job identity while proposing valid model edits."""
             path = job / "receipt-0.json"
             prior = json.loads(path.read_text())

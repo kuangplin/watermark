@@ -1,11 +1,14 @@
 """Read locally captured, newline-delimited Pub/Sub envelopes."""
 
+from __future__ import annotations
+
 import json
+import typing
 
-from pipelines.common.records import InputError, typed_row
+from pipelines.common.records import Cell, InputError, typed_row
 
 
-def unique_keys(pairs):
+def unique_keys(pairs: typing.Sequence[tuple[str, object]]) -> dict[str, object]:
     """Reject duplicate fields in a message envelope or payload."""
     mapping = dict(pairs)
     if len(mapping) != len(pairs):
@@ -13,7 +16,9 @@ def unique_keys(pairs):
     return mapping
 
 
-def rows(payload, columns, optional=()):
+def rows(
+    payload: bytes, columns: dict[str, str], optional: typing.Collection[str] = ()
+) -> typing.Iterator[tuple[Cell, ...]]:
     """Decode message lines into typed records for the raw layer."""
     for number, line in enumerate(payload.splitlines(), 1):
         try:

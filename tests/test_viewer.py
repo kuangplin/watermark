@@ -1,13 +1,15 @@
 """Check console inspection APIs against a minimal workspace and warehouse."""
 
+from __future__ import annotations
+
 import json
+import tempfile
+import unittest
 from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
-from threading import Thread
 from pathlib import Path
-import tempfile
-import unittest
+from threading import Thread
 from unittest.mock import patch
 
 import duckdb
@@ -32,7 +34,7 @@ class WatermarkTests(unittest.TestCase):
 
     def test_watermark_redirect_preserves_file_and_plan_and_serves_current_revision(
         self,
-    ):
+    ) -> None:
         """Carry file and plan selections across the redirect and serve assets for the current revision."""
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, watermark=self.viewer)) as server:
             thread = Thread(target=server.serve_forever, daemon=True)

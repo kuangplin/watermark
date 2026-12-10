@@ -1,5 +1,8 @@
 """Check the independent verifier's expected rows for corrected deliveries."""
 
+from __future__ import annotations
+
+import typing
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -25,7 +28,7 @@ class RevisionAcceptanceTests(unittest.TestCase):
         self.other = ("b", 1, 10, 40)
         self.case = {"expected": [("a", 0), ("b", 40)]}
 
-    def check(self, rows, trusted, refined):
+    def check(self, rows: typing.Any, trusted: typing.Any, refined: typing.Any) -> None:
         """Evaluate the supplied candidate rows against the fixed correction case."""
         trial = acceptance.Trial(Path("."), "oracle", self.contract, Path("."))
         trial.raw = rows
@@ -58,5 +61,6 @@ class RevisionAcceptanceTests(unittest.TestCase):
     def test_conflict_probe_preserves_key_and_both_order_fields(self) -> None:
         """Vary a fact in the conflict probe without changing its business key or ordering values."""
         changed = acceptance.conflicting_row(self.contract, self.old)
+        assert changed is not None
         self.assertEqual(tuple(changed[:3]), self.old[:3])
         self.assertNotEqual(tuple(changed), self.old)

@@ -1,5 +1,8 @@
 """Verify layer-owned quality declarations and their archived SQL inputs."""
 
+from __future__ import annotations
+
+import typing
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,7 +18,6 @@ from pipelines.common.product_layout import (
     read_files,
 )
 from tests.product_fixture import write_product
-
 
 EQUIPMENT = Path(__file__).resolve().parents[1] / "demo/equipment/contracts/equipment/contract.yaml"
 
@@ -34,7 +36,7 @@ class QualityMetadataTests(unittest.TestCase):
         self.layer = self.folder / "layer.yaml"
         self.metadata = parse_yaml(self.layer.read_text())
 
-    def bundle(self):
+    def bundle(self) -> typing.Any:
         """Persist the modified metadata and read the resulting product files."""
         self.layer.write_text(yaml_text(self.metadata))
         return read_files(self.root, self.contract, require_models=False)

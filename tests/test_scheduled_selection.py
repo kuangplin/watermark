@@ -1,7 +1,10 @@
 """A scheduled proof follows a single DAG run independent of viewer history."""
 
+from __future__ import annotations
+
 import sqlite3
 import tempfile
+import typing
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -29,7 +32,7 @@ class ScheduledSelectionTests(unittest.TestCase):
             );
         """)
 
-    def insert(self, run, kind="scheduled", state="success"):
+    def insert(self, run: typing.Any, kind: str = "scheduled", state: str = "success") -> None:
         """Insert fixture history for the supplied scheduled run."""
         with self.db:
             self.db.execute(
@@ -58,7 +61,7 @@ class ScheduledSelectionTests(unittest.TestCase):
         """Continue waiting for the original run when the scheduler starts a newer one."""
         self.insert("scheduled_A", state="running")
 
-        def scheduler_update(_):
+        def scheduler_update(_: typing.Any) -> None:
             """Add a competing scheduled run during the history lookup."""
             self.insert("scheduled_B")
             with self.db:

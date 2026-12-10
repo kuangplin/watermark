@@ -1,8 +1,11 @@
 """Validate the generated layer definitions, approved bundle, and editable boundary."""
 
+from __future__ import annotations
+
 import ast
 import json
 import shutil
+import typing
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,10 +16,9 @@ import duckdb
 from cli import register
 from controller import jobs, runner
 from harness.contracts import model_inputs, modules, read_contract
-from harness.standards import sql_check
 from harness.metadata import parse_yaml
+from harness.standards import sql_check
 from pipelines.common.product_layout import generated_files, read_files
-
 
 EQUIPMENT = Path(__file__).resolve().parents[1] / "demo/equipment"
 
@@ -150,7 +152,7 @@ class ProductLayoutTests(unittest.TestCase):
             state = jobs.directory(self.root)
             job_id = runner.start(self.root, state, "equipment", 1, "approved equipment")
 
-            def generate(job, context):
+            def generate(job: typing.Any, context: typing.Any) -> dict[str, typing.Any]:
                 """Inspect requested missing models before proposing fixture SQL."""
                 self.assertEqual(context["acceptance_failure"]["missing_modules"], sorted(context["models"].values()))
                 return {

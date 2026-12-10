@@ -1,40 +1,43 @@
 """Verified artifacts and durable Airflow run bindings for the local scheduler."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
 import sqlite3
 import subprocess
 import sys
+import typing
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from controller.jobs import atomic
 from harness.contracts import identifier, modules, parse_contract, read_contract
 from harness.metadata import parse_yaml
-from controller.jobs import atomic
 from pipelines.common.file_watch import FileCutoff, FilePending, observe_file, utc
 from pipelines.common.product_layout import (
     STAGES,
     custom_check_paths,
     dag_source,
-    layer_retry,
     generated_files,
+    layer_retry,
     read_files,
     workspace_file,
 )
-
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = "scheduled-releases.sqlite"
 
 
-def digest(contents):
+def digest(contents: bytes) -> str:
     """Fingerprint exact bytes for catalog identity and retry integrity checks."""
     return hashlib.sha256(contents).hexdigest()
 
 
-def capture(contract_file, model_root, source):
+def capture(contract_file: Path, model_root: Path, source: Path | None) -> tuple[bytes, bytes]:
     """Read the exact contract, queries and source that will become a release."""
     contract_text = contract_file.read_bytes().decode()
     contract = parse_contract(contract_text, contract_file.suffix)
@@ -68,7 +71,7 @@ def capture(contract_file, model_root, source):
     return manifest, contents
 
 
-def materialize(workspace, manifest):
+def materialize(workspace: Path, manifest: dict[str, typing.Any]) -> None:
     """Only write the contract and model paths declared by the factory."""
     if manifest["version"] != 4:
         raise ValueError("Unsupported scheduled product release version")
@@ -128,7 +131,7 @@ def materialize(workspace, manifest):
         atomic(path, files[model])
 
 
-def pipe(workspace, *args):
+def pipe(workspace: Path, *args: str) -> dict[str, typing.Any]:
     """Use the same CLI as interactive runs, with private locks for this snapshot."""
     result = subprocess.run(
         [sys.executable, str(ROOT / "cli.py"), "--workspace", str(workspace), *args],
@@ -141,7 +144,7 @@ def pipe(workspace, *args):
     return json.loads(result.stdout)
 
 
-def publish(data, dag, manifest_bytes, source_bytes):
+def publish(data: Path, dag: str, manifest_bytes: bytes, source_bytes: bytes) -> str:
     """Verify before atomically registering and activating this content-addressed release."""
     manifest = json.loads(manifest_bytes)
     if manifest["version"] != 4:
@@ -199,7 +202,7 @@ def publish(data, dag, manifest_bytes, source_bytes):
     return release_id
 
 
-def install_product_dags(data, manifest):
+def install_product_dags(data: Path, manifest: dict[str, typing.Any]) -> None:
     """Expose only factory-owned, verified entry points to the Airflow DAG processor."""
     name = identifier(manifest["pipeline"])
     for stage in STAGES:
@@ -224,7 +227,9 @@ def install_product_dags(data, manifest):
             atomic(target, content)
 
 
-def current_releases(data, *, on_invalid=None):
+def current_releases(
+    data: Path, *, on_invalid: typing.Callable[[str, Exception], None] | None = None
+) -> dict[str, dict[str, typing.Any]]:
     """Read the verified active packages without exposing the authoring workspace to Airflow."""
     catalog = data / CATALOG
     if not catalog.exists():
@@ -251,7 +256,7 @@ def current_releases(data, *, on_invalid=None):
         return result
 
 
-def restore(data, active):
+def restore(data: Path, active: dict[str, dict[str, typing.Any]]) -> None:
     """Restore verified product DAGs and discard orphaned entries in the generated directory."""
     expected: set[str] = set()
     for dag, manifest in active.items():
@@ -268,7 +273,9 @@ def restore(data, active):
             entry.unlink()
 
 
-def bound_release(data, dag, run, attempt, *, bind=True):
+def bound_release(
+    data: Path, dag: str, run: str, attempt: int, *, bind: bool = True
+) -> tuple[dict[str, typing.Any], str, bytes]:
     """Read an immutable run binding, optionally creating it on the first raw attempt."""
     if not dag.endswith("_raw"):
         raise ValueError("Scheduled release bindings belong to product raw DAGs")
@@ -304,19 +311,19 @@ def bound_release(data, dag, run, attempt, *, bind=True):
     return manifest, release_id, source_bytes
 
 
-def product_paths(data):
+def product_paths(data: Path) -> tuple[Path, Path]:
     """Locate the installed products and their local analytical database."""
     data = data / "products"
     return data / "workspace", data / "warehouse.duckdb"
 
 
-def product_token(raw_dag, raw_run, release_id):
+def product_token(raw_dag: str, raw_run: str, release_id: str) -> dict[str, str]:
     """Correlate the three DAG runs using an immutable assignment and unique delivery ID."""
     delivery = digest(f"{raw_dag}\0{raw_run}".encode())
     return {"raw_run": raw_run, "delivery": delivery, "release_id": release_id}
 
 
-def run_interval(data, dag, run, proposed=None):
+def run_interval(data: Path, dag: str, run: str, proposed: str | datetime | None = None) -> str | None:
     """Bind the scheduler interval to the raw run and recover it for downstream tasks."""
     with closing(sqlite3.connect(data / CATALOG, timeout=30)) as con, con:
         con.execute("""CREATE TABLE IF NOT EXISTS run_intervals(
@@ -328,12 +335,21 @@ def run_interval(data, dag, run, proposed=None):
                 (dag, run, proposed),
             )
         row = con.execute("SELECT interval_end FROM run_intervals WHERE dag=? AND run=?", (dag, run)).fetchone()
-        if proposed is not None and row[0] != proposed:
+        if proposed is not None and (row is None or row[0] != proposed):
             raise ValueError("Scheduled interval differs from original raw run")
         return row[0] if row else None
 
 
-def run_product(data, name, stage, run, attempt, upstream=None, *, interval_end=None):
+def run_product(
+    data: Path,
+    name: str,
+    stage: str,
+    run: str,
+    attempt: int,
+    upstream: dict[str, typing.Any] | None = None,
+    *,
+    interval_end: str | datetime | None = None,
+) -> dict[str, typing.Any]:
     """Reopen the raw run's verified package and execute precisely one product transaction."""
     from pipelines.common.product_runtime import run_stage
 
@@ -357,9 +373,10 @@ def run_product(data, name, stage, run, attempt, upstream=None, *, interval_end=
         if not interval:
             raise ValueError("Watched inputs require a scheduled interval end")
         watch = parse_yaml(manifest["files"][f"pipelines/raw/{name}/layer.yaml"])["file_watch"]
-        source_bytes = observe_file(data, name, interval, watch)
-        if source_bytes is None:
+        captured = observe_file(data, name, interval, watch)
+        if captured is None:
             raise FilePending()
+        source_bytes = captured
     with TemporaryDirectory() as temp:
         workspace = Path(temp) / "workspace"
         materialize(workspace, manifest)
