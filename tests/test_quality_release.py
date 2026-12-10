@@ -14,7 +14,7 @@ from pipelines.common.release import ROOT, bound_release, capture, materialize, 
 class QualityReleaseTests(unittest.TestCase):
     """Check that release contents retain the verified layer checks."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Add a raw marker-rejection query to an equipment authoring workspace."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -37,7 +37,7 @@ class QualityReleaseTests(unittest.TestCase):
         """Package the fixture's approved equipment definitions and input."""
         return capture(self.example / "contracts/equipment/contract.yaml", self.example, self.example / "input.csv")
 
-    def test_invalid_packages_and_linked_destinations_leave_no_partial_release(self):
+    def test_invalid_packages_and_linked_destinations_leave_no_partial_release(self) -> None:
         """Reject malformed bundles and linked destinations without leaving partial release artifacts."""
         bundle = json.loads(self.capture()[0])
         for mutation in ("missing", "extra", "traversal", "weaken factory check"):
@@ -65,7 +65,7 @@ class QualityReleaseTests(unittest.TestCase):
         self.assertFalse((target / "contracts").exists())
         self.assertFalse((self.root / "reject_marker.sql").exists())
 
-    def test_verification_uses_custom_sql_and_retries_use_bound_bytes(self):
+    def test_verification_uses_custom_sql_and_retries_use_bound_bytes(self) -> None:
         """Retain a delivery's verified custom check bytes when a newer release is promoted."""
         check = self.example / self.check
         check.write_text(

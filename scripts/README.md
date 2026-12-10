@@ -7,6 +7,7 @@ Development checks, installation and formatting commands.
 | Entry | Purpose |
 |---|---|
 | [check-staged](check-staged) | Validates the Git index as an isolated candidate. |
+| [check-types](check-types) | Runs mypy across all authored Python in the checkout. |
 | [format-assets](format-assets) | Checks or formats web assets and configuration files. |
 | [format-code](format-code) | Runs the repository formatting and documentation checks. |
 | [git_gate.py](git_gate.py) | Run Watermark's fast checks against the content Git will commit. |

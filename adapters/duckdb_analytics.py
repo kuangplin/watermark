@@ -1,5 +1,10 @@
 """Compile model SQL and execute analytical warehouse operations in DuckDB."""
 
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping
+from typing import Any
+
 from contextlib import contextmanager, ExitStack
 import fcntl
 import os
@@ -26,7 +31,7 @@ ANALYTICAL_FUNCTIONS = frozenset(
 )
 
 
-def model_guidance():
+def model_guidance() -> str:
     """Dialect and model shape for DuckDB transformations."""
     return (
         "Use one DuckDB SELECT per declared model, reading its immediate predecessor. "
@@ -36,12 +41,12 @@ def model_guidance():
     )
 
 
-def quote(name):
+def quote(name: str) -> str:
     """Escape an identifier for use in a DuckDB query."""
     return '"' + name.replace('"', '""') + '"'
 
 
-def checked_select(text, output, expected):
+def checked_select(text: str, output: str, expected: str | Iterable[str]) -> str:
     """Validate the model as a restricted DuckDB query."""
     statements = sqlglot.parse(text, read="duckdb")
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
@@ -74,7 +79,7 @@ def checked_select(text, output, expected):
 
 
 @contextmanager
-def connect(db, *, read_only=False):
+def connect(db: str | Path, *, read_only: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
     """Hold the warehouse gate until the restricted DuckDB connection closes."""
     with ExitStack() as stack:
         if str(db) != ":memory:":
@@ -102,7 +107,7 @@ def scalar(con, sql):
     return con.execute(sql).fetchone()[0]
 
 
-def schema(con, table, columns):
+def schema(con: duckdb.DuckDBPyConnection, table: str, columns: Mapping[str, str]) -> None:
     """Compare the query result's columns and types with the declaration."""
     actual = [(r[0], r[1]) for r in con.execute(f"DESCRIBE {table}").fetchall()]
     if actual != list(columns.items()):
@@ -115,12 +120,12 @@ def schema(con, table, columns):
         )
 
 
-def count_rows(con, table):
+def count_rows(con: duckdb.DuckDBPyConnection, table: str) -> int:
     """Count rows in the supplied relation."""
     return scalar(con, f"SELECT count(*) FROM {table}")
 
 
-def different(con, left, right):
+def different(con: duckdb.DuckDBPyConnection, left: str, right: str) -> bool:
     # EXCEPT ALL preserves duplicates, so counts and values are checked together.
     """Compare multisets in both directions, retaining duplicate counts."""
     return scalar(
@@ -132,7 +137,7 @@ def different(con, left, right):
     )
 
 
-def duplicate_key(con, table, key):
+def duplicate_key(con: duckdb.DuckDBPyConnection, table: str, key: Iterable[str]) -> bool:
     """Detect repeated records at the declared business grain."""
     group = ", ".join(quote(c) for c in key)
     return scalar(con, f"SELECT EXISTS(SELECT 1 FROM {table} GROUP BY {group} HAVING count(*) > 1)")
@@ -164,7 +169,7 @@ def verify_output(con, table, output, required=None):
     return count_rows(con, table)
 
 
-def reconcile_publication(database, runs):
+def reconcile_publication(database: str | Path, runs: list[dict[str, Any]]) -> None:
     """Reconcile journal claims with a single read-only snapshot of the target."""
     if not runs:
         return

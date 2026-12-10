@@ -13,7 +13,7 @@ from tests.test_acceptance_generic import install_models, packet_contract
 class NamedRejectionTests(unittest.TestCase):
     """Challenge rejection fixtures against the packet size rule."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Install a packet baseline and a trusted check for oversized deliveries."""
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -38,19 +38,20 @@ class NamedRejectionTests(unittest.TestCase):
             "-- Reject packets over the approved size.\nSELECT *\nFROM trusted_packets\nWHERE size_bytes > 500\n"
         )
 
-    def test_approved_rule_rejects_and_publication_survives(self):
+    def test_approved_rule_rejects_and_publication_survives(self) -> None:
         """Match the exact packet size check and preserve the baseline publication."""
         report = verify(self.root, validate(self.contract), seed=18)
         self.assertTrue(report["passed"], report)
         self.assertIn("oversized packet / trusted.packet_size_limit retains publication", report["checks"])
 
-    def test_wrong_check_wrong_stage_and_unexpected_success_block_acceptance(self):
+    def test_wrong_check_wrong_stage_and_unexpected_success_block_acceptance(self) -> None:
         """Reject an acceptance claim when the observed rule, stage or outcome differs from the agreement."""
-        for overrides, message in [
+        cases: list[tuple[dict[str, object], str]] = [
             ({"check": "different_rule"}, "got ('trusted', 'packet_size_limit')"),
             ({"stage": "raw"}, "got ('trusted', 'packet_size_limit')"),
             ({"delivery": []}, "delivery succeeded"),
-        ]:
+        ]
+        for overrides, message in cases:
             with self.subTest(overrides=overrides):
                 self.contract["rejections"] = [dict(self.fixture, **overrides)]
                 (self.root / "contracts/packets/contract.yaml").write_text(yaml_text(self.contract))
@@ -60,7 +61,7 @@ class NamedRejectionTests(unittest.TestCase):
                 self.assertIn(message, report["error"])
                 self.assertTrue(report["failed_delivery"])
 
-    def test_check_execution_error_does_not_count_as_rejected_data(self):
+    def test_check_execution_error_does_not_count_as_rejected_data(self) -> None:
         """Treat broken check SQL as an execution failure rather than evidence against a record."""
         query = self.root / "pipelines/trusted/packets/checks/size.sql"
         query.write_text(
@@ -72,14 +73,15 @@ class NamedRejectionTests(unittest.TestCase):
         self.assertIn("oversized packet", report["failed"])
         self.assertIn("could not run", report["error"])
 
-    def test_rejection_metadata_is_checked_before_execution(self):
+    def test_rejection_metadata_is_checked_before_execution(self) -> None:
         """Validate fixture references, identifiers and row shape before the verifier starts a delivery."""
-        for overrides in [
+        cases: list[dict[str, object]] = [
             {"baseline": "missing"},
             {"check": "bad name"},
             {"stage": "all"},
             {"delivery": [["missing fields"]]},
             {"name": self.fixture["baseline"]},
-        ]:
+        ]
+        for overrides in cases:
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 validate(dict(self.contract, rejections=[dict(self.fixture, **overrides)]))

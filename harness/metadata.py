@@ -1,5 +1,9 @@
 """Read declarative pipeline metadata without constructing Python objects or expanding aliases."""
 
+from __future__ import annotations
+
+from typing import Any
+
 import json
 from pathlib import Path
 
@@ -28,7 +32,7 @@ class MetadataLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def parse_yaml(text):
+def parse_yaml(text: str) -> Any:
     """Load one document; contract validation checks all domain types afterward."""
     try:
         return yaml.load(text, Loader=MetadataLoader)
@@ -36,12 +40,12 @@ def parse_yaml(text):
         raise ValueError(f"Invalid YAML: {exc}") from exc
 
 
-def yaml_text(value):
+def yaml_text(value: object) -> str:
     """Serialize metadata in its declared field order."""
     return yaml.safe_dump(value, sort_keys=False, allow_unicode=True, width=100)
 
 
-def resolve_file(stem):
+def resolve_file(stem: str | Path) -> Path:
     """Keep existing JSON workspaces readable; new workspace files default to YAML."""
     stem = Path(stem)
     paths = [stem.with_suffix(s) for s in (".yaml", ".yml", ".json")]
@@ -51,7 +55,7 @@ def resolve_file(stem):
     return existing[0] if existing else paths[0]
 
 
-def equivalent(left, right):
+def equivalent(left: object, right: object) -> bool:
     """Compare manifest semantics with type-sensitive equality."""
     try:
         return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)

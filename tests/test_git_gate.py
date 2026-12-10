@@ -15,7 +15,7 @@ APP = Path(__file__).resolve().parents[1]
 class GitGateTests(unittest.TestCase):
     """Compare hook behavior against the staged index and working-tree changes."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Initialize a temporary repository with the real hook and controlled gates."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -35,7 +35,10 @@ def product_check(root, name):
     return [] if path.is_file() and path.read_text() == 'ok' else [{'path': str(path)}]
 """,
         )
-        self.write("harness/repository_style.py", "def check_files(root, paths, **kwargs): return []")
+        self.write(
+            "harness/repository_style.py",
+            "def check_files(root, paths, **kwargs): return []\ndef type_check(root, paths): return []\n",
+        )
         shutil.copy(APP / "harness/documentation_impact.py", self.root / "harness/documentation_impact.py")
         self.write("harness/readme_maps.py", "def check_maps(root, paths): return []")
         self.write("contracts/root/contract.yaml", "ok")
@@ -76,11 +79,14 @@ def product_check(root, name):
         out = self.command("./scripts/check-staged", ok=ok, cwd=cwd).stdout
         return json.JSONDecoder().raw_decode(out)[0]
 
-    def test_readme_hook_uses_staged_map(self):
+    def test_readme_hook_uses_staged_map(self) -> None:
         """Keep rejecting a new source file until its purpose is also staged."""
         shutil.copy(APP / "harness/readme_maps.py", self.root / "harness/readme_maps.py")
         # This fixture exercises the real map checker on the isolated feature directory.
-        self.write("harness/repository_style.py", "def check_files(root, paths, **kwargs): return []")
+        self.write(
+            "harness/repository_style.py",
+            "def check_files(root, paths, **kwargs): return []\ndef type_check(root, paths): return []\n",
+        )
         self.write("feature/entry.py", '"""Feature entry point."""')
         self.command("git", "add", ".")
         result = self.command("git", "commit", "-qm", "incomplete", ok=False)
@@ -88,7 +94,7 @@ def product_check(root, name):
         from harness.readme_maps import check_maps
 
         paths = list(map(Path, self.command("git", "ls-files").stdout.splitlines()))
-        entries = {}
+        entries: dict[Path, set[str]] = {}
         for path in paths:
             for parent in path.parents:
                 entries.setdefault(parent, set()).add(path.relative_to(parent).parts[0])
@@ -106,7 +112,7 @@ def product_check(root, name):
         self.command("git", "add", ".")
         self.command("git", "commit", "-qm", "complete maps")
 
-    def test_staged_interface_requires_matching_documentation(self):
+    def test_staged_interface_requires_matching_documentation(self) -> None:
         """An unstaged setup guide cannot satisfy the hook for a changed launcher default."""
         from harness.documentation_impact import update_references
 
@@ -124,7 +130,7 @@ def product_check(root, name):
         self.command("git", "add", "docs/setup.md")
         self.command("git", "commit", "-qm", "updated launcher and guide")
 
-    def test_cli_and_contract_references_follow_existing_declarations(self):
+    def test_cli_and_contract_references_follow_existing_declarations(self) -> None:
         """Changing an existing option or required contract field invalidates its own guide."""
         self.write(
             "cli.py",
@@ -148,7 +154,7 @@ def product_check(root, name):
         self.command("git", "add", "docs")
         self.command("git", "commit", "-qm", "updated references")
 
-    def test_partial_stage_and_real_commit(self):
+    def test_partial_stage_and_real_commit(self) -> None:
         """Run the commit hook against staged bytes when the working copy contains different changes."""
         path = "demo/example/contracts/demo/contract.yaml"
         self.write(path, "bad")
@@ -161,14 +167,14 @@ def product_check(root, name):
         self.assertEqual(before, self.command("git", "diff", "--cached", "--binary").stdout)
         self.assertEqual(self.command("git", "rev-list", "--count", "HEAD").stdout.strip(), "1")
 
-    def test_deleted_contract_and_untracked_replacement(self):
+    def test_deleted_contract_and_untracked_replacement(self) -> None:
         """Detect a removed contract even when an unstaged replacement exists on disk."""
         path = "demo/example/contracts/demo/contract.yaml"
         self.command("git", "rm", path)
         self.write(path, "ok")
         self.assertEqual(self.report(ok=False)["pipelines"], ["demo/example/demo"])
 
-    def test_move_checks_source_and_destination(self):
+    def test_move_checks_source_and_destination(self) -> None:
         """Check both affected product locations when the index records a move."""
         source = "demo/example/contracts/demo/contract.yaml"
         dest = "contracts/new/contract.yaml"
@@ -176,7 +182,7 @@ def product_check(root, name):
         self.command("git", "mv", source, dest)
         self.assertEqual(set(self.report(ok=False)["pipelines"]), {"demo/example/demo", "new"})
 
-    def test_shared_change_checks_all_in_linked_worktree(self):
+    def test_shared_change_checks_all_in_linked_worktree(self) -> None:
         """Recheck every affected pipeline for shared changes in a linked worktree."""
         linked = self.root.parent / "linked"
         self.command("git", "worktree", "add", "--detach", str(linked))
@@ -186,12 +192,13 @@ def product_check(root, name):
         self.command("git", "commit", "-qm", "checked", cwd=linked)
         self.assertIn("no staged", self.command("./scripts/check-staged").stdout)
 
-    def test_asset_policy_change_rechecks_untouched_source(self):
+    def test_asset_policy_change_rechecks_untouched_source(self) -> None:
         """Run the revised asset policy against previously clean files when its configuration changes."""
         self.write(
             "harness/repository_style.py",
             "def check_files(root, paths, **kwargs):\n"
-            "    return [{'code':'STALE_ASSET'}] if any(p.name=='untouched.css' for p in paths) else []\n",
+            "    return [{'code':'STALE_ASSET'}] if any(p.name=='untouched.css' for p in paths) else []\n"
+            "def type_check(root, paths): return []\n",
         )
         self.write("untouched.css", "body{}")
         self.command("git", "add", ".")
@@ -200,7 +207,7 @@ def product_check(root, name):
         self.command("git", "add", "harness/asset_style.py")
         self.assertIn("STALE_ASSET", [i["code"] for i in self.report(ok=False)["diagnostics"]])
 
-    def test_preserve_existing_hook(self):
+    def test_preserve_existing_hook(self) -> None:
         """Keep an existing hook's executable content when installing staged checks."""
         self.command("git", "config", "--unset", "core.hooksPath")
         hook = self.root / ".git/hooks/pre-commit"
@@ -209,15 +216,19 @@ def product_check(root, name):
         self.command("./scripts/install-git-hooks", ok=False)
         self.assertEqual(hook.read_text(), "#!/bin/sh\nexit 0\n")
 
-    def test_staged_sql_with_real_watermark_harness(self):
+    def test_staged_sql_with_real_watermark_harness(self) -> None:
         """Exercise the real SQL gate on partially staged product transforms."""
-        for rel in ["harness", "pipelines/common", "adapters", "demo/equipment"]:
+        for rel in ["harness", "pipelines/common", "adapters", "controller", "watermark_alerts", "demo/equipment"]:
             shutil.copytree(
                 APP / rel, self.root / rel, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__")
             )
         shutil.copy2(APP / ".sqlfluff", self.root / ".sqlfluff")
         self.write("docs/contracts.md", (APP / "docs/contracts.md").read_text())
         # The fixture combines selected real packages with synthetic directories.
+        shutil.copy(APP / "mypy.ini", self.root / "mypy.ini")
+        shutil.copy(APP / "demo/install.py", self.root / "demo/install.py")
+        shutil.copy(APP / "cli.py", self.root / "cli.py")
+        shutil.copy(APP / "docs/operations.md", self.root / "docs/operations.md")
         paths = self.command("git", "ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
         for folder in {parent for path in map(Path, paths) for parent in path.parents}:
             guide = self.root / folder / "README.md"

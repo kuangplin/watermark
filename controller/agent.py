@@ -1,5 +1,9 @@
 """Build the provider-independent request for a model proposed SQL revision."""
 
+from __future__ import annotations
+
+from typing import Any
+
 from pathlib import Path
 from typing import Protocol
 
@@ -12,12 +16,19 @@ PROCEDURE = ".agents/skills/pipeline-diagnostics/SKILL.md"
 class Generator(Protocol):
     """Describe a worker that proposes edits from an approved job context."""
 
-    def __call__(self, job: Path, context: dict) -> dict:
+    def __call__(self, job: Path, context: dict[str, Any]) -> dict[str, Any]:
         """Return a repair, an owner question, or a blocker for this pipeline."""
         ...
 
 
-def generation_request(job, contract, queries, failure, clarification, model_guidance):
+def generation_request(
+    job: Path,
+    contract: dict[str, Any],
+    queries: dict[str, str],
+    failure: dict[str, Any] | None,
+    clarification: str | None,
+    model_guidance: str,
+) -> dict[str, Any]:
     """Assemble approved definitions and failure evidence for the worker."""
     approved = read_files(job / "approved", contract, require_models=False)
     quality_files = {
@@ -41,7 +52,7 @@ def generation_request(job, contract, queries, failure, clarification, model_gui
     }
 
 
-def validate_response(response):
+def validate_response(response: object) -> dict[str, Any]:
     """Validate the proposed action and restrict edits to approved models."""
     if not isinstance(response, dict) or response.keys() != {"action", "message", "edits"}:
         raise ValueError("Worker must return an object with action, message, and edits")

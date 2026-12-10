@@ -1,6 +1,7 @@
 """Independent acceptance using the owner's examples and disposable local sources."""
 
 import argparse
+
 import csv
 import hashlib
 import json
@@ -14,8 +15,10 @@ from collections import Counter
 from contextlib import closing
 from datetime import date
 from pathlib import Path
+from typing import Any
 from tempfile import TemporaryDirectory
 
+from harness.lineage import build_lineage
 from harness.metadata import parse_yaml
 from pipelines.common.product_layout import layer_checks
 from harness.pipeline import connect, product_revision, run_delivery
@@ -47,7 +50,7 @@ def write_source(path, source, columns, rows):
         with closing(sqlite3.connect(path)) as con, con:
             con.execute(f"CREATE TABLE {table} ({names})")
             con.executemany(f"INSERT INTO {table} VALUES ({slots})", rows)
-    elif kind == "pubsub":
+    elif kind in ("pubsub", "pipeline"):
         with path.open("w", encoding="utf-8") as stream:
             for row in rows:
                 # A repeated logical message retains its ID across re-ordered captures.
@@ -96,7 +99,7 @@ def trusted_reference(contract, rows):
     keys = [columns.index(name) for name in contract["key"]]
     order = [columns.index(corrections[name]) for name in ("revision", "updated_at")]
     versions = set()
-    winners = {}
+    winners: dict[tuple[Any, ...], tuple[tuple[Any, ...], tuple[Any, ...]]] = {}
     for row in unique:
         key = tuple(row[i] for i in keys)
         rank = tuple(row[i] for i in order)
@@ -136,7 +139,12 @@ class Trial:
         """Create a numbered source fixture from the supplied records."""
         self.number += 1
         spec = self.contract["source"]
-        suffix = {"csv": "csv", "sqlite": "sqlite", "pubsub": "ndjson"}[spec["kind"]]
+        suffix = {
+            "csv": "csv",
+            "sqlite": "sqlite",
+            "pubsub": "ndjson",
+            "pipeline": "ndjson",
+        }[spec["kind"]]
         path = self.work / f"{self.label}-{self.number}.{suffix}"
         write_source(path, spec, self.contract["columns"] if columns is None else columns, rows)
         return path
@@ -144,7 +152,7 @@ class Trial:
     def deliver(self, rows, source=None):
         """Run the candidate pipeline against a fixture and track its input."""
         source = source or self.source(rows)
-        self.run_id = run_delivery(self.db, source, self.candidate, self.contract)
+        self.run_id = run_delivery(self.db, source, self.candidate, self.contract, fixture=True)
         self.raw.extend(map(tuple, rows))
 
     def check_result(self, case):
@@ -177,7 +185,7 @@ class Trial:
         """Verify rejection evidence and preservation of the previous publication."""
         previous = self.publication()
         try:
-            self.run_id = run_delivery(self.db, source, self.candidate, self.contract)
+            self.run_id = run_delivery(self.db, source, self.candidate, self.contract, fixture=True)
         except ValueError as exc:
             self.run_id = getattr(exc, "pipeline_run", None)
             diagnostic = getattr(exc, "diagnostic", {})
@@ -255,7 +263,14 @@ class Trial:
                 raise AssertionError(f"crash worker failed: {failure.get('error')}")
             raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: {child.stderr[-600:]}")
         compare(self.publication(), previous, "last refined output after process death")
-        self.run_id = run_delivery(self.db, source, self.candidate, self.contract, delivery_id="recovery-attempt")
+        self.run_id = run_delivery(
+            self.db,
+            source,
+            self.candidate,
+            self.contract,
+            delivery_id="recovery-attempt",
+            fixture=True,
+        )
         self.raw.extend(map(tuple, rows))
         self.check_result(case)
         _, recovered_markers = self.publication()
@@ -275,9 +290,27 @@ def check_stage_handoffs(trial, case):
     batches = case["deliveries"]
     older = batches[0]
     newer_batches = batches[1:] or [older]
-    run_stage(workspace, contract, database, "raw", "older", release, source=trial.source(older))
+    run_stage(
+        workspace,
+        contract,
+        database,
+        "raw",
+        "older",
+        release,
+        source=trial.source(older),
+        fixture=True,
+    )
     for index, rows in enumerate(newer_batches):
-        run_stage(workspace, contract, database, "raw", f"newer-{index}", release, source=trial.source(rows))
+        run_stage(
+            workspace,
+            contract,
+            database,
+            "raw",
+            f"newer-{index}",
+            release,
+            source=trial.source(rows),
+            fixture=True,
+        )
     trusted = run_stage(workspace, contract, database, "trusted", "older", release)
     compare(trusted["row_count"], len(trusted_reference(contract, older)), "trusted reads original raw snapshot")
     for index in range(len(newer_batches)):
@@ -371,7 +404,10 @@ def verify(candidate, contract, seed=None):
                 trial.named_rejection(fixture, baselines[fixture["baseline"]])
                 passed.append(stage)
 
-            case = max(cases, key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}))
+            case = max(
+                cases,
+                key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}),
+            )
             stage = f"{case['name']} / independent stage handoffs and stale retry"
             trial = Trial(work, "handoff", contract, candidate)
             check_stage_handoffs(trial, case)
@@ -384,7 +420,7 @@ def verify(candidate, contract, seed=None):
             passed.append(stage)
 
             stage = f"{case['name']} / malformed input retains publication"
-            batch = next((rows for rows in case["deliveries"] if rows), [])
+            batch: list[list[Any]] = next((rows for rows in case["deliveries"] if rows), [])
             record = batch[0] if batch else None
             bad_source, rules = malformed_source(trial, batch)
             trial.reject(bad_source, rules)
@@ -397,8 +433,15 @@ def verify(candidate, contract, seed=None):
                 conflict_batch = [conflict, *batch[1:]]
                 raw_layer = candidate / "pipelines" / "raw" / contract["id"] / "layer.yaml"
                 early_checks = {check["name"] for check in layer_checks(parse_yaml(raw_layer.read_text()))}
-                rejected_by = trial.reject(trial.source(conflict_batch), {"key_conflict"}, conflict_batch, early_checks)
+                rejected_by = trial.reject(
+                    trial.source(conflict_batch),
+                    {"key_conflict"},
+                    conflict_batch,
+                    early_checks,
+                )
                 passed.append(f"{stage} (rejected by {rejected_by})")
+        stage = "column lineage"
+        lineage = build_lineage(candidate, contract)
     except Exception as exc:
         return {
             "passed": False,
@@ -412,6 +455,7 @@ def verify(candidate, contract, seed=None):
     return {
         "passed": True,
         "seed": seed,
+        "lineage": lineage,
         "checks": passed,
         "failed": None,
         "diagnostics": diagnostics,
@@ -439,6 +483,7 @@ def main():
                 contract,
                 before_commit=lambda: os._exit(CRASH_EXIT),
                 delivery_id="recovery-attempt",
+                fixture=True,
             )
         except Exception as exc:
             print(json.dumps({"error": str(exc), "failed_delivery": getattr(exc, "pipeline_run", None)}))

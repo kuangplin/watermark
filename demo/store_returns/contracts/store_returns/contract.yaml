@@ -1,5 +1,7 @@
 version: 2
 id: store_returns
+tags: [retail, returns]
+governance: { owner: retail-data, criticality: P3 }
 intent: >
   Sum the latest returned units per store and product. A store and return ID identify
   the header, and a stable line number identifies its child. Order corrections by
@@ -17,11 +19,47 @@ columns:
   quantity: BIGINT
   revision: BIGINT
   updated_at: BIGINT
+column_metadata:
+  store:
+    pii_basis: reviewed_non_identifying
+    description: Store location label; it names a facility, not a person.
+  return_id:
+    pii_basis: reviewed_non_identifying
+    description: >
+      Store-scoped synthetic return key. This demo has no customer or receipt lookup.
+      Reclassify as an indirect identifier if the key is linked to customer records.
+  line_no:
+    pii_basis: reviewed_non_identifying
+    description: Stable line number within the return, not a customer identifier.
+  product:
+    pii_basis: reviewed_non_identifying
+    description: Product label for the item returned.
+  quantity:
+    pii_basis: reviewed_non_identifying
+    description: Returned units for the line; zero cancels the line.
+  revision:
+    pii_basis: reviewed_non_identifying
+    description: Correction sequence for the return line.
+  updated_at:
+    pii_basis: reviewed_non_identifying
+    description: >
+      Synthetic correction time in Unix UTC microseconds. Review linkability
+      before using exact times from a real transaction source.
 key: [store, return_id, line_no]
 corrections: { revision: revision, updated_at: updated_at }
 output:
   columns: { store: VARCHAR, product: VARCHAR, total_units: BIGINT }
   key: [store, product]
+  column_metadata:
+    store:
+      pii_basis: reviewed_non_identifying
+      description: Store location in the result group.
+    product:
+      pii_basis: reviewed_non_identifying
+      description: Product label in the result group.
+    total_units:
+      pii_basis: reviewed_non_identifying
+      description: Total returned units by store and product in the synthetic demo.
 cases:
   - name: empty hour before any sales returns
     deliveries: [[]]

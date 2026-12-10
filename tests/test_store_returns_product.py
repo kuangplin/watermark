@@ -13,7 +13,7 @@ DEMO = Path(__file__).resolve().parents[1] / "demo/store_returns"
 class StoreReturnsProductTest(unittest.TestCase):
     """Verify analyst-visible results after source edits and rollback."""
 
-    def test_two_edits_and_rollback(self):
+    def test_two_edits_and_rollback(self) -> None:
         """Capture two committed source revisions while omitting a rolled-back edit from the change feed."""
         self.assertTrue((DEMO / "source.sql").is_file(), "missing store writer schema")
         with TemporaryDirectory() as temp, sqlite3.connect(Path(temp) / "store.sqlite") as db:
@@ -40,7 +40,7 @@ class StoreReturnsProductTest(unittest.TestCase):
                 with self.subTest(statement=statement), self.assertRaises(sqlite3.IntegrityError):
                     db.execute(statement)
 
-    def test_current_lines_remain_valid_for_bootstrap_after_late_replay(self):
+    def test_current_lines_remain_valid_for_bootstrap_after_late_replay(self) -> None:
         """Rebuild from current return lines after an older event is replayed."""
         from demo.store_returns.seed import seed
 
@@ -60,7 +60,7 @@ class StoreReturnsProductTest(unittest.TestCase):
             with sqlite3.connect(source) as db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM return_changes").fetchone(), (2,))
 
-    def test_report_after_omission_cancellation_and_replay(self):
+    def test_report_after_omission_cancellation_and_replay(self) -> None:
         """Compute the published returns report after omitted, canceled and redelivered lines."""
         self.assertTrue(
             (DEMO / "pipelines/trusted/store_returns/transform.sql").is_file(), "missing trusted returns model"

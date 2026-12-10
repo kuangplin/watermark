@@ -1,5 +1,6 @@
 """Invoke the independent local verifier in the approved job bundle."""
 
+from collections.abc import Mapping
 import hashlib
 import shutil
 import subprocess
@@ -11,11 +12,11 @@ from harness.contracts import contract_path, load_contract, modules
 from pipelines.common.product_layout import read_files, workspace_file
 
 
-def check(approved, name, snapshot, env):
+def check(approved: Path, name: str, snapshot: Path, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
     """Construct an isolated verifier workspace from approved definitions and candidate SQL."""
     seed = int.from_bytes(hashlib.sha256(env["PIPE_TRACE_JOB"].encode()).digest()[:4], "big")
 
-    def run(workspace):
+    def run(workspace: Path) -> subprocess.CompletedProcess[str]:
         """Invoke the approved verifier with this job's reproducible seed."""
         return subprocess.run(
             [sys.executable, "-B", "-m", "harness.acceptance", name, str(workspace), "--seed", str(seed)],

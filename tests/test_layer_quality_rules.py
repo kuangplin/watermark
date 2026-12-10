@@ -20,7 +20,7 @@ DEMO = Path(__file__).resolve().parents[1] / "demo/equipment"
 class LayerQualityTests(unittest.TestCase):
     """Check quality failures at the layer that owns the rule."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Install equipment transforms and create a controlled CSV source."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -68,7 +68,7 @@ class LayerQualityTests(unittest.TestCase):
             self.source if stage == "raw" else None,
         )
 
-    def test_snapshot_parity_multiple_rules_and_replay(self):
+    def test_snapshot_parity_multiple_rules_and_replay(self) -> None:
         """Run all declared checks on the delivery snapshot and return identical evidence on replay."""
         self.configure(
             "refined",
@@ -90,7 +90,7 @@ class LayerQualityTests(unittest.TestCase):
         self.assertEqual(result["checks"][-2:], ["upstream_parity", "positive_count"])
         self.assertEqual(self.stage("refined"), result)
 
-    def test_failed_rule_keeps_prior_publication_and_frozen_batch(self):
+    def test_failed_rule_keeps_prior_publication_and_frozen_batch(self) -> None:
         """Retain the previous refined rows and frozen input when a later quality check rejects."""
         self.configure("raw", [("one_record", "SELECT count(*) FROM incoming_equipment HAVING count(*) <> 1")])
         for stage in ("raw", "trusted", "refined"):
@@ -106,7 +106,7 @@ class LayerQualityTests(unittest.TestCase):
             self.assertEqual(con.execute("SELECT * FROM refined_equipment").fetchall(), [("north", 1, 12)])
             self.assertEqual(con.execute("SELECT count(*) FROM watermark_state.stages").fetchone(), (3,))
 
-    def test_optional_values_on_new_release_after_existing_required_table(self):
+    def test_optional_values_on_new_release_after_existing_required_table(self) -> None:
         """Allow nullable output after a verified schema change from required to optional."""
         for stage in ("raw", "trusted", "refined"):
             self.stage(stage)
@@ -121,7 +121,7 @@ class LayerQualityTests(unittest.TestCase):
                 con.execute("SELECT peak_temp FROM refined_equipment WHERE site='south'").fetchone(), (None,)
             )
 
-    def test_required_transformed_null_diagnostic(self):
+    def test_required_transformed_null_diagnostic(self) -> None:
         """Identify the transformed column and count the unexpected null in the failure evidence."""
         self.stage("raw")
         self.stage("trusted")
@@ -130,13 +130,14 @@ class LayerQualityTests(unittest.TestCase):
         )
         with self.assertRaises(QualityError) as raised:
             self.stage("refined")
-        events = read_events(journal_for(self.db), raised.exception.pipeline_run)
+        events = read_events(journal_for(self.db), getattr(raised.exception, "pipeline_run"))
         (failure,) = [e for e in events if e["stage"] == "refined" and e["event"] == "operation_failed"]
         self.assertEqual(
-            (failure["check_name"], failure["field"], failure["actual"]), ("schema_required_peak_temp", "peak_temp", 1)
+            (failure["check_name"], failure["field"], failure["actual"]),
+            ("schema_required_peak_temp", "peak_temp", 1),
         )
 
-    def test_invalid_rule_names_the_check_and_blocks_commit(self):
+    def test_invalid_rule_names_the_check_and_blocks_commit(self) -> None:
         """Identify the offending custom check for a forbidden dependency or invalid column."""
         for query, message in [
             ("SELECT * FROM trusted_equipment", "must read only"),
@@ -149,7 +150,7 @@ class LayerQualityTests(unittest.TestCase):
             with connect(self.db) as con:
                 self.assertEqual(con.execute("SELECT count(*) FROM watermark_state.stages").fetchone(), (0,))
 
-    def test_non_csv_optional_values(self):
+    def test_non_csv_optional_values(self) -> None:
         """Decode optional fields consistently for SQLite snapshots and Pub/Sub records."""
         for kind, payload in [
             ("pubsub", b'{"message_id":"1","data":{"reading_id":"r1","site":"x","temperature":null}}'),

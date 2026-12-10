@@ -1,6 +1,7 @@
 """Bounded source data previews for the local Watermark Console."""
 
 import csv
+from collections.abc import Iterator
 from contextlib import closing
 import io
 import json
@@ -69,20 +70,21 @@ def _sqlite(path, table, preferred):
         )
 
 
-def _text(contents, kind):
+def _text(contents: bytes, kind: str) -> dict[str, object]:
     """Decode a bounded prefix and report whether the preview was truncated."""
     truncated = len(contents) > TEXT_BYTES
     if truncated:
         # A partial final record must never look like a source row.
         contents = contents[:TEXT_BYTES].rsplit(b"\n", 1)[0] if b"\n" in contents[:TEXT_BYTES] else b""
     stream = io.StringIO(contents.decode("utf-8-sig"), newline="")
+    records: Iterator[list[str]]
     if kind == "csv":
         records = csv.reader(stream, strict=True)
         columns = next(records, [])
     else:
         columns = ["Message"]
         records = ([line.rstrip()] for line in stream if line.strip())
-    rows = []
+    rows: list[list[str]] = []
     try:
         for row in records:
             if len(rows) == ROWS:

@@ -73,6 +73,15 @@ Expected output is `[('north', 2, 12), ('south', 1, -1)]`. Ingestion returns the
 
 The verifier certifies a specific snapshot. Direct ingestion reads the current workspace SQL. If you manually edit it, run `check NAME`, `verify NAME`, then an approved build or job to obtain a receipt for your revision before using it for a delivery that requires accepted code.
 
+When the contract reads another product, use the upstream run UUID reported by `runs` or the stage receipt:
+
+```sh
+./pipe --workspace WORKSPACE ingest-upstream DOWNSTREAM DB --upstream-run RUN_UUID
+./pipe --workspace WORKSPACE runs DOWNSTREAM --database DB
+```
+
+A selected trusted layer must have committed; a selected refined layer must have published. The downstream journal records the selected upstream identity. Repeating the same command resumes the same pinned delivery. See [upstream layer contracts](contracts.md#consume-an-upstream-layer) for scope and correction semantics.
+
 ## 4. Locate files and set permissions
 
 | Location | Contents and access |
@@ -118,6 +127,8 @@ The viewer and the database-backed CLI consult the same transaction markers. A m
 
 On an interrupted trace, an unfinished refined stage leaves the outcome uncertain. Supply the original database for reconciliation. If it is inaccessible, report what the last event shows and mark publication unconfirmed. A warning about an unavailable trace journal can coexist with a successful data commit. Where needed, inspect the database from a read-only connection and look up the delivery UUID in `pipeline_publications`.
 
+To inspect column dependencies in the working SQL, run `./pipe --workspace DIR lineage PRODUCT`. Add `--with-upstreams` to include explicitly linked upstream products. This command reads current workspace files, not historical deliveries. Inspect the original verification receipt for the exact candidate that passed. Each map distinguishes value dependencies from fields that decide which rows contribute. Unresolved dependencies are marked unknown.
+
 ## 6. Recover a build
 
 - **Terminal closed or controller stopped.** Look up `status JOB` using the original workspace and state base. For an active job run `resume JOB`. The worker lock allows one worker to advance the state. A blocking `build` also checks for a stopped controller and makes bounded restart attempts.
@@ -143,7 +154,9 @@ Watermark accepts bounded deliveries with an immutable-key policy or an ordered 
 | `create` | `name` (required)<br>`--contract` (required, Path) |
 | `feed-status` | `name` (required)<br>`--database` (required, Path) |
 | `ingest` | `name` (required)<br>`input` (required, Path)<br>`database` (required, Path) |
-| `list` | None |
+| `ingest-upstream` | `name` (required)<br>`database` (required, Path)<br>`--upstream-run` (required) |
+| `lineage` | `name` (required)<br>`--with-upstreams` (default False) |
+| `list` | `--metadata` (default False) |
 | `logs` | `name` (required)<br>`--database` (Path)<br>`--journal` (Path)<br>`--job`<br>`--attempt` (int)<br>`--run`<br>Choose one of --database, --journal, --job |
 | `resume` | `job` (required)<br>`--answer` |
 | `run` | `name` (required)<br>`--budget` (choices 1, 2, 3, 4, 5, default 3, int)<br>`--request` (default approved-contract)<br>`--worker-command` (JSON_ARGV) |

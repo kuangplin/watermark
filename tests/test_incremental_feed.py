@@ -7,13 +7,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from product_fixture import write_product
+from tests.product_fixture import write_product
 
 
 class IncrementalFeedTests(unittest.TestCase):
     """Check outbox interval handling across raw commits and recovery."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create an isolated source outbox and item warehouse fixture."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -48,7 +48,7 @@ class IncrementalFeedTests(unittest.TestCase):
             self.work, self.contract, self.database, delivery, "v1", self.source, feed={"batch_size": 1}
         )
 
-    def test_commit_recovery_and_exact_retry(self):
+    def test_commit_recovery_and_exact_retry(self) -> None:
         """Advance the checkpoint after raw commit and retain the same interval on retry."""
         from pipelines.common import incremental
 
@@ -64,7 +64,7 @@ class IncrementalFeedTests(unittest.TestCase):
         status = incremental.incremental_status(self.database, "items")
         self.assertEqual((status["status"], status["checkpoint"]), ("source_error", 4))
 
-    def test_bootstrap_empty_and_retention_gap(self):
+    def test_bootstrap_empty_and_retention_gap(self) -> None:
         """Bootstrap from current rows, report an empty poll and detect a later retention gap."""
         with closing(sqlite3.connect(self.source)) as db:
             db.executescript(
@@ -80,7 +80,7 @@ class IncrementalFeedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "retention"):
             self.pull("c")
 
-    def test_uncommitted_retry_uses_original_payload_and_blocks_next_pull(self):
+    def test_uncommitted_retry_uses_original_payload_and_blocks_next_pull(self) -> None:
         """Require the pending delivery to consume its original bytes before another pull can begin."""
         from pipelines.common import incremental
         from adapters.duckdb_analytics import connect
@@ -99,7 +99,7 @@ class IncrementalFeedTests(unittest.TestCase):
         self.assertGreaterEqual(first["incremental"]["oldest_pending_seconds"], 0)
         self.assertEqual(self.pull("b")["incremental"]["low"], 1)
 
-    def test_concurrent_pulls_get_disjoint_ranges(self):
+    def test_concurrent_pulls_get_disjoint_ranges(self) -> None:
         """Allocate nonoverlapping source-change intervals to simultaneous raw deliveries."""
         from concurrent.futures import ThreadPoolExecutor
 
@@ -109,7 +109,7 @@ class IncrementalFeedTests(unittest.TestCase):
             sorted((r["incremental"]["low"], r["incremental"]["high"]) for r in receipts), [(0, 1), (1, 4)]
         )
 
-    def test_collision_with_existing_raw_receipt_cannot_advance_checkpoint(self):
+    def test_collision_with_existing_raw_receipt_cannot_advance_checkpoint(self) -> None:
         """Leave the cursor untouched when a mismatched raw receipt already uses the delivery ID."""
         from pipelines.common.product_runtime import run_stage
         from pipelines.common.incremental import incremental_status
@@ -122,7 +122,7 @@ class IncrementalFeedTests(unittest.TestCase):
             self.pull("a")
         self.assertIsNone(incremental_status(self.database, "items")["checkpoint"])
 
-    def test_full_drain_records_incoming_backlog_and_age(self):
+    def test_full_drain_records_incoming_backlog_and_age(self) -> None:
         """Record backlog size and oldest change age before consuming the full interval."""
         from pipelines.common.incremental import run_incremental_raw
 
@@ -133,7 +133,7 @@ class IncrementalFeedTests(unittest.TestCase):
         self.assertEqual((result["delivery_rows"], metrics["backlog_before"], metrics["backlog"]), (2, 2, 0))
         self.assertGreaterEqual(metrics["oldest_pending_before_seconds"], 14399)
 
-    def test_process_death_before_and_after_raw_commit(self):
+    def test_process_death_before_and_after_raw_commit(self) -> None:
         """Recover the same next checkpoint after process loss on either side of raw commit."""
         import json
         import subprocess
@@ -161,7 +161,7 @@ incremental.run_incremental_raw(work, json.loads(sys.argv[2]), work/'warehouse.d
         self.assertEqual(subprocess.run([*args, "after"], check=False).returncode, 78)
         self.assertEqual(self.pull("b")["incremental"]["low"], 1)
 
-    def test_missing_source_column_does_not_become_a_literal(self):
+    def test_missing_source_column_does_not_become_a_literal(self) -> None:
         """Reject a missing source column even if SQLite could interpret its name as text."""
         with closing(sqlite3.connect(self.source)) as db:
             db.executescript("ALTER TABLE return_changes RENAME COLUMN item TO other;")

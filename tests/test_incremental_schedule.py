@@ -11,13 +11,13 @@ from pipelines.common.release import ROOT, capture, materialize
 class IncrementalScheduleTests(unittest.TestCase):
     """Check live versus pinned inputs across scheduled stages."""
 
-    def test_fixed_input_release_requires_input_file(self):
+    def test_fixed_input_release_requires_input_file(self) -> None:
         """Require an input file when capturing an immutable scheduled package."""
         example = ROOT / "demo/equipment"
         with self.assertRaisesRegex(ValueError, "requires an input file"):
             capture(example / "contracts/equipment/contract.yaml", example, None)
 
-    def test_immutable_product_cannot_claim_live_source_binding(self):
+    def test_immutable_product_cannot_claim_live_source_binding(self) -> None:
         """Reject a package that declares live capture for an immutable product."""
         example = ROOT / "demo/equipment"
         manifest, _ = capture(example / "contracts/equipment/contract.yaml", example, example / "input.csv")
@@ -25,7 +25,7 @@ class IncrementalScheduleTests(unittest.TestCase):
         with TemporaryDirectory() as temp, self.assertRaisesRegex(ValueError, "input mode"):
             materialize(Path(temp), package)
 
-    def test_new_hour_reads_changed_source_and_retry_preserves_original_batch(self):
+    def test_new_hour_reads_changed_source_and_retry_preserves_original_batch(self) -> None:
         """Bind retries to frozen source rows and let the next scheduled hour capture fresh changes."""
         import sqlite3
         import duckdb

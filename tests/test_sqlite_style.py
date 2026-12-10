@@ -8,7 +8,7 @@ from pathlib import Path
 class SqliteStyleTests(unittest.TestCase):
     """Verify dialect dispatch and formatting against a live SQLite connection."""
 
-    def test_format_source_preserves_trigger_behavior_and_is_idempotent(self):
+    def test_format_source_preserves_trigger_behavior_and_is_idempotent(self) -> None:
         """A formatted source must still enforce its identity and capture rules."""
         from harness.sqlite_style import format_sqlite
 
@@ -27,7 +27,7 @@ class SqliteStyleTests(unittest.TestCase):
             with self.assertRaisesRegex(sqlite3.IntegrityError, "identity is immutable"):
                 db.execute("UPDATE return_lines SET line_no = 2")
 
-    def test_source_naming_and_format_diagnostics(self):
+    def test_source_naming_and_format_diagnostics(self) -> None:
         """Source paths select SQLite and diagnostics identify the first changed line."""
         from harness.sqlite_style import is_sqlite_source, sqlite_format_issues
 

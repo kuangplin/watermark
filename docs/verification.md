@@ -63,6 +63,8 @@ During a build, the agent initially sees the missing-model receipt. It proposes 
 | Version 2 handoffs | Run two raw deliveries before trusted finishes the first. Complete the newer refined run, then retry the older one. Its original input stays pinned and the newer analyst result survives. | Stage receipt, upstream snapshot and committed delivery. |
 | Recoverability | A child exits immediately before publication commits. A separate reader checks the last visible output and marker. A retry must publish the expected values and one new marker. | Publication transaction, crash run ID and retry receipt. |
 
+Passing verification reports include versioned column lineage for raw, trusted and refined. The artifact records direct value edges and conservative row-control edges, such as filtering, grouping and ranking criteria. It includes a fingerprint of the exact contract and transforms, but no SQL, fixture values or diagnostic text. Read the stage edges in order to trace a refined column back to the source; a declared pipeline source also records the upstream product, layer and same-name columns. Unresolved SQL is marked `unknown`, not dependency-free. This static metadata is not an access control or evidence of which input snapshots a specific delivery actually read.
+
 A passing standalone run verifies the SQL currently visible in the workspace. A passing job receipt additionally binds the verified candidate to the installation decision. Ordinary ingestion runs the runtime schema, key, grain and publication checks. It performs no comparison against a fixed list of expected analyst outputs for arbitrary new input.
 
 ## Choose cases that distinguish the business rule

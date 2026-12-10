@@ -22,6 +22,8 @@ While editing a product, run `./pipe --workspace DIR check NAME` and fix the rep
 
 Only a matching independent verifier receipt establishes acceptance. Surface a `needs_input` question and record an agreed clarification with `resume JOB --answer TEXT`. Changed business meaning calls for a revised agreement, approval and a new job.
 
+Give typed Python functions complete signatures and run `./scripts/check-types` across the checkout.
+
 Before handing off a code change, run `./scripts/format-code` and the relevant product checks. Add purposeful docstrings to Python modules, classes and functions, and a leading comment explaining the intent of each SQL file. Keep these explanations with generated files and proposed worker queries. After formatting, rerun the focused behavior tests.
 
 Keep dependency direction explicit when adding shared modules. Put product-independent rules behind the boundaries in [architecture](docs/architecture.md). Supply infrastructure dependencies at the application entry point. Use `./scripts/format-code` to check the import rules alongside formatting and documentation.

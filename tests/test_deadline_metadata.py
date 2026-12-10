@@ -13,7 +13,7 @@ from pipelines.common.product_layout import read_files
 class DeadlineMetadataTests(unittest.TestCase):
     """Exercise product, layer and source configuration with real equipment metadata."""
 
-    def test_cron_has_a_runnable_boundary(self):
+    def test_cron_has_a_runnable_boundary(self) -> None:
         """Reject malformed fields and expressions that can never produce an interval."""
         path = Path(__file__).resolve().parents[1] / "demo/equipment/contracts/equipment/contract.yaml"
         contract = parse_yaml(path.read_text())
@@ -25,7 +25,7 @@ class DeadlineMetadataTests(unittest.TestCase):
                 contract["schedule"] = {"cron": cron, "timezone": "UTC"}
                 validate(contract)
 
-    def test_product_and_layer_deadlines(self):
+    def test_product_and_layer_deadlines(self) -> None:
         """Accept explicit deadlines, then reject a path that escapes the product inbox."""
         with TemporaryDirectory() as temp:
             work = Path(temp) / "product"

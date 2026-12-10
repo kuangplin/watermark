@@ -47,7 +47,7 @@ run_delivery(db, source, example, read_contract(example / "contracts/equipment/c
 class PublicationStatusTests(unittest.TestCase):
     """Compare viewer and CLI evidence around the warehouse commit boundary."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Commit initial equipment data and isolate the execution journal."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -88,7 +88,7 @@ class PublicationStatusTests(unittest.TestCase):
         self.assertEqual((events[-1]["stage"], events[-1]["event"]), ("refined", "operation_started"))
         return events[-1]["run"]
 
-    def test_crash_before_commit_does_not_confirm_publication(self):
+    def test_crash_before_commit_does_not_confirm_publication(self) -> None:
         """Report no committed publication when the process dies before the warehouse transaction completes."""
         run = self.interrupted("before")
         self.assert_status(run, "unconfirmed", "No committed publication marker observed")
@@ -97,7 +97,7 @@ class PublicationStatusTests(unittest.TestCase):
                 reader.execute("SELECT count(*) FROM refined_equipment WHERE site='west'").fetchone(), (0,)
             )
 
-    def test_crash_after_commit_confirms_publication(self):
+    def test_crash_after_commit_confirms_publication(self) -> None:
         """Confirm a committed warehouse change even if the process dies before its journal update."""
         run = self.interrupted("after")
         self.assert_status(run, "committed", "DuckDB transaction marker")
@@ -106,16 +106,18 @@ class PublicationStatusTests(unittest.TestCase):
                 reader.execute("SELECT peak_temp FROM refined_equipment WHERE site='west'").fetchone(), (24,)
             )
 
-    def test_terminal_rejection_keeps_failed_outcome(self):
+    def test_terminal_rejection_keeps_failed_outcome(self) -> None:
         """Keep a rejected delivery visible as failed when it has no publication marker."""
         self.source.write_text("reading_id,site,temperature\nr1,north,99\n")
         with self.assertRaises(ValueError) as result:
             run_delivery(self.db, self.source, EXAMPLE, self.contract)
         self.assert_status(
-            result.exception.pipeline_run, "not_committed", "Delivery failed without a committed publication marker"
+            getattr(result.exception, "pipeline_run"),
+            "not_committed",
+            "Delivery failed without a committed publication marker",
         )
 
-    def test_unavailable_database_cannot_confirm_journal_claim(self):
+    def test_unavailable_database_cannot_confirm_journal_claim(self) -> None:
         """Return an unconfirmed state when the warehouse cannot corroborate journal evidence."""
         self.db.rename(self.work / "offline.duckdb")
         self.assert_status(self.first, "unconfirmed", "Publication marker unavailable")
@@ -123,20 +125,20 @@ class PublicationStatusTests(unittest.TestCase):
         self.db.write_bytes(b"unreadable DuckDB")
         self.assert_status(self.first, "unconfirmed", "Publication marker unavailable")
 
-    def test_journal_claim_alone_cannot_confirm_missing_marker(self):
+    def test_journal_claim_alone_cannot_confirm_missing_marker(self) -> None:
         """Require a transaction marker before reporting a journal-only success as committed."""
         with connect(self.db) as db:
             db.execute("DELETE FROM pipeline_publications WHERE run_id=?", [self.first])
         self.assert_status(self.first, "unconfirmed", "No committed publication marker observed")
 
-    def test_selected_delivery_outside_latest_page_uses_marker(self):
+    def test_selected_delivery_outside_latest_page_uses_marker(self) -> None:
         """Resolve an older selected run's status directly from its persisted publication marker."""
         run = self.interrupted("after")
         for _ in range(30):
             DeliveryTrace(self.db, self.source, "equipment")
         self.assert_status(run, "committed", "DuckDB transaction marker")
 
-    def test_failure_before_any_marker_table_is_still_a_rejection(self):
+    def test_failure_before_any_marker_table_is_still_a_rejection(self) -> None:
         """Report an early terminal failure even when no publication table exists yet."""
         self.db = self.work / "fresh.duckdb"
         self.viewer = Watermark(self.work, self.db)
@@ -144,5 +146,7 @@ class PublicationStatusTests(unittest.TestCase):
         with self.assertRaises(ValueError) as result:
             run_delivery(self.db, self.source, EXAMPLE, self.contract)
         self.assert_status(
-            result.exception.pipeline_run, "not_committed", "Delivery failed without a committed publication marker"
+            getattr(result.exception, "pipeline_run"),
+            "not_committed",
+            "Delivery failed without a committed publication marker",
         )

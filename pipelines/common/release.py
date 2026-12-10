@@ -38,6 +38,8 @@ def capture(contract_file, model_root, source):
     """Read the exact contract, queries and source that will become a release."""
     contract_text = contract_file.read_bytes().decode()
     contract = parse_contract(contract_text, contract_file.suffix)
+    if contract["source"]["kind"] == "pipeline":
+        raise ValueError("Pipeline inputs are not supported by scheduled release; use ingest-upstream")
     pipeline = identifier(contract["id"])
     declared = f"contracts/{pipeline}/contract.yaml"
     files = read_files(model_root, contract)
@@ -76,6 +78,8 @@ def materialize(workspace, manifest):
     if not isinstance(files, dict) or relative not in files or not all(isinstance(v, str) for v in files.values()):
         raise ValueError("Invalid scheduled product files")
     contract = parse_contract(files[relative], ".yaml")
+    if contract["source"]["kind"] == "pipeline":
+        raise ValueError("Pipeline inputs are not supported by scheduled release; use ingest-upstream")
     if contract["id"] != name:
         raise ValueError("Scheduled product contract differs from its release")
     watch = parse_yaml(files.get(f"pipelines/raw/{name}/layer.yaml", "{}")).get("file_watch")
@@ -249,7 +253,7 @@ def current_releases(data, *, on_invalid=None):
 
 def restore(data, active):
     """Restore verified product DAGs and discard orphaned entries in the generated directory."""
-    expected = set()
+    expected: set[str] = set()
     for dag, manifest in active.items():
         if manifest["version"] != 4:
             continue

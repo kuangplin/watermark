@@ -1,9 +1,12 @@
 """Persist event identities and independently leased destination deliveries."""
 
+from __future__ import annotations
+
 import json
 import sqlite3
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -11,7 +14,7 @@ from .ports import AlertPort
 
 
 @contextmanager
-def connection(data: Path):
+def connection(data: Path) -> Iterator[sqlite3.Connection]:
     """Open the local database and close the handle after each transaction."""
     data.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(data / "alerts.sqlite3", timeout=30)
@@ -22,7 +25,7 @@ def connection(data: Path):
         db.close()
 
 
-def initialize(db):
+def initialize(db: sqlite3.Connection) -> None:
     """Create storage for immutable events, per-route state and the local sink."""
     db.executescript("""
         CREATE TABLE IF NOT EXISTS events(event_key TEXT PRIMARY KEY, payload TEXT NOT NULL);
@@ -66,11 +69,12 @@ def claim(data):
         return key, route, json.loads(payload), attempts, token
 
 
-def deliver(data: Path, destinations: dict[str, AlertPort]) -> dict:
+def deliver(data: Path, destinations: dict[str, AlertPort]) -> dict[str, int]:
     """Process due work with bounded exponential backoff and secret-free errors."""
     with connection(data) as db:
         initialize(db)
     counts = {"delivered": 0, "failed": 0}
+    error: str | None
     while work := claim(data):
         key, route, payload, attempts, token = work
         try:
@@ -87,7 +91,14 @@ def deliver(data: Path, destinations: dict[str, AlertPort]) -> dict:
                 UPDATE deliveries SET delivered=?,due=?,error=?,token=NULL
                 WHERE event_key=? AND route=? AND token=?
             """,
-                (delivered, time.time() + min(3600, 5 * 2 ** min(attempts, 10)), error, key, route, token),
+                (
+                    delivered,
+                    time.time() + min(3600, 5 * 2 ** min(attempts, 10)),
+                    error,
+                    key,
+                    route,
+                    token,
+                ),
             ).rowcount
         counts["failed" if error else "delivered"] += changed
     return counts

@@ -1,6 +1,9 @@
 """Read delivery traces by exact identity and assemble stage executions in journal order."""
 
+from __future__ import annotations
+
 from collections import defaultdict
+from typing import Any
 from contextlib import closing
 import re
 import sqlite3
@@ -74,14 +77,14 @@ def find_airflow_delivery(journal, database, dag_id, dag_run_id):
         return row[0] if row else None
 
 
-def stage_timeline(events, run):
+def stage_timeline(events: list[dict[str, Any]], run: str | None) -> list[dict[str, Any]]:
     """Keep modern execution UUIDs intact, including overlapping and incomplete attempts."""
     events = [event for event in events if event["run"] == run]
     if not events:
         return []
-    groups = defaultdict(list)
-    keyed = {}
-    last = {}
+    groups: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+    keyed: dict[tuple[str, str], dict[str, Any]] = {}
+    last: dict[str, dict[str, Any]] = {}
     intake = None
     for e in events:
         stage = e["stage"]
@@ -117,13 +120,23 @@ def stage_timeline(events, run):
         attempt["events"].append(e)
         if e.get("airflow"):
             attempt["airflow"] = e["airflow"]
-        if kind in ("stage_completed", "layer_committed", "finished", "stage_failed", "failed"):
+        if kind in (
+            "stage_completed",
+            "layer_committed",
+            "finished",
+            "stage_failed",
+            "failed",
+        ):
             failed = kind in ("stage_failed", "failed")
             attempt.update(status="failed" if failed else "completed", ended=e["at"])
             if "duration_ms" in e:
                 attempt["duration_ms"] = e["duration_ms"]
             if failed:
-                evidence = attempt["failure"] or {"rule": None, "expected": None, "actual": None}
+                evidence = attempt["failure"] or {
+                    "rule": None,
+                    "expected": None,
+                    "actual": None,
+                }
                 evidence.update({field: e[field] for field in FAILURE_FACTS if field in e})
                 if evidence["expected"] is None:
                     evidence["expected"] = evidence.get("expected_rows")
@@ -136,6 +149,10 @@ def stage_timeline(events, run):
                     attempt["metrics"][field] = e[field]
     # Preserve stages introduced by other compatible runtimes as well.
     return [
-        dict(stage=stage, status=groups[stage][-1]["status"] if groups[stage] else "pending", attempts=groups[stage])
+        dict(
+            stage=stage,
+            status=groups[stage][-1]["status"] if groups[stage] else "pending",
+            attempts=groups[stage],
+        )
         for stage in dict.fromkeys([*PRODUCT_STAGES, *groups])
     ]

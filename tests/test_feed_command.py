@@ -9,7 +9,7 @@ import cli
 class FeedCommandTests(unittest.TestCase):
     """Check the feed status command against persisted capture evidence."""
 
-    def test_status_returns_the_same_evidence_as_the_capture_journal(self):
+    def test_status_returns_the_same_evidence_as_the_capture_journal(self) -> None:
         """Return the checkpoint and health observations recorded for the selected pipeline."""
         evidence = {"checkpoint": 12, "backlog": 3}
         args = ["pipe", "feed-status", "returns", "--database", "store.duckdb"]

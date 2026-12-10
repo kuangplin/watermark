@@ -15,7 +15,7 @@ from harness.contracts import read_contract
 class FactoryTests(unittest.TestCase):
     """Check installed contracts and CLI behavior across factory operations."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create a temporary workspace, state directory and JSON equipment contract."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -30,7 +30,7 @@ class FactoryTests(unittest.TestCase):
         self.enter_state.start()
         self.addCleanup(self.enter_state.stop)
 
-    def test_registration_is_domain_neutral_idempotent_and_preserves_column_order(self):
+    def test_registration_is_domain_neutral_idempotent_and_preserves_column_order(self) -> None:
         """Allow registering the same agreement twice and protect its declared column sequence."""
         self.assertEqual(names(self.workspace), [])
         register(self.workspace, "equipment", self.path)
@@ -46,7 +46,7 @@ class FactoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Different contract"):
             register(self.workspace, "equipment", self.path)
 
-    def test_registration_refreshes_managed_maps_without_overwriting_author_notes(self):
+    def test_registration_refreshes_managed_maps_without_overwriting_author_notes(self) -> None:
         """Refresh directory and layer tables while keeping the text around each table."""
         register(self.workspace, "equipment", self.path)
         for folder in ("contracts/equipment", "pipelines/raw/equipment"):
@@ -60,7 +60,7 @@ class FactoryTests(unittest.TestCase):
             self.assertTrue(text.endswith("Author conclusion.\n"))
             self.assertEqual(text.count("[notes.txt](notes.txt)"), 1)
 
-    def test_reject_duplicate_json_keys_and_mismatched_pipeline(self):
+    def test_reject_duplicate_json_keys_and_mismatched_pipeline(self) -> None:
         """Leave the workspace empty after a duplicate field or mismatched product identifier."""
         self.path.write_text('{"version":1,"version":2}')
         with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
@@ -70,14 +70,14 @@ class FactoryTests(unittest.TestCase):
             register(self.workspace, "another", self.path)
         self.assertEqual(names(self.workspace), [])
 
-    def test_registration_rejects_an_unsupported_contract_version(self):
+    def test_registration_rejects_an_unsupported_contract_version(self) -> None:
         """Reject unknown contract versions before installing a product."""
         self.path.write_text(json.dumps({**self.contract, "version": 1}))
         with self.assertRaisesRegex(ValueError, "contract version 2"):
             register(self.workspace, "equipment", self.path)
         self.assertEqual(names(self.workspace), [])
 
-    def test_worker_argv_preserves_argument_boundaries(self):
+    def test_worker_argv_preserves_argument_boundaries(self) -> None:
         """Preserve individual worker arguments and reject malformed command vectors."""
         self.assertEqual(worker_command('["a b", "--some-flag", "x y"]'), ["a b", "--some-flag", "x y"])
         for value in ("not json", "{}", "[]", '[""]', "42", '["runner",1]'):

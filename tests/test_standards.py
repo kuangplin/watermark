@@ -13,7 +13,7 @@ from harness.standards import format_duckdb_paths, python_check, sql_check
 class StandardsTests(unittest.TestCase):
     """Check diagnostic locations and isolation from candidate configuration."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create an inventory workspace containing lintable worker SQL."""
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -25,12 +25,12 @@ class StandardsTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text("-- Publish a typed quantity.\nSELECT CAST(1 AS BIGINT) AS quantity\n")
 
-    def test_clean_duckdb_query_and_unrelated_sql_is_out_of_scope(self):
+    def test_clean_duckdb_query_and_unrelated_sql_is_out_of_scope(self) -> None:
         """Accept the declared DuckDB models while ignoring unrelated SQL outside the agreement."""
         (self.root / "scratch.sql").write_text("not a query")
         self.assertEqual(sql_check(self.root, self.contract), [])
 
-    def test_worker_sql_requires_documentation_and_multiline_projection(self):
+    def test_worker_sql_requires_documentation_and_multiline_projection(self) -> None:
         """Require a purpose comment and SQLFluff's multiline projection layout for worker models."""
         path = self.models["trusted_inventory"]
         (self.root / path).write_text("SELECT id, quantity FROM incoming_inventory\n")
@@ -38,7 +38,7 @@ class StandardsTests(unittest.TestCase):
         self.assertIn("SQL_DOC", codes)
         self.assertIn("LT09", codes)
 
-    def test_fix_preserves_the_authored_purpose_and_is_idempotent(self):
+    def test_fix_preserves_the_authored_purpose_and_is_idempotent(self) -> None:
         """Preserve the purpose comment across formatting and leave a second pass byte-identical."""
         name = self.models["trusted_inventory"]
         path = self.root / name
@@ -50,7 +50,7 @@ class StandardsTests(unittest.TestCase):
         self.assertEqual(format_duckdb_paths(self.root, [name]), [])
         self.assertEqual(path.read_text(), expected)
 
-    def test_file_and_inline_ignore_cannot_hide_keyword_violation(self):
+    def test_file_and_inline_ignore_cannot_hide_keyword_violation(self) -> None:
         """Report the exact keyword violation even when product-local ignore directives request suppression."""
         name = self.models["trusted_inventory"]
         (self.root / ".sqlfluff").write_text("[sqlfluff]\nexclude_rules = CP01\n")
@@ -70,7 +70,7 @@ class StandardsTests(unittest.TestCase):
             ],
         )
 
-    def test_placeholder_sql_comment_does_not_document_a_rule(self):
+    def test_placeholder_sql_comment_does_not_document_a_rule(self) -> None:
         """Reject empty, placeholder and suppression-only comments in place of a SQL purpose statement."""
         from harness.standards import sql_documentation_issue
 
@@ -78,14 +78,14 @@ class StandardsTests(unittest.TestCase):
             with self.subTest(header=header):
                 self.assertIsNotNone(sql_documentation_issue("checks.sql", header + "\nSELECT 1;"))
 
-    def test_inline_config_fails_before_linting(self):
+    def test_inline_config_fails_before_linting(self) -> None:
         """Report a forbidden in-file SQLFluff configuration before invoking the linter."""
         name = self.models["refined_inventory"]
         (self.root / name).write_text("-- sqlfluff:rules:AL02\nselect 1\n")
         (result,) = sql_check(self.root, self.contract)
         self.assertEqual((result["code"], result["path"], result["line"]), ("INLINE_CONFIG", name, 1))
 
-    def test_missing_model_and_parse_error_have_distinct_diagnostics(self):
+    def test_missing_model_and_parse_error_have_distinct_diagnostics(self) -> None:
         """Distinguish an absent model file from invalid SQL syntax in a present model."""
         missing = self.models["trusted_inventory"]
         (self.root / missing).unlink()
@@ -95,7 +95,7 @@ class StandardsTests(unittest.TestCase):
         self.assertIn((missing, "MODEL_FILE"), [(d["path"], d["code"]) for d in diagnostics])
         self.assertIn((bad, "PRS"), [(d["path"], d["code"]) for d in diagnostics])
 
-    def test_ruff_reports_only_source_issues_even_with_local_config(self):
+    def test_ruff_reports_only_source_issues_even_with_local_config(self) -> None:
         """Use the fixed Ruff profile and report the repository-relative unused import location."""
         path = self.root / "main.py"
         path.write_text("print(1)\n")
@@ -109,14 +109,14 @@ class StandardsTests(unittest.TestCase):
             ("ruff", "main.py", "F401", 1, 8),
         )
 
-    def test_a_failed_linter_is_an_infrastructure_error(self):
+    def test_a_failed_linter_is_an_infrastructure_error(self) -> None:
         """Surface a linter process failure separately from violations in candidate SQL."""
         failure = subprocess.CompletedProcess([], 1, "", "linter unavailable")
         with patch("harness.standards.subprocess.run", return_value=failure):
             with self.assertRaisesRegex(RuntimeError, "linter unavailable"):
                 sql_check(self.root, self.contract)
 
-    def test_a_partial_report_cannot_pass(self):
+    def test_a_partial_report_cannot_pass(self) -> None:
         """Require the SQL linter to account for every submitted model."""
         partial = subprocess.CompletedProcess([], 0, "[]", "")
         with patch("harness.standards.subprocess.run", return_value=partial):

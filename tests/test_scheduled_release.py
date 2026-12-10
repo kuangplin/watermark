@@ -15,7 +15,7 @@ from pipelines.common.release import CATALOG, ROOT, capture, materialize, publis
 class ScheduledReleaseTests(unittest.TestCase):
     """Exercise release pinning across retries and source changes."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Prepare independent equipment authoring and scheduled data directories."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -31,7 +31,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         """Archive the fixture contract together with the selected input."""
         return capture(self.contract, self.example, self.input)
 
-    def test_manifest_gate_rejects_weak_checks_and_wrong_scheduler(self):
+    def test_manifest_gate_rejects_weak_checks_and_wrong_scheduler(self) -> None:
         """Reject weakened manifest checks and incompatible scheduler settings before publishing a catalog."""
         release, source = self.capture()
         with self.assertRaisesRegex(ValueError, "DAG differs"):
@@ -45,7 +45,7 @@ class ScheduledReleaseTests(unittest.TestCase):
             self.capture()
         self.assertFalse((self.data / CATALOG).exists())
 
-    def test_unsupported_release_version_cannot_be_published_or_materialized(self):
+    def test_unsupported_release_version_cannot_be_published_or_materialized(self) -> None:
         """Refuse unknown package versions before creating a candidate or active release."""
         package, source = self.capture()
         retired = {**json.loads(package), "version": 3}
@@ -56,7 +56,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         self.assertFalse((self.data / CATALOG).exists())
         self.assertFalse((self.data / "candidate").exists())
 
-    def test_corrupt_bound_contract_model_or_input_fails_before_raw_replay(self):
+    def test_corrupt_bound_contract_model_or_input_fails_before_raw_replay(self) -> None:
         """Check frozen contract, model and input integrity before replaying a bound raw stage."""
         release_id = publish(self.data, "equipment_raw", *self.capture())
         run_product(self.data, "equipment", "raw", "scheduled", 1)
@@ -85,7 +85,7 @@ class ScheduledReleaseTests(unittest.TestCase):
         with duckdb.connect(str(self.data / "products/warehouse.duckdb"), read_only=True) as db:
             self.assertEqual(db.execute("SELECT stage FROM watermark_state.stages").fetchall(), [("raw",)])
 
-    def test_incorrect_candidate_cannot_replace_verified_active_release(self):
+    def test_incorrect_candidate_cannot_replace_verified_active_release(self) -> None:
         """Keep the active release when verification fails and reject jobs lacking a verified binding."""
         expected = publish(self.data, "equipment_raw", *self.capture())
         model = self.example / "pipelines/refined/equipment/transform.sql"

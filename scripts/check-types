@@ -1,0 +1,5 @@
+#!/bin/sh
+# Type-check every authored Python file in the repository.
+set -eu
+cd "$(dirname "$0")/.."
+exec "${WATERMARK_PYTHON:-.venv/bin/python}" -m harness.repository_style --types-only

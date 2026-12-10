@@ -10,6 +10,10 @@ The demo store starts with Downtown returns 101 and 102, and Uptown return 101. 
 
 The [contract](contracts/store_returns/contract.yaml) fixes the worked examples and expected rejections. The [manifest](pipelines/manifests/store_returns.yaml) points to each layer's schema, DAG, DDL, query and checks. The raw DAG runs at the start of each Eastern hour. Its captured range includes changes that accumulated during missed hours. A successful trusted commit triggers refined. The refined rule reconciles every reported group to the sum of its winning line quantities, including groups whose total is zero.
 
+## PII classification
+
+The contract describes and classifies all seven input columns and three refined columns. The demo uses synthetic stores, returns, and timestamps and provides no customer or receipt lookup. Its contract reports `contains_pii: false` through `./pipe --workspace demo/store_returns list --metadata`. That classification is for this demo only. Review the return key, precise timestamps and small-group results before adopting the contract with real records.
+
 ## Exercise the store writer
 
 For a disposable standalone source, run the following from the checkout. Seed creates the source once. Repeating it preserves edits and the outbox. For the scheduled demo, the same source lives at `$WATERMARK_DATA/sources/store_returns.sqlite` inside the Airflow environment.

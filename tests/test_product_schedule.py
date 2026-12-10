@@ -16,7 +16,7 @@ from pipelines.common.release import ROOT, capture, digest, materialize, product
 class ProductScheduleTests(unittest.TestCase):
     """Follow one delivery through independent scheduled layer runs."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Copy the equipment product into an isolated scheduling workspace."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -25,7 +25,7 @@ class ProductScheduleTests(unittest.TestCase):
         copytree(ROOT / "demo/equipment", self.example)
         self.data = self.root / "data"
 
-    def test_raw_retry_override_is_installed_from_verified_metadata(self):
+    def test_raw_retry_override_is_installed_from_verified_metadata(self) -> None:
         """Restore the packaged raw retry policy even after an author edits the workspace."""
         from unittest.mock import Mock, patch
         from pipelines.common.release import install_product_dags
@@ -47,7 +47,7 @@ class ProductScheduleTests(unittest.TestCase):
         """Capture the equipment release from the fixture workspace."""
         return capture(self.example / "contracts/equipment/contract.yaml", self.example, self.example / "input.csv")
 
-    def test_product_bundle_rejects_an_untrusted_dag_and_preserves_yaml_comments(self):
+    def test_product_bundle_rejects_an_untrusted_dag_and_preserves_yaml_comments(self) -> None:
         """Reject a modified DAG before promotion and retain annotations in the approved YAML."""
         layer = self.example / "pipelines/raw/equipment/layer.yaml"
         layer.write_text("# midnight schedule\n" + layer.read_text())
@@ -62,7 +62,7 @@ class ProductScheduleTests(unittest.TestCase):
             publish(self.data, "equipment_raw", json.dumps(package).encode(), source)
         self.assertFalse((self.data / "airflow-dags").exists())
 
-    def test_promote_between_stages_restart_and_retry(self):
+    def test_promote_between_stages_restart_and_retry(self) -> None:
         """Carry the original delivery's binding through a promotion, scheduler restart and retry."""
         original = prepare(self.data, self.example)
         token = run_product(self.data, "equipment", "raw", "scheduled-A", 1)
@@ -94,7 +94,7 @@ class ProductScheduleTests(unittest.TestCase):
             )
             self.assertEqual(con.execute("SELECT count(*) FROM watermark_state.stages").fetchone(), (3,))
 
-    def test_orphaned_generated_dag_is_removed_on_restart(self):
+    def test_orphaned_generated_dag_is_removed_on_restart(self) -> None:
         """Remove stale generated DAG files during restart while retaining the active product's three layers."""
         bootstrap(self.data, self.example)
         orphan = self.data / "airflow-dags/unregistered_raw.py"

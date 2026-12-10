@@ -38,6 +38,7 @@ def export_index(root):
     products = set()
     records = git("ls-files", "--stage", "-z").split(b"\0")
     with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as blobs:
+        assert blobs.stdin is not None and blobs.stdout is not None
         try:
             for record in filter(None, records):
                 header, raw_path = record.split(b"\t", 1)
@@ -95,11 +96,13 @@ def check_snapshot(root, products, changed, tool_root):
     sys.path.insert(0, str(root))
     from harness.standards import product_check, python_check
 
-    from harness.repository_style import check_files
+    from harness.repository_style import check_files, type_check
 
     paths = [Path(name) for name in changed]
     policy_files = {
         ".sqlfluff",
+        "mypy.ini",
+        "requirements-typecheck.txt",
         "package-lock.json",
         "package.json",
         "requirements.txt",
@@ -124,10 +127,19 @@ def check_snapshot(root, products, changed, tool_root):
     issues.extend(update_references(root))
     issues.extend(check_maps(root, inventory))
     issues.extend(python_check(root))
+    issues.extend(type_check(root, inventory))
     for workspace, name in products:
         for issue in product_check(root / workspace, name):
             issues.append({**issue, "workspace": workspace, "pipeline": name})
-    print(json.dumps({"pipelines": [str(Path(w) / n) for w, n in products], "diagnostics": issues}, indent=2))
+    print(
+        json.dumps(
+            {
+                "pipelines": [str(Path(w) / n) for w, n in products],
+                "diagnostics": issues,
+            },
+            indent=2,
+        )
+    )
     return int(bool(issues))
 
 

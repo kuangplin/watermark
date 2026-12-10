@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 
-def seed(source: Path):
+def seed(source: Path) -> None:
     """Populate the sample returns database used by the scheduled demo."""
     source = Path(source)
     source.parent.mkdir(parents=True, exist_ok=True)

@@ -1,12 +1,16 @@
 """Operator-selected JSON command adapter for model-generated SQL."""
 
+from __future__ import annotations
+
+from typing import Any
+
 import json
 import shutil
 import subprocess
 from pathlib import Path
 
 
-def resolve(argv):
+def resolve(argv: object) -> list[str]:
     """Validate worker arguments and resolve the executable before launching a job."""
     if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) and "\0" not in arg for arg in argv):
         raise ValueError("Worker command must be a nonempty JSON array of strings")
@@ -19,11 +23,11 @@ def resolve(argv):
 class CommandWorker:
     """Exchange a versioned JSON request and response with an external worker."""
 
-    def __init__(self, argv):
+    def __init__(self, argv: list[str]) -> None:
         """Keep the approved argument vector for subsequent worker calls."""
         self.argv = argv
 
-    def __call__(self, job, context):
+    def __call__(self, job: Path, context: dict[str, Any]) -> dict[str, Any]:
         """Submit generation context to the worker and decode its response."""
         envelope = {"version": 1, "task": "generate_sql", "context": context}
         log = job / "agent.log"

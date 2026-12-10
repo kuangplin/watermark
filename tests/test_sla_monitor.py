@@ -5,16 +5,25 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any, TypedDict
 from unittest.mock import Mock
 
 from pipelines.common import sla_monitor
 from pipelines.common.completion import mark_complete
 
 
+class ReleaseFixture(TypedDict):
+    """Fields used by the scheduler test release."""
+
+    pipeline: str
+    version: int
+    files: dict[str, str]
+
+
 class MonitorTests(unittest.TestCase):
     """Use an isolated database and clock across polls and simulated process restarts."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Declare hourly input and three independent deadline rules."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -26,10 +35,10 @@ class MonitorTests(unittest.TestCase):
             if scope == "raw":
                 contents += "\nschedule: {cron: '0 * * * *', timezone: UTC}"
             files[f"pipelines/{scope}/orders/layer.yaml"] = contents
-        self.active = {"orders_raw": {"pipeline": "orders", "version": 4, "files": files}}
-        self.events = {}
+        self.active: dict[str, ReleaseFixture] = {"orders_raw": {"pipeline": "orders", "version": 4, "files": files}}
+        self.events: dict[str, dict[str, Any]] = {}
 
-    def test_status_pages_bound_history_and_exclude_later_insertions(self):
+    def test_status_pages_bound_history_and_exclude_later_insertions(self) -> None:
         """Walk equal interval keys across pages while a new historical row arrives."""
         with sla_monitor.connect(self.data) as con:
             con.executemany(
@@ -77,7 +86,7 @@ class MonitorTests(unittest.TestCase):
             **kwargs,
         )
 
-    def test_corrupt_catalog_receipt_preserves_healthy_monitoring(self):
+    def test_corrupt_catalog_receipt_preserves_healthy_monitoring(self) -> None:
         """Skip only the corrupt package while strict catalog readers still report its failure."""
         import json
         import sqlite3
@@ -103,7 +112,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("broken_raw", " ".join(captured.output))
         self.assertEqual({row["product"] for row in sla_monitor.status(self.data)}, {"orders"})
 
-    def test_invalid_pinned_file_policy_does_not_block_neighbors(self):
+    def test_invalid_pinned_file_policy_does_not_block_neighbors(self) -> None:
         """Keep monitoring healthy intervals when a previously enrolled file policy is malformed."""
         self.poll(0)
         from contextlib import closing
@@ -119,7 +128,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("legacy", " ".join(captured.output))
         self.assertEqual({event["product"] for event in self.events.values()}, {"orders"})
 
-    def test_invalid_historical_release_does_not_hide_healthy_deadlines(self):
+    def test_invalid_historical_release_does_not_hide_healthy_deadlines(self) -> None:
         """Enroll a healthy product even when an earlier active release cannot be parsed."""
         self.active = {
             "broken_raw": {"version": 4, "pipeline": "broken", "files": {}},
@@ -130,7 +139,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("broken_raw", " ".join(captured.output))
         self.assertEqual({event["product"] for event in self.events.values()}, {"orders"})
 
-    def test_restart_recovers_missed_intervals_and_commits(self):
+    def test_restart_recovers_missed_intervals_and_commits(self) -> None:
         """Detect a stalled trusted handoff, then retain both breach and recovery evidence."""
         self.poll(0)
         mark_complete(self.data, "orders", self.end, "raw", now=self.end)
@@ -157,7 +166,7 @@ class MonitorTests(unittest.TestCase):
             ["late", "recovered"],
         )
 
-    def test_late_completion_before_first_poll_and_event_retry(self):
+    def test_late_completion_before_first_poll_and_event_retry(self) -> None:
         """A delayed poll still observes a breach and retries durable publication."""
         mark_complete(
             self.data,
@@ -173,7 +182,7 @@ class MonitorTests(unittest.TestCase):
         product = [e["state"] for e in self.events.values() if e["scope"] == "product"]
         self.assertEqual(sorted(product), ["late", "recovered"])
 
-    def test_file_cutoff_and_recovery(self):
+    def test_file_cutoff_and_recovery(self) -> None:
         """An absent file alerts at the exact cutoff and wait mode recovers once."""
         from pipelines.common.file_watch import arrival_time
 
@@ -199,7 +208,7 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(row["state"], "failed")
         self.assertIsNone(row["completed_at"])
 
-    def test_boundaries_use_local_time_and_preserve_both_repeated_hours(self):
+    def test_boundaries_use_local_time_and_preserve_both_repeated_hours(self) -> None:
         """Daily deadlines follow the local clock and hourly schedules survive folds."""
         schedule = {"cron": "0 8 * * *", "timezone": "America/New_York"}
         before = datetime(2026, 3, 7, 13, tzinfo=timezone.utc)
