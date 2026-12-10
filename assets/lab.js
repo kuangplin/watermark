@@ -1,0 +1,162 @@
+/* Read-only observation panes. Each refresh opens short-lived database connections. */
+(() => {
+  const byId = id => document.getElementById(id);
+  const initial = new URLSearchParams(location.search);
+  let table = initial.get('table') || '', offset = 0, run = initial.get('run') || '', build = '', pending = false, generation = 0;
+  const signatures = new Map();
+
+  async function query(endpoint, params = {}) {
+    const response = await fetch('/api/' + endpoint + '?' + new URLSearchParams(params), {cache: 'no-store'});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Unable to read local data');
+    return data;
+  }
+
+  function changed(key, value) {
+    const signature = JSON.stringify(value);
+    if (signatures.get(key) === signature) return false;
+    signatures.set(key, signature);
+    return true;
+  }
+
+  function dropdown(id, choices, value) {
+    const select = byId(id);
+    if (changed(id, choices)) select.replaceChildren(...choices.map(([key, title]) => new Option(title, key)));
+    select.value = value;
+  }
+
+  function entry(time, title, detail, style = '') {
+    const row = document.createElement('div');
+    row.className = 'entry ' + style;
+    if (time) {
+      const when = document.createElement('time');
+      when.textContent = new Date(time).toLocaleTimeString();
+      when.title = time;
+      row.append(when);
+    }
+    const action = document.createElement('span'); action.className = 'action'; action.textContent = title; row.append(action);
+    if (detail) {
+      const more = document.createElement('small');
+      more.textContent = detail;
+      row.append(more);
+    }
+    return row;
+  }
+
+  function renderDatabase(data) {
+    table = data.table || '';
+    byId('db-name').textContent = data.database;
+    dropdown('tables', data.tables.map(t => [t, t]), table);
+    byId('previous').disabled = offset === 0;
+    byId('next').disabled = !data.more;
+    byId('range').textContent = data.rows.length ? (offset + 1) + '–' + (offset + data.rows.length) : '';
+    if (!changed('data', data)) return;
+    const pane = byId('data');
+    if (!table) { pane.textContent = data.message; return; }
+    const grid = document.createElement('table');
+    grid.setAttribute('aria-label', table);
+    const header = grid.createTHead().insertRow();
+    for (const name of data.columns) {
+      const th = document.createElement('th'); th.textContent = name; header.append(th);
+    }
+    const body = grid.createTBody();
+    for (const values of data.rows) {
+      const row = body.insertRow();
+      for (const value of values) {
+        const cell = row.insertCell();
+        cell.textContent = value === null ? 'NULL' : String(value);
+        cell.title = cell.textContent;
+      }
+    }
+    pane.replaceChildren(grid);
+    if (!data.rows.length) pane.append('No rows.');
+  }
+
+  function renderEvent(e) {
+    const names = {plan:'Validate model dependencies', land:'Retain source payload', raw:'Append typed raw rows',
+      trusted:'Build trusted facts', refined:'Build refined output', publish:'Publish analytical rows'};
+    const stage = names[e.stage] || e.stage;
+    const titles = {started:'Delivery received', stage_started:stage + ' · started',
+      stage_completed:stage + ' · completed', stage_failed:stage + ' · failed',
+      finished:'Delivery finished', failed:'Delivery failed'};
+    const hidden = new Set(['run','stage','at','event','model_revision','pipeline','job','attempt','database']);
+    const details = Object.entries(e).filter(([k,v]) => !hidden.has(k) && v !== null)
+      .map(([k,v]) => k.replaceAll('_',' ') + ' ' + v).join(' · ');
+    return entry(e.at, titles[e.event] || e.event, details,
+      e.event.includes('failed') ? 'error' : e.event === 'finished' ? 'success' : '');
+  }
+
+  function renderDeliveries(data) {
+    const choices = [['','Follow latest delivery'], ...data.runs.map(r => [r.run,
+      (r.pipeline || 'Pipeline') + ' · ' + r.source + ' · ' + new Date(r.started).toLocaleString()])];
+    dropdown('runs', choices, run);
+    const active = data.runs.find(r => r.run === data.run);
+    byId('log-state').textContent = active ? active.publication : '';
+    byId('log-state').dataset.state = active ? active.publication : '';
+    const pane = byId('activity');
+    if (!changed('activity', ['deliveries',data])) return;
+    if (!data.events.length) { pane.textContent = 'No recorded delivery events.'; return; }
+    pane.replaceChildren(...data.events.slice().reverse().map(renderEvent));
+  }
+
+  function renderBuilds(items) {
+    dropdown('runs', [['','Follow latest job'], ...items.map(j => [j.id,(j.pipeline || 'Pipeline') + ' · ' +
+      j.status + ' · ' + j.id.slice(0,8)])], build);
+    const job = build ? items.find(j => j.id === build) : items[0];
+    byId('log-state').textContent = job ? job.status : '';
+    byId('log-state').dataset.state = job ? job.status : '';
+    if (!changed('activity', ['builds',job])) return;
+    const pane = byId('activity');
+    if (!job) { pane.textContent = 'No build jobs recorded for this workspace.'; return; }
+    const rows = [];
+    if (job.installed) rows.push(entry(null, 'Accepted SQL installed', job.pipeline, 'success'));
+    if (job.detail) rows.push(entry(null, job.status, job.detail));
+    for (const receipt of job.receipts.slice().reverse()) {
+      rows.push(entry(null, 'Verification attempt ' + receipt.attempt + (receipt.passed ? ' passed' : ' failed'),
+        receipt.passed ? receipt.checks.join(' · ') : [receipt.failed,...receipt.missing].join(' · '),
+        receipt.passed ? 'success' : 'error'));
+    }
+    rows.push(entry(null, 'Controller job', job.attempts + ' coding turn(s) · ' + job.id));
+    pane.replaceChildren(...rows);
+  }
+
+  async function refresh(force = false) {
+    if (pending && !force) return;
+    const ticket = ++generation;
+    pending = true;
+    const delivery = byId('route').value === 'deliveries';
+    byId('run-label').textContent = delivery ? 'Delivery' : 'Job';
+    async function update(endpoint, params, render, pane) {
+      try {
+        const result = await query(endpoint, params);
+        if (ticket === generation) render(result);
+      } catch (err) {
+        if (ticket === generation) {
+          signatures.delete(pane);
+          byId(pane).textContent = err.message + ' · Retrying on refresh.';
+        }
+      }
+    }
+    await Promise.all([
+      update('database', {table,offset}, renderDatabase, 'data'),
+      delivery ? update('deliveries', {run}, renderDeliveries, 'activity') :
+        update('builds', {}, renderBuilds, 'activity')
+    ]);
+    if (ticket === generation) {
+      pending = false;
+      byId('sync-status').textContent = 'Polled ' + new Date().toLocaleTimeString();
+    }
+  }
+
+  byId('refresh').onclick = () => { entries.clear(); start(); refresh(true); };
+  byId('tables').onchange = e => { table = e.target.value; offset = 0; refresh(true); };
+  byId('previous').onclick = () => { offset = Math.max(0,offset - 40); refresh(true); };
+  byId('next').onclick = () => { offset += 40; refresh(true); };
+  byId('route').onchange = () => refresh(true);
+  byId('runs').onchange = e => {
+    if (byId('route').value === 'deliveries') run = e.target.value; else build = e.target.value;
+    refresh(true);
+  };
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+})();

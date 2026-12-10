@@ -6,6 +6,8 @@ A build installs SQL in a workspace. An ingestion executes that workspace's curr
 
 Run the following from the repository root with a POSIX shell and Python 3 with venv support. The controller uses POSIX file locks. The local launcher selects the checkout's own `.venv/bin/python`.
 
+Use a Python interpreter compatible with the pinned DuckDB package. The tested Mac setup uses Python 3.9.6 for the factory. If the terminal defaults to Python 3.15, use `/usr/bin/python3 -m venv .venv` on this Mac for the first line below. DuckDB 1.3.2 has no prebuilt Python 3.15 wheel for Apple Silicon.
+
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt

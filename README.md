@@ -6,6 +6,8 @@ Build a local DuckDB pipeline from a source contract and worked examples. A new 
 
 From the repository root, install the Python dependencies and make a fresh workspace. The default coding worker uses a signed-in `codex` CLI on `PATH` and sends the approved contract, examples, candidate SQL and failure details to its model service. You can select another [coding worker](docs/worker.md) at launch. Ingestion and independent verification run locally.
 
+Use a Python interpreter compatible with the pinned DuckDB package. The tested Mac setup uses Python 3.9.6 for the factory. If the terminal defaults to Python 3.15, use `/usr/bin/python3 -m venv .venv` on this Mac for the first line below. DuckDB 1.3.2 has no prebuilt Python 3.15 wheel for Apple Silicon.
+
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
@@ -74,4 +76,12 @@ Codex is the default adapter. Both `build` and `run` also accept a local executa
 
 ## Browse the source
 
-From the repository root, run `python3 -m http.server --bind 127.0.0.1 58173` and open `http://127.0.0.1:58173/repo-explorer.html`. Open `docs/` in the project tree to read the rendered Markdown guides. Select a Python or SQL file to see its current source from the checkout.
+Start the read-only lab viewer from the checkout with the workspace and DuckDB file used for ingestion.
+
+```sh
+.venv/bin/python viewer.py --workspace "$work" --database "$db"
+```
+
+Open the printed localhost address. The left pane browses the current factory source and the chosen workspace's contracts and installed SQL. Markdown opens as a formatted document. Select a table in the upper-right DuckDB pane to page through its rows. The lower-right activity pane follows deliveries or coding jobs. Select a specific run to hold that selection while new events arrive. Data and activity refresh every four seconds while the tab is visible. Use Refresh to reload the source tree and selected file too.
+
+The viewer opens brief read-only connections. A database in use by a writer can temporarily be unavailable. The delivery journal defaults to the SQLite companion file next to the database. Pass `--journal FILE` for a custom location, and use the same `PIPE_STATE_DIR` as the build to see its jobs and receipts. The viewer binds to loopback and its table browser reads up to 40 rows per page.

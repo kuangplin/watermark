@@ -1,0 +1,180 @@
+"""Serve the local source explorer, bounded DuckDB previews and run evidence."""
+import argparse
+from contextlib import closing
+from functools import partial
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+from pathlib import Path
+import sqlite3
+from urllib.parse import parse_qs, urlsplit
+
+import duckdb
+
+from controller import jobs
+from harness.telemetry import journal_for, read_events, summaries
+
+ROOT = Path(__file__).resolve().parent
+DIRECTORIES = {".agents", "adapters", "contracts", "controller", "docs", "examples",
+               "factory_core", "harness", "pipelines", "tests"}
+ROOT_FILES = {"AGENTS.md", "README.md", "cli.py", "viewer.py", "pipe", "requirements.txt", ".sqlfluff"}
+SUFFIXES = {".py", ".md", ".sql", ".json", ".csv", ".ndjson", ".yaml", ".toml"}
+PAGE_SIZE = 40
+
+
+class Lab:
+    def __init__(self, workspace, database, journal=None):
+        self.workspace = workspace.resolve()
+        self.database = database.resolve()
+        self.journal = journal or journal_for(self.database)
+        self.state = jobs.directory(self.workspace)
+
+    def source(self, name):
+        parts = Path(name).parts
+        if not parts or name.startswith("/") or ".." in parts:
+            raise ValueError("Unknown repository path")
+        if name not in ROOT_FILES and (
+            parts[0] not in DIRECTORIES or
+            any(p.startswith(".") or p == "__pycache__" for p in parts[1:])
+        ):
+            raise ValueError("Unknown repository path")
+        base = self.workspace if parts[0] in {"contracts", "pipelines"} else ROOT
+        path = base / name
+        if path.resolve() != path or not path.exists():
+            raise ValueError("Repository path is unavailable")
+        if path.is_file() and name not in ROOT_FILES and path.suffix not in SUFFIXES:
+            raise ValueError("Unsupported source file")
+        return path
+
+    def tree(self, name):
+        candidates = sorted(p.name for p in self.source(name).iterdir()) if name else sorted(DIRECTORIES | ROOT_FILES)
+        result = []
+        for item in candidates:
+            child = f"{name}/{item}" if name else item
+            try:
+                path = self.source(child)
+            except ValueError:
+                continue
+            result.append({"path": child, "folder": path.is_dir()})
+        return sorted(result, key=lambda p: (not p["folder"], p["path"]))
+
+    def tables(self, table, offset):
+        if offset < 0 or offset > 2147483647:
+            raise ValueError("Invalid row offset")
+        result = dict(database=self.database.name, tables=[], table=None, columns=[], rows=[], offset=offset)
+        if not self.database.is_file():
+            return dict(result, message="Waiting for the first publication in this database.")
+        with duckdb.connect(str(self.database), read_only=True, config={"enable_external_access": "false"}) as con:
+            con.begin()
+            tables = [r[0] for r in con.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='main' "
+                "AND table_type='BASE TABLE' ORDER BY table_name").fetchall()]
+            if not tables:
+                return dict(result, message="No tables in the main schema.")
+            if not table:
+                table = next((t for t in tables if t.startswith("published_")), tables[0])
+            if table not in tables:
+                raise ValueError("Unknown table")
+            ident = '"' + table.replace('"', '""') + '"'
+            cur = con.execute(f"SELECT * FROM main.{ident} LIMIT ? OFFSET ?", [PAGE_SIZE + 1, offset])
+            cols = [c[0] for c in cur.description]
+            rows = cur.fetchall()
+            return dict(result, tables=tables, table=table, columns=cols, more=len(rows) > PAGE_SIZE,
+                        rows=[[f"[{len(v)} bytes]" if isinstance(v, bytes) else v for v in row]
+                              for row in rows[:PAGE_SIZE]])
+
+    def deliveries(self, run):
+        latest = read_events(self.journal, limit=30)
+        runs = summaries(latest)
+        active = run or (runs[0]["run"] if runs else None)
+        events = [e for e in latest if e["run"] == active]
+        if run and not events:
+            events = read_events(self.journal, run=run)
+            runs.extend(summaries(events))
+        return dict(runs=runs, run=active, events=events)
+
+    def builds(self):
+        path = self.state / "jobs.sqlite"
+        if not path.is_file():
+            return []
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("SELECT id,pipeline,status,attempts,installed,detail FROM jobs ORDER BY rowid DESC LIMIT 12")
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["receipts"] = []
+                for i in range(row["attempts"] + 1):
+                    receipt = self.state / row["id"] / f"receipt-{i}.json"
+                    if receipt.is_file():
+                        r = json.loads(receipt.read_text())
+                        item["receipts"].append(dict(attempt=i, passed=r["passed"], failed=r.get("failed"),
+                                                     checks=r["checks"], missing=r.get("missing_modules", [])))
+                item["detail"] = item["detail"][:500] if item["status"] in {"blocked", "needs_input"} else ""
+                result.append(item)
+            return result
+
+
+class Handler(BaseHTTPRequestHandler):
+    def __init__(self, *args, lab, **kwargs):
+        self.lab = lab
+        super().__init__(*args, **kwargs)
+
+    def send_content(self, content, mime, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def send_json(self, value, status=200):
+        self.send_content(json.dumps(value, default=str, allow_nan=False).encode(), "application/json", status)
+
+    def do_GET(self):
+        if self.headers.get("Host", "").split(":")[0] not in {"localhost", "127.0.0.1"}:
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        path = query.get("path", [""])[0]
+        try:
+            if url.path == "/api/tree":
+                self.send_json(self.lab.tree(path))
+            elif url.path == "/api/source":
+                self.send_content(self.lab.source(path).read_bytes(), "text/plain; charset=utf-8")
+            elif url.path == "/api/database":
+                self.send_json(self.lab.tables(query.get("table", [""])[0], int(query.get("offset", ["0"])[0])))
+            elif url.path == "/api/deliveries":
+                self.send_json(self.lab.deliveries(query.get("run", [""])[0]))
+            elif url.path == "/api/builds":
+                self.send_json(self.lab.builds())
+            elif url.path in {"/", "/repo-explorer.html", "/assets/markdown-it/markdown-it.umd.min.js",
+                              "/assets/lab.js", "/assets/lab.css"}:
+                asset = ROOT / (url.path.lstrip("/") or "repo-explorer.html")
+                self.send_content(asset.read_bytes(), mimetypes.guess_type(asset.name)[0] or "text/plain")
+            else:
+                self.send_error(HTTPStatus.NOT_FOUND)
+        except (OSError, sqlite3.Error, duckdb.Error) as exc:
+            self.send_json({"error": f"Local data unavailable: {exc}"}, 503)
+        except (ValueError, KeyError) as exc:
+            self.send_json({"error": str(exc)}, 400)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", required=True, type=Path)
+    parser.add_argument("--workspace", default=ROOT, type=Path)
+    parser.add_argument("--journal", type=Path)
+    parser.add_argument("--port", type=int, default=58173)
+    args = parser.parse_args()
+    lab = Lab(args.workspace, args.database, args.journal)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, lab=lab)) as server:
+        print(f"Pipeline lab: http://127.0.0.1:{server.server_port}/repo-explorer.html", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
