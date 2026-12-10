@@ -1,20 +1,15 @@
-# Operating the local pipeline factory
+# Local pipeline factory
 
-People and agents use the same `./pipe` CLI. Begin with `./pipe --workspace DIR list` to see what exists. Use the same workspace on subsequent commands. A fresh workspace has zero pipelines. `examples/golden/` holds optional sample contracts.
+People and agents share `./pipe`. Begin with `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. Worked contracts live under `examples/golden/`.
 
 | Task | Start here |
 |---|---|
-| Turn a source sample and a reporting question into an agreement | [Pipeline intake](.agents/skills/pipeline-intake/SKILL.md) |
-| Build from an approved contract | `./pipe --workspace DIR build NAME --contract FILE`. Keep the returned job ID and check its receipt. |
-| Diagnose a job, failing check or delivery | [Pipeline diagnostics](.agents/skills/pipeline-diagnostics/SKILL.md) |
-| Run the walkthrough or test the factory | [README](README.md) |
+| Agree on a new source or change business meaning | [Pipeline intake](.agents/skills/pipeline-intake/SKILL.md), then the [contract format](docs/contracts.md) and [source semantics](docs/sources.md) as needed. |
+| Build an approved contract | `./pipe --workspace DIR build NAME --contract FILE`. Retain the job ID and follow through to a receipt and application. The [runbook](docs/operations.md) covers background jobs and recovery. |
+| Explain a failed check, rejected delivery or unknown publication | Follow [Pipeline diagnostics](.agents/skills/pipeline-diagnostics/SKILL.md) for the original route. Use [verification](docs/verification.md) for receipt interpretation. |
+| Change a source, warehouse, execution rule or worker | Read the corresponding boundary in [architecture](docs/architecture.md) or the [worker protocol](docs/worker.md). |
+| Install, test or walk through the equipment example | [README](README.md) |
 
-## Where changes belong
+Keep approved contracts in `contracts/NAME/contract.json`. The factory owns raw capture and typed rows. Group the three editable queries under `pipelines/{trusted,refined,publish}/NAME.sql`. Each reads its immediate predecessor.
 
-- `contracts/NAME/contract.json` records the approved business rules in the workspace. Read the [contract format](docs/contracts.md) when authoring one.
-- Raw capture and typed rows are factory-owned. The editable SQL lives under `pipelines/trusted/`, `pipelines/refined/` and `pipelines/publish/` in the workspace, with one `NAME.sql` per layer. Each query reads its immediate predecessor.
-- `adapters/` captures and decodes local inputs. `harness/` executes the layers, verifies candidates and records delivery evidence. `controller/` manages durable jobs, model turns, snapshots and receipts. `cli.py` exposes these operations through `./pipe`.
-
-During an authorized build, the conversation agent launches the job and follows it through verification and application. Only an independent verifier receipt for that candidate establishes acceptance. A `needs_input` status carries the question to ask. Record the owner's answer with `resume JOB --answer TEXT` when it clarifies the approved agreement. A changed business rule needs a revised agreement, approval and a new job.
-
-`factory_core/execution.py` defines the source, warehouse and trace ports. It owns the delivery sequence. The local composition in `harness/pipeline.py` supplies the concrete implementations. For a different coding runner, select the [worker adapter](docs/worker.md) when launching the job. New pipeline SQL and contracts do not select providers.
+Only a matching independent verifier receipt establishes acceptance. Surface a `needs_input` question and record an agreed clarification with `resume JOB --answer TEXT`. Changed business meaning calls for a revised agreement, approval and a new job.

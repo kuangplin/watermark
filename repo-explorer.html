@@ -1,6 +1,16 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pipeline factory · Repository source</title><style>
 *{box-sizing:border-box}body{margin:0;background:#1e1f22;color:#dfe1e5;font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif}header,.head,.tab,footer{background:#2b2d30;border-bottom:1px solid #404247}header{height:48px;display:flex;align-items:center;gap:13px;padding:0 18px}.logo{font:bold 13px monospace;background:#252034;color:#e3c5ff;border:1px solid #946cea;padding:4px 6px;border-radius:5px}.dim,footer{color:#adb1bb}main{display:grid;grid-template-columns:clamp(230px,32vw,390px) minmax(0,1fr);height:calc(100dvh - 78px)}aside{background:#26282c;border-right:1px solid #43454c;overflow:auto}.head,.tab{padding:11px 18px;font-weight:600;position:sticky;top:0}.tree{padding:8px 7px 20px}.row{display:block;width:100%;border:0;border-radius:4px;background:none;color:inherit;text-align:left;font:inherit;white-space:nowrap;line-height:29px;cursor:pointer}.row:hover{background:#34363c}.row.sel{background:#324b74;color:white}.glyph{color:#9abced;margin-right:7px;font:14px monospace}.caret{display:inline-block;width:14px;color:#afb5c1}section{min-width:0;overflow:auto}.tab{font:14px monospace;box-shadow:inset 0 -2px #638ee8}.editor{overflow:auto;padding:18px 12px 32px;min-height:40vh}.line{display:flex;white-space:pre;font:14px/1.85 "IBM Plex Mono",Menlo,monospace;color:#c2d4e8}.ln{user-select:none;min-width:36px;color:#7c828d;text-align:right;margin-right:18px}.key{color:#e9a475}.doc{padding:17px 24px;max-width:78ch}h2{font-size:20px;margin:3px 0 8px}.doc p{margin:0;color:#c3c7ce}footer{height:30px;padding:4px 15px;font:12px/20px Menlo,monospace;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}button:focus-visible{outline:2px solid #81a6ff}@media(max-width:650px){main{grid-template-columns:1fr;grid-template-rows:minmax(160px,34%) 1fr}aside{border-bottom:1px solid #555}.editor{min-height:120px}.row{line-height:26px}.doc{padding:12px 14px}.tab,.head{padding:6px 12px}}
-</style><header><b class="logo">PL</b><b>Pipeline factory</b><span class="dim">/ &nbsp; Repository source</span></header><main><aside><div class="head">Project</div><nav class="tree" aria-label="Project files"></nav></aside><section><div class="tab"></div><div class="editor"></div><div class="head">Documentation</div><div class="doc"><h2></h2><p></p></div></section></main><footer></footer><script>
+
+.markdown{max-width:82ch;margin:0 auto;padding:4px 20px 36px;color:#e0e2e6;line-height:1.65;overflow-wrap:anywhere}
+.markdown h1,.markdown h2,.markdown h3{line-height:1.25;color:#f2f3f5;margin:1.4em 0 .55em}
+.markdown h1:first-child{margin-top:.4em}.markdown h1{font-size:1.85rem}.markdown h2{font-size:1.35rem}
+.markdown p,.markdown ul,.markdown ol{margin:.7em 0}.markdown li+li{margin-top:.2em}
+.markdown a{color:#90bfff}.markdown code{background:#30343a;border-radius:3px;padding:.1em .28em;font: .91em Menlo,monospace}
+.markdown pre{background:#191b1f;border:1px solid #3b4047;border-radius:6px;overflow:auto;padding:12px 15px;line-height:1.55}
+.markdown pre code{background:none;padding:0;white-space:pre}.markdown table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}
+.markdown th,.markdown td{border:1px solid #464950;padding:7px 11px;vertical-align:top;text-align:left}.markdown th{background:#2c2f34}
+.markdown blockquote{margin:1em 0;padding-left:1em;border-left:3px solid #7297c5}.markdown img{max-width:100%}
+</style><header><b class="logo">PL</b><b>Pipeline factory</b><span class="dim">/ &nbsp; Repository source</span></header><main><aside><div class="head">Project</div><nav class="tree" aria-label="Project files"></nav></aside><section><div class="tab"></div><div class="editor"></div><div class="head">Documentation</div><div class="doc"><h2></h2><p></p></div></section></main><footer></footer><script src="assets/markdown-it/markdown-it.umd.min.js"></script><script>
 const rootFolders = new Set(['.agents', 'adapters', 'contracts', 'controller', 'docs', 'examples', 'factory_core', 'harness', 'pipelines', 'tests']);
 const rootFiles = new Set(['AGENTS.md', 'README.md', 'cli.py', 'pipe', 'requirements.txt', '.sqlfluff']);
 const notes = {
@@ -70,6 +80,40 @@ function tree() {
   add('', 0);
 }
 
+const markdown = window.markdownit({html: false});
+const baseURL = new URL('./', location.href);
+function renderMarkdown(content, path) {
+  const article = document.createElement('article');
+  article.className = 'markdown';
+  // Repo skills use YAML headers for discovery; their reading view starts at the title.
+  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  article.innerHTML = markdown.render(body);
+  const usedIds = new Set();
+  for (const heading of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+    const slug = heading.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, '-');
+    let id = slug;
+    for (let n = 1; usedIds.has(id); n++) id = slug + '-' + n;
+    usedIds.add(id); heading.id = id;
+  }
+  const docURL = new URL(path, baseURL);
+  for (const image of article.querySelectorAll('img[src]')) image.src = new URL(image.getAttribute('src'), docURL);
+  for (const link of article.querySelectorAll('a[href]')) {
+    const target = new URL(link.getAttribute('href'), docURL);
+    const relative = target.pathname.slice(baseURL.pathname.length);
+    const top = relative.split('/')[0];
+    if (target.origin === baseURL.origin && target.pathname.startsWith(baseURL.pathname) &&
+        (rootFolders.has(top) || rootFiles.has(top))) {
+      const view = new URL('repo-explorer.html', baseURL);
+      view.searchParams.set('file', relative);
+      view.hash = target.hash;
+      link.href = view.href;
+    } else {
+      link.href = target.href;
+    }
+  }
+  return article;
+}
+
 async function openPath(path) {
   const ticket = ++revision;
   selected = path;
@@ -83,6 +127,11 @@ async function openPath(path) {
   try {
     const content = folders.has(path) ? (await list(path)).map(p => leaf(p) + (folders.has(p) ? '/' : '')).join('\n') : await getText(path);
     if (ticket !== revision) return;
+    if (path.toLowerCase().endsWith('.md')) {
+      editor.replaceChildren(renderMarkdown(content, path));
+      element('section').scrollTop = 0;
+      if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    } else {
     const lines = document.createDocumentFragment();
     content.split('\n').forEach((line, index) => {
       const row = document.createElement('div'), number = document.createElement('span');
@@ -90,6 +139,8 @@ async function openPath(path) {
       row.append(number, line); lines.append(row);
     });
     editor.replaceChildren(lines);
+    element('section').scrollTop = 0;
+    }
     history.replaceState(null, '', '?file=' + encodeURIComponent(path));
     tree();
   } catch (error) { if (ticket === revision) editor.textContent = error.message; }

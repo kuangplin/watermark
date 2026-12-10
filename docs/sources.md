@@ -1,0 +1,63 @@
+# Local source adapters
+
+A delivery is one file or one consistent table snapshot submitted through `ingest`. An input record is one fact inside that delivery. The contract key establishes which records across deliveries refer to the same fact. The generated SQL sees typed columns in declaration order across all three adapters.
+
+| Source | What to pass to ingest | What lands before decoding | Source-specific behavior |
+|---|---|---|---|
+| CSV | UTF-8 file with a named header | Original bytes | Supports a UTF-8 BOM, quoted fields and reordered headers. A missing, extra or repeated header fails the shape check. A header-only file is an empty delivery. |
+| SQLite | A local SQLite database and an ordinary table named in the contract | A logical snapshot of the selected table | Opens a read-only transaction and reads every row. A database path, table name, snapshot and source key have distinct meanings. Missing tables and views cannot be captured as table deliveries. |
+| Simulated Pub/Sub | UTF-8 NDJSON with one envelope per line | Original bytes | Each envelope has a nonempty string message ID and a data object. Transport retries can have a different message ID for the same business fact. There is no network broker, acknowledgement or subscription cursor. |
+
+A captured delivery goes into `landed_<id>`. Once decoding and type checks succeed, the entire batch appends to `raw_<id>`; a bad row rolls back that raw batch. Trusted identity and publication checks happen afterward. A typed event that conflicts with the same immutable key can be retained in raw while the last successful publication remains visible. After a conflict, further retries against that history still encounter the conflict.
+
+## Try each source with the same business rule
+
+The [equipment CSV](../examples/golden/equipment/input.csv) contains two north readings of 12 °C and one south reading of −1 °C. The two north readings have distinct IDs. The [approved contract](../examples/golden/equipment/contract.json) defines the same result regardless of source encoding. The snippet below creates equivalent SQLite and simulated Pub/Sub inputs and selects the corresponding adapter in two copies of the contract. Run from the factory checkout.
+
+```sh
+work=$(mktemp -d)
+.venv/bin/python - "$work" <<'PY'
+import csv
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+folder = Path(sys.argv[1])
+example = Path("examples/golden/equipment")
+contract = json.loads((example / "contract.json").read_text())
+with (example / "input.csv").open(newline="") as stream:
+    readings = list(csv.DictReader(stream))
+for reading in readings:
+    reading["temperature"] = int(reading["temperature"])
+
+with sqlite3.connect(folder / "observations.sqlite") as database:
+    database.execute("CREATE TABLE readings (reading_id TEXT, site TEXT, temperature INTEGER)")
+    database.executemany(
+        "INSERT INTO readings VALUES (:reading_id, :site, :temperature)", readings
+    )
+
+with (folder / "messages.ndjson").open("w") as stream:
+    for number, reading in enumerate(readings, 1):
+        envelope = {"message_id": str(number), "data": reading}
+        print(json.dumps(envelope), file=stream)
+
+for kind in ("sqlite", "pubsub"):
+    source = {"kind": kind}
+    if kind == "sqlite":
+        source["table"] = "readings"
+    (folder / (kind + ".json")).write_text(json.dumps(dict(contract, source=source)))
+PY
+./pipe --workspace "$work/snapshot" build equipment --contract "$work/sqlite.json"
+./pipe --workspace "$work/snapshot" ingest equipment "$work/observations.sqlite" "$work/snapshot.duckdb"
+./pipe --workspace "$work/messages" build equipment --contract "$work/pubsub.json"
+./pipe --workspace "$work/messages" ingest equipment "$work/messages.ndjson" "$work/messages.duckdb"
+```
+
+Each published table should contain north with two readings and peak 12, and south with one reading and peak −1. Ingest the same source again. Raw grows by three rows and the published values stay the same. Use different workspaces when trying different approved contracts under the same ID. The [operations guide](operations.md) explains how to read the stage counts.
+
+## Types, ordering and capacity
+
+Case fixtures use native JSON types. Input adapters also recognize signed base-10 integers, canonical ISO dates and true/false or 1/0 as supported by the shared decoder. VARCHAR preserves whitespace and empty strings. Every field must be present. SQLite NULL and JSON null fail the required type check.
+
+The factory captures a complete delivery in memory. It inserts typed rows in batches of 1,024 within one raw transaction. Derived stages rebuild from accumulated raw history. This makes small local replays simple to audit. Select a chunking, retention and conflict-resolution policy before extending the factory to large or mutable sources. The [architecture guide](architecture.md) identifies the reader, warehouse and verification changes for a new source type.

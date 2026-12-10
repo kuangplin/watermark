@@ -4,7 +4,7 @@ Build a local DuckDB pipeline from a source contract and worked examples. A new 
 
 ## Build and use the equipment example
 
-From the repository root, install the Python dependencies and make a fresh workspace. Building transformations uses a signed-in `codex` CLI on `PATH`. The controller sends the approved contract, examples, candidate SQL and failure details to that service. Ingestion and independent verification run locally.
+From the repository root, install the Python dependencies and make a fresh workspace. The default coding worker uses a signed-in `codex` CLI on `PATH` and sends the approved contract, examples, candidate SQL and failure details to its model service. You can select another [coding worker](docs/worker.md) at launch. Ingestion and independent verification run locally.
 
 ```sh
 python3 -m venv .venv
@@ -55,12 +55,23 @@ The budget counts model turns. Apply after `status` reports `accepted`. A `needs
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-`check` runs static checks, including Ruff for Python and SQLFluff for SQL. `verify` exercises the contract with disposable data. It compares outputs with the approved examples, repeats and reorders deliveries, and interrupts a publication before retrying. A passing job receipt identifies the exact candidate that `apply` can install. To investigate an unexpected output, use the job ID for a build, the journal path for a standalone verifier run, or the target database and delivery ID for ingestion. The [diagnostics skill](.agents/skills/pipeline-diagnostics/SKILL.md) lists the commands and explains how to confirm whether a delivery committed. The [repository map](AGENTS.md) locates the code and layer files.
+`check` runs static checks, including Ruff for Python and SQLFluff for SQL. `verify` exercises the contract with disposable data. It compares outputs with the approved examples, repeats and reorders deliveries, and interrupts a publication before retrying. A passing job receipt identifies the exact candidate that `apply` can install. To investigate an unexpected output, use the job ID for a build, the journal path for a standalone verifier run, or the target database and delivery ID for ingestion. The [diagnostics skill](.agents/skills/pipeline-diagnostics/SKILL.md) lists the commands and explains how to confirm whether a delivery committed. The [repository map](AGENTS.md) directs agents to the relevant workflow.
 
 ## Choose a coding runner
 
 Codex is the default adapter. Both `build` and `run` also accept a local executable that implements the [worker protocol](docs/worker.md). For example, pass `--worker-command '["/opt/pipeline/bin/team-worker","--profile","local"]'` when launching a job. The controller records the selection and uses it on resume. Every provider submits SQL proposals to the same local verifier.
 
+## Documentation by task
+
+| I want to… | Guide |
+|---|---|
+| Define grain, keys, units and worked output examples | [Contract authoring](docs/contracts.md) |
+| Prepare a CSV file, SQLite snapshot or simulated Pub/Sub delivery | [Local source formats and replay behavior](docs/sources.md) |
+| Install from a clean checkout, follow a job, diagnose data or recover an interrupted application | [Operations runbook](docs/operations.md) |
+| Understand the acceptance cases, seed, evidence and receipt limits | [Verification guide](docs/verification.md) |
+| Trace a transaction or implement a new reader, warehouse or trace sink | [Architecture and extension walkthrough](docs/architecture.md) |
+| Connect another model or local executable | [Worker protocol](docs/worker.md) |
+
 ## Browse the source
 
-From the repository root, run `python3 -m http.server --bind 127.0.0.1 58173` and open `http://127.0.0.1:58173/repo-explorer.html`. Selecting a file reads its current contents from the checkout.
+From the repository root, run `python3 -m http.server --bind 127.0.0.1 58173` and open `http://127.0.0.1:58173/repo-explorer.html`. Open `docs/` in the project tree to read the rendered Markdown guides. Select a Python or SQL file to see its current source from the checkout.
