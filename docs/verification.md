@@ -93,4 +93,6 @@ After each change, walk the affected user workflow against its current guide. Co
 | Contract mapping objects, required and optional field names, and supported column types | Literal `mapping` declarations and `TYPES` in `harness/contracts.py` | [Contracts](contracts.md#contract-field-reference) |
 | Launcher variables and defaults | Top-level shell assignments of the form `name=${WATERMARK_NAME:-default}` in `watermark` | [Setup](setup.md#launcher-environment-defaults) |
 
+The [reference generator](../harness/documentation_impact.py) reads the selected `cli.py` from source and calls `parser()` without dispatching a command. This picks up even a single-digit change to a default made immediately after the last check.
+
 For `DOC_INTERFACE_DRIFT`, run `.venv/bin/python -m harness.documentation_impact --write`, inspect the resulting tables, edit any affected instructions, then stage the guide alongside its source and rerun the gate. Refreshing changes only the marked sections. Reviewers assess business meaning, examples, UI behavior, conditional runtime configuration and operational consequences that these declarations cannot express.

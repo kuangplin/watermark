@@ -2,6 +2,8 @@
 
 The factory has two execution paths. The **build path** turns an approved contract into an accepted SQL revision and installs it in a workspace. The **delivery path** reads a particular input and updates a particular database using that workspace. Both paths call the same delivery implementation. During acceptance, the verifier controls the inputs and disposable databases. During ingestion, the operator supplies them.
 
+[Follow one equipment reading](walkthrough.md) through the Python calls, SQL tables and logs.
+
 ## Python dependency boundaries
 
 The static import gate checks the dependency direction of authored Python in production packages, example products and tooling. An `ARCH_IMPORT` finding identifies the source role, imported module and source line. The checker reads the files supplied by the caller, so a staged check examines the index snapshot. It follows ordinary Python imports, including relative imports and imports inside functions. Subprocess commands, dynamically constructed imports and runtime database behavior require separate checks.

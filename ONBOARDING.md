@@ -2,6 +2,8 @@
 
 Watermark helps you build data pipelines with a coding agent. You describe the report someone needs, work through examples with the agent, and approve a plan. The agent can write SQL. Watermark runs that SQL against examples with known answers before you put it to work on real data.
 
+[Follow one equipment reading](docs/walkthrough.md) through the Python calls, SQL tables and logs.
+
 ## Find your way around the console
 
 ![Watermark console with repository source at upper left, source and DuckDB inspectors at upper right, Airflow at lower left, and activity logs at lower right.](docs/watermark-console.png)

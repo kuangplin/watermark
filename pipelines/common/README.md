@@ -2,6 +2,8 @@
 
 Follow a scheduled delivery from [DAG construction](product_dags.py) to [release and input binding](release.py), then [layer execution](product_runtime.py). For an incremental SQLite source, raw capture passes through [the checkpoint reader](incremental.py).
 
+[Follow one equipment reading](../../docs/walkthrough.md) through the Python calls, SQL tables and logs.
+
 ## Run tests from the checkout root
 
 | What to exercise | Command | Entry point |
@@ -13,8 +15,8 @@ Follow a scheduled delivery from [DAG construction](product_dags.py) to [release
 ## What runs a data quality check during delivery?
 
 1. In a scheduled run, the task built by [`make_dag()`](product_dags.py) launches [`run_product()`](release.py) for one layer. Local ingestion enters through [`run_delivery()`](../../harness/pipeline.py). Both reach [`run_stage()`](product_runtime.py).
-2. Inside the layer transaction, `compile_stage_sql()` reads the schema, the base `checks.sql` and the named `custom_checks` in the layer YAML. `_execute()` runs the transform and checks the proposed output.
-3. In `_execute()`, find **`for label, query in checks`**. DuckDB counts the rows returned by each rule, starting with the base check. Zero passes. A violation records the rule and count, raises a quality error, and rolls back the layer. A successful layer commits after the checks pass.
+2. Before the layer transaction, `compile_stage_sql()` reads the schema, the base `checks.sql` and the named `custom_checks` in the layer YAML. `_execute()` runs the transform and checks the proposed output.
+3. In `_run_layer_checks()`, find **`for label, query in checks`**. DuckDB counts the rows returned by each rule, starting with the base check. Zero passes. A violation records the rule and count, raises a quality error, and rolls back the layer. A successful layer commits after the checks pass.
 
 For a worked example, compare the [returns layer configuration](../../demo/store_returns/pipelines/refined/store_returns/layer.yaml), [base field and key checks](../../demo/store_returns/pipelines/refined/store_returns/checks.sql), and [returned-unit reconciliation](../../demo/store_returns/pipelines/refined/store_returns/checks/reconcile_returned_units.sql).
 

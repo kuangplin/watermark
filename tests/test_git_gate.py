@@ -146,7 +146,10 @@ def product_check(root, name):
         self.command("git", "commit", "-qm", "document interfaces")
         for name, before, after in [("cli.py", "default=3", "default=4"), ("harness/contracts.py", "'id'", "'name'")]:
             path = self.root / name
+            # Same-size edits within one second can leave cached Python bytecode looking fresh.
+            timestamp = path.stat().st_mtime_ns
             path.write_text(path.read_text().replace(before, after))
+            os.utime(path, ns=(timestamp, timestamp))
         self.command("git", "add", "cli.py", "harness/contracts.py")
         diagnostics = self.report(ok=False)["diagnostics"]
         self.assertEqual({item["path"] for item in diagnostics}, {"docs/operations.md", "docs/contracts.md"})

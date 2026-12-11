@@ -2,6 +2,8 @@
 
 Contract validation, static checks, acceptance scenarios and run evidence.
 
+[Follow one equipment reading](../docs/walkthrough.md) through the Python calls, SQL tables and logs.
+
 ## Directory map
 
 | Entry | Purpose |
@@ -14,7 +16,7 @@ Contract validation, static checks, acceptance scenarios and run evidence.
 | [contracts.py](contracts.py) | Approved pipeline contracts and their versioned SQL module paths. |
 | [lineage.py](lineage.py) | Generate revision-bound column value and row-control lineage without SQL or data literals. |
 | [metadata.py](metadata.py) | Read declarative pipeline metadata without constructing Python objects or expanding aliases. |
-| [pipeline.py](pipeline.py) | Composition root for local deliveries. |
+| [pipeline.py](pipeline.py) | Run raw, trusted and refined in order for ingestion and acceptance tests. |
 | [repository_style.py](repository_style.py) | Check and format authored repository files using the same paths in Git and the working tree. |
 | [sqlite_style.py](sqlite_style.py) | Format source schemas with the SQLite dialect, including STRICT tables and triggers. |
 | [standards.py](standards.py) | Run the pinned local linters and return stable, source-relative diagnostics. |

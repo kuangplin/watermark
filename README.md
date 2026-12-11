@@ -1,8 +1,12 @@
 # Watermark
 
-Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files.
+Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files. A product can also read a specific upstream snapshot with `ingest-upstream`.
 
-New here? Start with the [human onboarding guide](ONBOARDING.md) to follow one delivery and learn where to make changes.
+**Reading the code?** [Follow one equipment reading](docs/walkthrough.md) from CSV to a published report. Run the example twice, introduce a conflicting value and see exactly where Watermark stops.
+
+- **Build** asks whether proposed SQL produces the answers the owner approved. Start at [start_build](cli.py).
+- **Ingest** runs the workspace SQL on one input. Start at [run_delivery](harness/pipeline.py) to see all three stages together.
+- **Using the console?** Start with the [illustrated onboarding guide](ONBOARDING.md).
 
 ## Start Watermark from a fresh clone
 
