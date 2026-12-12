@@ -54,18 +54,14 @@ def observation(data, name, interval_end, watch, now, contents):
         raise ValueError("Expected a final filename inside the product inbox")
     path = data / "inbox" / identifier(name) / basename
     key = (name, end.isoformat())
-    with (
-        closing(sqlite3.connect(data / "file-arrivals.sqlite", timeout=30)) as con,
-        con,
-    ):
+    with closing(sqlite3.connect(data / "file-arrivals.sqlite", timeout=30)) as con, con:
         con.execute("""CREATE TABLE IF NOT EXISTS arrivals(
             product TEXT, interval_end TEXT, observed_at TEXT, input BLOB,
             PRIMARY KEY(product,interval_end))""")
         con.execute("BEGIN IMMEDIATE")
         column = "input" if contents else "observed_at"
         row = con.execute(
-            f"SELECT observed_at,{column} FROM arrivals WHERE product=? AND interval_end=?",
-            key,
+            f"SELECT observed_at,{column} FROM arrivals WHERE product=? AND interval_end=?", key
         ).fetchone()
         if row:
             return row

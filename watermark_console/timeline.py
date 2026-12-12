@@ -120,23 +120,13 @@ def stage_timeline(events: list[dict[str, Any]], run: str | None) -> list[dict[s
         attempt["events"].append(e)
         if e.get("airflow"):
             attempt["airflow"] = e["airflow"]
-        if kind in (
-            "stage_completed",
-            "layer_committed",
-            "finished",
-            "stage_failed",
-            "failed",
-        ):
+        if kind in ("stage_completed", "layer_committed", "finished", "stage_failed", "failed"):
             failed = kind in ("stage_failed", "failed")
             attempt.update(status="failed" if failed else "completed", ended=e["at"])
             if "duration_ms" in e:
                 attempt["duration_ms"] = e["duration_ms"]
             if failed:
-                evidence = attempt["failure"] or {
-                    "rule": None,
-                    "expected": None,
-                    "actual": None,
-                }
+                evidence = attempt["failure"] or {"rule": None, "expected": None, "actual": None}
                 evidence.update({field: e[field] for field in FAILURE_FACTS if field in e})
                 if evidence["expected"] is None:
                     evidence["expected"] = evidence.get("expected_rows")
@@ -149,10 +139,6 @@ def stage_timeline(events: list[dict[str, Any]], run: str | None) -> list[dict[s
                     attempt["metrics"][field] = e[field]
     # Preserve stages introduced by other compatible runtimes as well.
     return [
-        dict(
-            stage=stage,
-            status=groups[stage][-1]["status"] if groups[stage] else "pending",
-            attempts=groups[stage],
-        )
+        dict(stage=stage, status=groups[stage][-1]["status"] if groups[stage] else "pending", attempts=groups[stage])
         for stage in dict.fromkeys([*PRODUCT_STAGES, *groups])
     ]

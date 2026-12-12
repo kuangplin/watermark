@@ -9,9 +9,13 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
+import duckdb
+
 from adapters.sqlite_snapshot import capture
+from adapters.publication import visible_report
 from adapters.duckdb_analytics import connect, quote
 from pipelines.common.product_runtime import run_stage
+from pipelines.common.records import report_digest, typed_row
 
 
 def _now():
@@ -28,19 +32,80 @@ def _ledger(database):
             product TEXT, delivery TEXT, release_id TEXT, source TEXT,
             info TEXT NOT NULL, payload BLOB NOT NULL, acknowledged INTEGER DEFAULT 0,
             PRIMARY KEY(product,delivery));
+        CREATE TABLE IF NOT EXISTS confirmations (
+            product TEXT, delivery TEXT, run_id TEXT, release_id TEXT, observed_at TEXT NOT NULL,
+            PRIMARY KEY(product,delivery,run_id,release_id));
         CREATE TABLE IF NOT EXISTS health (product TEXT PRIMARY KEY, info TEXT NOT NULL);
     """)
     return db
 
 
+def confirm_report(database, product, receipt, observed):
+    """Keep the first successful read of a delivery, even after a task retry."""
+    key = (product, receipt["delivery"], receipt["run"], receipt["release_id"])
+    with closing(_ledger(database)) as db, db:
+        db.execute("INSERT OR IGNORE INTO confirmations VALUES (?,?,?,?,?)", (*key, observed.isoformat()))
+        row = db.execute(
+            """SELECT observed_at FROM confirmations
+            WHERE product=? AND delivery=? AND run_id=? AND release_id=?""",
+            key,
+        ).fetchone()
+        return datetime.fromisoformat(row[0])
+
+
 def incremental_status(database, product):
-    """Last observed poll health and last acknowledged source cursor."""
+    """Show the last poll, the actual publication and its first successful read separately."""
     ledger = Path(str(database) + ".incremental.sqlite")
+    empty = {"status": "never_polled", "checkpoint": None}
     if not ledger.exists():
-        return {"status": "never_polled", "checkpoint": None}
+        return empty
     with closing(sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         row = db.execute("SELECT info FROM health WHERE product=?", (product,)).fetchone()
-        return json.loads(row[0]) if row else {"status": "never_polled", "checkpoint": None}
+        if not row:
+            return empty
+        info = json.loads(row[0])
+        info.update(published_checkpoint=None, confirmed_checkpoint=None, report_status="pending")
+        if info["status"] == "source_error":
+            info["report_status"] = "source_error"
+        if not Path(database).is_file():
+            return dict(info, report_status="unavailable")
+        try:
+            with connect(database, read_only=True) as reader:
+                report = visible_report(reader, product)
+        except (OSError, ValueError, duckdb.Error):
+            return dict(info, report_status="unavailable")
+        if not report or "coverage" not in report:
+            return info
+        coverage = report["coverage"]
+        info.update(published_checkpoint=coverage["high"], published_delivery=report["delivery"])
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='confirmations'").fetchone():
+            return info
+        confirmation = db.execute(
+            """SELECT observed_at FROM confirmations
+            WHERE product=? AND delivery=? AND run_id=? AND release_id=?""",
+            (product, report["delivery"], report["run"], report["release_id"]),
+        ).fetchone()
+        if confirmation:
+            observed = datetime.fromisoformat(confirmation[0])
+            elapsed = observed - datetime.fromisoformat(coverage["observed_at"])
+            recorded = coverage.get("oldest_change_recorded_at")
+            if recorded:
+                info["oldest_change_to_read_seconds"] = (observed - datetime.fromisoformat(recorded)).total_seconds()
+            info.update(
+                confirmed_checkpoint=coverage["high"],
+                confirmed_delivery=report["delivery"],
+                confirmed_release=report["release_id"],
+                confirmed_run=report["run"],
+                confirmed_at=confirmation[0],
+                capture_to_read_seconds=elapsed.total_seconds(),
+            )
+            if (
+                info["status"] in ("captured", "empty")
+                and report["delivery"] == info["delivery"]
+                and info["backlog"] == 0
+            ):
+                info["report_status"] = "confirmed"
+        return info
 
 
 def _health(db, product, info):
@@ -76,6 +141,26 @@ def _raw_committed(database, product, delivery, release_id, digest):
                 [product, delivery, release_id, digest],
             ).fetchone()
         )
+
+
+def _source_control(reader, control, columns):
+    """Fingerprint independent producer totals in the same snapshot as the outbox."""
+    fields = ", ".join(map(quote, columns))
+    relation = quote(control["relation"])
+    partition = list(columns).index(control["partition"])
+    missing = set(control["required"])
+
+    def expected():
+        """Normalize SQLite values to the contracted output types."""
+        for i, row in enumerate(reader.execute(f"SELECT {fields} FROM {relation}"), 1):
+            values = typed_row(dict(zip(columns, row)), columns, i, optional=columns)
+            missing.discard(values[partition])
+            yield values
+
+    digest = report_digest(expected())
+    if missing:
+        raise ValueError(f"Source control missing {len(missing)} required partition(s)")
+    return digest
 
 
 def _freeze(source, contract, spec, low, batch_path):
@@ -114,6 +199,10 @@ def _freeze(source, contract, spec, low, batch_path):
                 (start, start, limit),
             ).fetchone()[0]
         )
+        control = spec.get("source_control")
+        if control and high != observed:
+            raise ValueError("Current source totals require a full outbox drain")
+        expected = _source_control(reader, control, contract["output"]["columns"]) if control else None
         rows = (
             reader.execute(f"SELECT {source_columns} FROM {current} AS src")
             if bootstrap
@@ -127,6 +216,11 @@ def _freeze(source, contract, spec, low, batch_path):
             batch.execute(f"CREATE TABLE {table} ({columns})")
             values = ",".join("?" for _ in contract["columns"])
             count = batch.executemany(f"INSERT INTO {table} VALUES ({values})", rows).rowcount
+        oldest = reader.execute(
+            f"SELECT strftime('%Y-%m-%dT%H:%M:%f+00:00',min({committed})) FROM {changes} AS src "
+            f"WHERE {cursor}>? AND {cursor}<=?",
+            (start, high),
+        ).fetchone()[0]
         backlog_sql = (
             f"SELECT count(*), max(0,(julianday('now')-julianday(min({committed})))*86400) "
             f"FROM {changes} AS src WHERE {cursor}>?"
@@ -136,6 +230,7 @@ def _freeze(source, contract, spec, low, batch_path):
     digest = hashlib.sha256(capture(batch_path, contract["source"]["table"])).hexdigest()
     return dict(
         payload_sha256=digest,
+        expected_report_sha256=expected,
         low=start,
         high=high,
         observed_high=observed,
@@ -144,6 +239,7 @@ def _freeze(source, contract, spec, low, batch_path):
         rows=count,
         backlog=backlog,
         oldest_pending_seconds=age,
+        oldest_change_recorded_at=None if bootstrap else oldest,
         backlog_before=backlog_before,
         oldest_pending_before_seconds=age_before,
         observed_at=_now(),
@@ -214,7 +310,9 @@ def run_incremental_raw(workspace, contract, database, delivery, release_id, sou
                         (product, delivery, release_id, str(source), json.dumps(info), path.read_bytes()),
                     )
                     _health(db, product, dict(info, checkpoint=low, status="pending_raw", delivery=delivery))
-            result = run_stage(workspace, contract, database, "raw", delivery, release_id, path, airflow=airflow)
+            result = run_stage(
+                workspace, contract, database, "raw", delivery, release_id, path, airflow=airflow, coverage=info
+            )
             if not binding or not binding["acknowledged"]:
                 if not _raw_committed(database, product, delivery, release_id, info["payload_sha256"]):
                     raise ValueError("Frozen input differs from raw receipt in target warehouse")

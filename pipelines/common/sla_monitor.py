@@ -87,13 +87,7 @@ def enroll(con, manifest, now):
             deadline = end + timedelta(seconds=policy["deadline_seconds"])
             con.execute(
                 "INSERT OR IGNORE INTO expectations(product,interval_end,scope,deadline,watch) VALUES (?,?,?,?,?)",
-                (
-                    name,
-                    end.isoformat(),
-                    scope,
-                    deadline.isoformat(),
-                    json.dumps(policy) if scope == "file" else None,
-                ),
+                (name, end.isoformat(), scope, deadline.isoformat(), json.dumps(policy) if scope == "file" else None),
             )
         con.execute("INSERT OR REPLACE INTO cursors VALUES (?,?)", (name, end.isoformat()))
         following = boundary(schedule, end, True)
@@ -113,8 +107,7 @@ def transition(con, row, state, completed, detail):
         event = {k: row[k] for k in ("product", "interval_end", "scope", "deadline")}
         event.update(state=state, completed_at=completed, detail=detail)
         con.execute(
-            "INSERT OR IGNORE INTO notifications VALUES (?,?)",
-            ("sla/" + "/".join((*key, state)), json.dumps(event)),
+            "INSERT OR IGNORE INTO notifications VALUES (?,?)", ("sla/" + "/".join((*key, state)), json.dumps(event))
         )
 
 
@@ -131,28 +124,16 @@ def reconcile(con, data, row, now, observe):
         except OSError as exc:
             detail = f"Input storage inaccessible: {exc}"
     else:
-        stage = "refined" if scope == "product" else scope
-        commits = dict(
-            con.execute(
-                "SELECT scope,at FROM commits WHERE product=? AND interval_end=?",
-                (name, end),
-            )
-        )
-        completed = commits.get(stage)
-        previous = {"raw": None, "trusted": "raw", "refined": "trusted"}[stage]
-        detail = f"Waiting for {stage} commit"
+        commits = dict(con.execute("SELECT scope,at FROM commits WHERE product=? AND interval_end=?", (name, end)))
+        completed = commits.get(scope)
+        previous = {"raw": None, "trusted": "raw", "refined": "trusted", "product": "refined"}[scope]
+        detail = "Waiting for confirmed report read" if scope == "product" else f"Waiting for {scope} commit"
         if previous and previous in commits:
             detail += f" after {previous} committed"
     deadline = instant(row["deadline"])
     if completed and instant(completed) <= deadline:
         if row["state"] == "late":
-            transition(
-                con,
-                row,
-                "recovered",
-                completed,
-                "On-time completion confirmed after alert",
-            )
+            transition(con, row, "recovered", completed, "On-time completion confirmed after alert")
         else:
             transition(con, row, "on_time", completed, "Deadline met")
         return
@@ -186,8 +167,7 @@ def tick(data, now=None, active=None, *, publish=None, observe=None):
     now = instant(now or datetime.now(UTC))
     if active is None:
         active = current_releases(
-            data,
-            on_invalid=lambda dag, exc: logging.error("Invalid active release %s: %s", dag, exc),
+            data, on_invalid=lambda dag, exc: logging.error("Invalid active release %s: %s", dag, exc)
         )
     if publish is None:
         from watermark_alerts import publish
@@ -217,15 +197,7 @@ def status_page(data, *, product="", state="open", scope="", limit=40, cursor=""
     """Read one newest-first page, keeping subsequent inserts outside its cursor traversal."""
     if not 1 <= limit <= 200:
         raise ValueError("SLA page size must be between 1 and 200")
-    if state not in {
-        "recent",
-        "open",
-        "late",
-        "failed",
-        "pending",
-        "recovered",
-        "on_time",
-    }:
+    if state not in {"recent", "open", "late", "failed", "pending", "recovered", "on_time"}:
         raise ValueError("Unknown SLA state")
     if scope and scope not in {*STAGES, "product", "file"}:
         raise ValueError("Unknown SLA scope")

@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from adapters.duckdb_analytics import connect
+from demo.store_returns.report import read_report
 from pipelines.common.airflow_state import wait_for_scheduled
 from pipelines.common.release import STAGES, bound_release, product_paths, product_token
 
@@ -59,7 +60,14 @@ def verify(home, data):
         batch = json.loads(poll[0])
         if batch["rows"] != results["raw"]["delivery_rows"]:
             raise ValueError("Frozen source batch differs from raw delivery count")
+    if "expected_report_sha256" in batch and batch["expected_report_sha256"]:
+        observed = read_report(data, expected_run=results["refined"]["run"])
+        if observed["checkpoint"] != batch["high"] or observed["rows"] != [list(row) for row in rows]:
+            raise ValueError("The confirmed report differs from the scheduled source range")
+    else:
+        observed = None
     return dict(
+        confirmed_report=observed,
         dags={run["dag_id"]: run["run_id"] for run in runs},
         **token,
         batch=batch,

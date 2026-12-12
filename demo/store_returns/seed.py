@@ -13,6 +13,11 @@ def seed(source: Path) -> None:
     with closing(sqlite3.connect(source, timeout=30)) as db, db:
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("BEGIN IMMEDIATE")
+        # This producer-owned view is independent of the outbox and warehouse SQL.
+        # Install it for existing sources too, without replacing any operator data.
+        db.execute("""CREATE VIEW IF NOT EXISTS return_totals AS
+            SELECT store, product, sum(quantity) AS total_units
+            FROM return_lines GROUP BY store, product""")
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='return_feed_state'").fetchone():
             return
         # executescript commits any active transaction first. Execute complete

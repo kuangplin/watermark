@@ -133,8 +133,10 @@ class GenericControllerTests(unittest.TestCase):
             self.assertFalse(first.exists())
             self.assertEqual(contract_path.read_bytes(), original_contract + b"\n")
         contract_path.write_bytes(original_contract)
-        runner.apply(self.root, self.state, job_id)
-        runner.apply(self.root, self.state, job_id)
+        installed = runner.apply(self.root, self.state, job_id)
+        self.assertEqual(installed["worker_turns"], 1)
+        self.assertEqual(installed["changed"], installed["installed"])
+        self.assertEqual(runner.apply(self.root, self.state, job_id)["changed"], [])
         for model, path in modules(self.contract).items():
             self.assertEqual((self.root / path).read_text(), self.sql[model])
         self.assertEqual((self.root / "contracts/other/contract.yaml").read_text(), "{}")
@@ -164,6 +166,18 @@ class GenericControllerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "accepted"):
             runner.apply(self.root, self.state, job_id)
 
+    def test_existing_sql_needs_no_worker_or_rewrite(self) -> None:
+        """Verify existing SQL without staging a worker copy or claiming it changed."""
+        runner.save_files(self.root, {modules(self.contract)[name]: sql for name, sql in self.sql.items()})
+        job_id = self.start()
+        worker = Mock()
+        runner.run(self.state, job_id, generate=worker)
+        worker.assert_not_called()
+        result = runner.apply(self.root, self.state, job_id)
+        self.assertEqual(result["worker_turns"], 0)
+        self.assertEqual(result["changed"], [])
+        self.assertFalse((self.state / job_id / "candidate").exists())
+
     def test_selected_command_resumes_and_its_wrong_sql_fails_independent_verification(self) -> None:
         """Keep the selected worker command across resume and verify its repaired SQL independently."""
         program = self.root / "custom worker.py"
@@ -177,6 +191,8 @@ request = json.load(sys.stdin)
 assert (request["version"], request["task"]) == (1, "generate_sql")
 context = request["context"]
 assert context["contract"]["id"] == "meters"
+for path, sql in context["candidate"].items():
+    assert Path(path).read_bytes() == sql.encode(), "Worker files differ from the failed revision"
 assert sys.argv[2] == "--use-custom-worker"
 if not context["approved_clarification"]:
     reply = dict(action="needs_input", message="Include all rooms?", edits=[])
@@ -239,6 +255,18 @@ print(json.dumps(reply))
         runner.run(self.state, job_id, generate=worker, verify_candidate=checker)
         self.assertEqual(jobs.read(self.state, job_id)["status"], "blocked")
         self.assertEqual(checker.call_count, 1)
+
+    def test_resuming_checks_failure_identity_before_calling_worker(self) -> None:
+        """Never ask a worker to act on another job's failure after a pause."""
+        job_id = self.start()
+        question = Mock(return_value={"action": "needs_input", "message": "All rooms?", "edits": []})
+        runner.run(self.state, job_id, generate=question)
+        path = self.state / job_id / "receipt-0.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), job="other-job")))
+        jobs.record_answer(self.state, job_id, "All rooms.")
+        runner.run(self.state, job_id, generate=question)
+        question.assert_called_once()
+        self.assertEqual(jobs.read(self.state, job_id)["status"], "blocked")
 
     def test_foreign_failure_cannot_be_used_as_red_evidence(self) -> None:
         """Block a repair when its initial failure receipt belongs to another job."""

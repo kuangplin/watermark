@@ -24,19 +24,20 @@ def instant(value):
     return value.astimezone(UTC)
 
 
-def mark_complete(data, name, interval_end, stage, *, now=None):
+def mark_complete(data, name, interval_end, stage, *, now=None, confirmed_at=None):
     """Preserve the first observed completion, including commits preceding enrollment."""
     if stage not in STAGES:
         raise ValueError(f"Unexpected scheduled stage {stage}")
     data.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(data / DB, timeout=30)) as con, con:
         con.execute(COMMIT_SCHEMA)
-        con.execute(
+        observations = {stage: now or datetime.now(UTC)}
+        if stage == "refined" and confirmed_at is not None:
+            observations["product"] = confirmed_at
+        con.executemany(
             "INSERT OR IGNORE INTO commits VALUES (?,?,?,?)",
-            (
-                name,
-                instant(interval_end).isoformat(),
-                stage,
-                instant(now or datetime.now(UTC)).isoformat(),
-            ),
+            [
+                (name, instant(interval_end).isoformat(), scope, instant(at).isoformat())
+                for scope, at in observations.items()
+            ],
         )

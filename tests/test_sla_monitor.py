@@ -173,7 +173,8 @@ class MonitorTests(unittest.TestCase):
             "orders",
             self.end,
             "refined",
-            now=self.end + timedelta(seconds=61),
+            now=self.end + timedelta(seconds=50),
+            confirmed_at=self.end + timedelta(seconds=61),
         )
         with self.assertLogs(level="ERROR"):
             self.poll(70, publish=Mock(side_effect=OSError("unavailable")))

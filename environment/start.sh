@@ -31,8 +31,12 @@ if [[ ${1:-} == verify ]]; then
             ;;
     esac
 fi
-(cd /opt/factory && "$factory_python" -m demo.equipment.setup)
-(cd /opt/factory && "$factory_python" -m demo.store_returns.setup)
+if [[ ${1:-} == project ]]; then
+    (cd /opt/factory && "$factory_python" -m watermark_project.scheduler)
+else
+    (cd /opt/factory && "$factory_python" -m demo.equipment.setup)
+    (cd /opt/factory && "$factory_python" -m demo.store_returns.setup)
+fi
 product_data="$WATERMARK_DATA/products"
 (cd /opt/factory && exec "$factory_python" -m watermark_console --bind 0.0.0.0 --port 58175 \
     --workspace "$product_data/workspace" --database "$product_data/warehouse.duckdb") &

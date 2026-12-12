@@ -5,8 +5,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
+
+from harness.documentation_impact import update_references
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,6 +24,9 @@ class OnboardingTests(unittest.TestCase):
         for path in (
             ROOT / "AGENTS.md",
             ROOT / "README.md",
+            ROOT / "ONBOARDING.md",
+            ROOT / "docs/architecture.md",
+            ROOT / "docs/projects.md",
             ROOT / "docs/setup.md",
             skill,
         ):
@@ -31,6 +37,17 @@ class OnboardingTests(unittest.TestCase):
             for command in re.findall(r"\./watermark ([a-z]+)\b", source):
                 self.assertIn(command, help_text, path)
         self.assertTrue((ROOT / "scripts/install-runtime").stat().st_mode & 0o111)
+
+    def test_log_help_identifies_the_filter_key(self):
+        """Point operators to the warehouse run identifier returned by status."""
+        help_text = subprocess.check_output(
+            [ROOT / "watermark", "logs", "--help"], text=True, env=dict(os.environ, WATERMARK_PYTHON=sys.executable)
+        )
+        self.assertIn("latest.run", help_text)
+
+    def test_operator_references_match_the_checkout(self):
+        """Compare the operator guides to the CLI, contract schema and launcher defaults."""
+        self.assertEqual(update_references(ROOT), [])
 
     def test_up_rejects_stale_container_before_starting(self) -> None:
         """Require an explicit retained-volume upgrade for unknown runtime fingerprints."""

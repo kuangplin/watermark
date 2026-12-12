@@ -84,7 +84,7 @@ Read [the runtime tests](../tests/test_product_runtime.py) beside the code. Star
 
 ## Where did the SQL come from?
 
-The example started with finished SQL. For a new product, the owner first approves examples and expected answers. The worker can propose trusted and refined SQL. The independent verifier judges it against those answers.
+The example started with finished SQL. [Follow a repair](../controller/README.md#follow-a-repair) to see how a wrong peak of 13 gets caught. For a new product, the owner first approves examples and expected answers. The worker can propose trusted and refined SQL. The independent verifier judges it against those answers.
 
 1. [start_build](../cli.py) registers the contract for `build` and starts a job. The separate `run` command starts a job for an existing registration and returns immediately.
 2. [run in the controller](../controller/runner.py) reads the saved job state. Follow `verify` for a candidate and `edit` for a repair. A job ID follows this conversation across attempts. One attempt can exercise many deliveries.
@@ -92,5 +92,7 @@ The example started with finished SQL. For a new product, the owner first approv
 4. [apply](../controller/runner.py) checks the acceptance receipt against the job, candidate and approved inputs and checks the workspace baseline before installation. A build receipt identifies the SQL that passed. A stage receipt identifies work committed for one delivery.
 
 Local `ingest` runs the current workspace files and fingerprints them. It does not run acceptance or prove those files were installed by a build. For scheduled execution, follow [release selection](../pipelines/common/release.py) into the same `run_stage` one layer at a time.
+
+The example above uses a fresh state directory with no build history. Expect `build_match` to be `unknown` even for a committed report. For an installed workspace, [compare a recorded delivery with the accepted product](operations.md#which-revision-ran) before assuming the SQL open in your editor produced those rows.
 
 For the next change, use the [contract guide](contracts.md) for business meaning, [source guide](sources.md) for input formats, [architecture guide](architecture.md) for implementation boundaries or [operations guide](operations.md) for recovery.

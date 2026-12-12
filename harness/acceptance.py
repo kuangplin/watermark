@@ -1,23 +1,21 @@
 """Independent acceptance using the owner's examples and disposable local sources."""
 
-import argparse
+from __future__ import annotations
 
-import csv
-import hashlib
+import argparse
 import json
 import os
 import random
 import secrets
-import sqlite3
 import subprocess
 import sys
 from collections import Counter
-from contextlib import closing
 from datetime import date
 from pathlib import Path
 from typing import Any
 from tempfile import TemporaryDirectory
 
+from harness.fixtures import fixture_file, quoted, write_source as write_source  # Preserve the fixture API.
 from harness.lineage import build_lineage
 from harness.metadata import parse_yaml
 from pipelines.common.product_layout import layer_checks
@@ -28,37 +26,6 @@ from harness.telemetry import journal_for, read_events
 
 CRASH_EXIT = 73
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def quoted(name):
-    """Escape a DuckDB identifier before interpolating a verifier query."""
-    return '"' + name.replace('"', '""') + '"'
-
-
-def write_source(path, source, columns, rows):
-    """Encode fixture rows using the source format in the contract."""
-    kind = source["kind"]
-    if kind == "csv":
-        with path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(columns)
-            writer.writerows(rows)
-    elif kind == "sqlite":
-        names = ", ".join(map(quoted, columns))
-        slots = ", ".join("?" for _ in columns)
-        table = quoted(source["table"])
-        with closing(sqlite3.connect(path)) as con, con:
-            con.execute(f"CREATE TABLE {table} ({names})")
-            con.executemany(f"INSERT INTO {table} VALUES ({slots})", rows)
-    elif kind in ("pubsub", "pipeline"):
-        with path.open("w", encoding="utf-8") as stream:
-            for row in rows:
-                # A repeated logical message retains its ID across re-ordered captures.
-                identity = hashlib.sha256(json.dumps(row).encode()).hexdigest()
-                envelope = {"message_id": identity, "data": dict(zip(columns, row))}
-                stream.write(json.dumps(envelope) + "\n")
-    else:
-        raise ValueError(f"Unsupported verification source {kind}")
 
 
 def compare(actual, expected, label):
@@ -138,16 +105,9 @@ class Trial:
     def source(self, rows, columns=None):
         """Create a numbered source fixture from the supplied records."""
         self.number += 1
-        spec = self.contract["source"]
-        suffix = {
-            "csv": "csv",
-            "sqlite": "sqlite",
-            "pubsub": "ndjson",
-            "pipeline": "ndjson",
-        }[spec["kind"]]
-        path = self.work / f"{self.label}-{self.number}.{suffix}"
-        write_source(path, spec, self.contract["columns"] if columns is None else columns, rows)
-        return path
+        stem = self.work / f"{self.label}-{self.number}"
+        fields = self.contract["columns"] if columns is None else columns
+        return fixture_file(stem, self.contract["source"], fields, rows)
 
     def deliver(self, rows, source=None):
         """Run the candidate pipeline against a fixture and track its input."""
@@ -176,8 +136,7 @@ class Trial:
             name = self.contract["id"]
             rows = table_rows(reader, f"refined_{name}", self.contract["output"]["columns"])
             markers = reader.execute(
-                "SELECT run_id, row_count FROM pipeline_publications WHERE pipeline_id=? ORDER BY run_id",
-                [name],
+                "SELECT run_id, row_count FROM pipeline_publications WHERE pipeline_id=? ORDER BY run_id", [name]
             ).fetchall()
             return Counter(rows), markers
 
@@ -264,12 +223,7 @@ class Trial:
             raise AssertionError(f"expected worker exit {CRASH_EXIT}, got {child.returncode}: {child.stderr[-600:]}")
         compare(self.publication(), previous, "last refined output after process death")
         self.run_id = run_delivery(
-            self.db,
-            source,
-            self.candidate,
-            self.contract,
-            delivery_id="recovery-attempt",
-            fixture=True,
+            self.db, source, self.candidate, self.contract, delivery_id="recovery-attempt", fixture=True
         )
         self.raw.extend(map(tuple, rows))
         self.check_result(case)
@@ -287,37 +241,21 @@ def check_stage_handoffs(trial, case):
 
     workspace, contract, database = trial.candidate, trial.contract, trial.db
     release = product_revision(workspace, contract)
-    batches = case["deliveries"]
-    older = batches[0]
-    newer_batches = batches[1:] or [older]
-    run_stage(
-        workspace,
-        contract,
-        database,
-        "raw",
-        "older",
-        release,
-        source=trial.source(older),
-        fixture=True,
-    )
-    for index, rows in enumerate(newer_batches):
-        run_stage(
-            workspace,
-            contract,
-            database,
-            "raw",
-            f"newer-{index}",
-            release,
-            source=trial.source(rows),
-            fixture=True,
-        )
+    older, *newer = case["deliveries"]
+    # A single batch still exercises two delivery IDs.
+    if not newer:
+        newer = [older]
+    recent = {f"newer-{i}": rows for i, rows in enumerate(newer)}
+    deliveries = {"older": older, **recent}
+    for delivery, rows in deliveries.items():
+        source = trial.source(rows)
+        run_stage(workspace, contract, database, "raw", delivery, release, source=source, fixture=True)
     trusted = run_stage(workspace, contract, database, "trusted", "older", release)
     compare(trusted["row_count"], len(trusted_reference(contract, older)), "trusted reads original raw snapshot")
-    for index in range(len(newer_batches)):
-        delivery = f"newer-{index}"
+    for delivery in recent:
         run_stage(workspace, contract, database, "trusted", delivery, release)
         run_stage(workspace, contract, database, "refined", delivery, release)
-    trial.raw = [tuple(row) for batch in [older, *newer_batches] for row in batch]
+    trial.raw = [tuple(row) for batch in deliveries.values() for row in batch]
     trial.check_result(case)
     previous = trial.publication()
     old = run_stage(workspace, contract, database, "refined", "older", release)
@@ -359,109 +297,109 @@ def conflicting_row(contract, record):
     return None
 
 
-def verify(candidate, contract, seed=None):
-    """Exercise acceptance scenarios using a replayable random seed."""
-    seed = secrets.randbits(32) if seed is None else seed
-    rng = random.Random(seed)
-    passed = []
-    stage = "SQL standards"
-    trial = None
-    diagnostics = []
-    try:
-        diagnostics = sql_check(candidate, contract)
-        if diagnostics:
-            raise ValueError(f"{len(diagnostics)} SQL standards diagnostic(s): {diagnostics[0]}")
-        passed.append(stage)
-        stage = "approved examples"
-        with TemporaryDirectory() as temp:
-            work = Path(temp)
-            candidate = Path(candidate).resolve()
-            cases = contract["cases"]
-            if not cases:
-                raise ValueError("Approval requires at least one example")
-            for index, case in enumerate(cases):
-                stage = f"{case['name']} / approved deliveries"
-                trial = Trial(work, f"example-{index + 1}", contract, candidate)
-                for rows in case["deliveries"]:
-                    trial.deliver(rows)
-                trial.check_result(case)
-                passed.append(stage)
+class Acceptance:
+    """Track the current trial so every failure points to its scenario and delivery."""
 
-                deliveries = [shuffle_variant(rows, rng) for rows in shuffle_variant(case["deliveries"], rng)]
-                variant = "reordered input and replay" if deliveries != case["deliveries"] else "delivery replay"
-                stage = f"{case['name']} / {variant}"
-                trial = Trial(work, f"replay-{index + 1}", contract, candidate)
-                for rows in deliveries:
-                    trial.deliver(rows)
-                trial.deliver(rng.choice([rows for rows in deliveries if rows] or deliveries))
-                trial.check_result(case)
-                passed.append(stage)
+    def __init__(self, candidate, contract, work):
+        """Keep disposable trials separate from the candidate under test."""
+        self.candidate = Path(candidate).resolve()
+        self.contract = contract
+        self.work = work
+        self.stage = "SQL standards"
+        self.passed: list[str] = []
+        self.trial: Trial | None = None
 
-            baselines = {case["name"]: case for case in cases}
-            for index, fixture in enumerate(contract.get("rejections", [])):
-                stage = f"{fixture['name']} / {fixture['stage']}.{fixture['check']} retains publication"
-                trial = Trial(work, f"rejection-{index + 1}", contract, candidate)
-                trial.named_rejection(fixture, baselines[fixture["baseline"]])
-                passed.append(stage)
+    def start(self, label, case, scenario):
+        """Begin a scenario in its own database and journal."""
+        self.stage = f"{case['name']} / {scenario}"
+        self.trial = Trial(self.work, label, self.contract, self.candidate)
+        return self.trial
 
-            case = max(
-                cases,
-                key=lambda c: len({tuple(row) for rows in c["deliveries"] for row in rows}),
-            )
-            stage = f"{case['name']} / independent stage handoffs and stale retry"
-            trial = Trial(work, "handoff", contract, candidate)
-            check_stage_handoffs(trial, case)
-            passed.append(stage)
-            stage = f"{case['name']} / publication process kill, restart and recovery"
-            trial = Trial(work, "recovery", contract, candidate)
-            pinned = work / "approved-contract.json"
-            pinned.write_text(json.dumps(contract), encoding="utf-8")
-            trial.crash_and_recover(pinned, case)
-            passed.append(stage)
-
-            stage = f"{case['name']} / malformed input retains publication"
-            batch: list[list[Any]] = next((rows for rows in case["deliveries"] if rows), [])
-            record = batch[0] if batch else None
-            bad_source, rules = malformed_source(trial, batch)
-            trial.reject(bad_source, rules)
+    def examples(self, cases, rng):
+        """Compare approved rows both in order and after a reordered replay."""
+        self.stage = "approved examples"
+        if not cases:
+            raise ValueError("Approval requires at least one example")
+        for index, case in enumerate(cases, 1):
+            trial = self.start(f"example-{index}", case, "approved deliveries")
+            for rows in case["deliveries"]:
+                trial.deliver(rows)
             trial.check_result(case)
-            passed.append(stage)
+            self.passed.append(self.stage)
 
-            conflict = conflicting_row(contract, record) if record is not None else None
-            if conflict is not None:
-                stage = f"{case['name']} / conflicting key retains publication"
-                conflict_batch = [conflict, *batch[1:]]
-                raw_layer = candidate / "pipelines" / "raw" / contract["id"] / "layer.yaml"
-                early_checks = {check["name"] for check in layer_checks(parse_yaml(raw_layer.read_text()))}
-                rejected_by = trial.reject(
-                    trial.source(conflict_batch),
-                    {"key_conflict"},
-                    conflict_batch,
-                    early_checks,
-                )
-                passed.append(f"{stage} (rejected by {rejected_by})")
-        stage = "column lineage"
-        lineage = build_lineage(candidate, contract)
-    except Exception as exc:
-        return {
-            "passed": False,
-            "seed": seed,
-            "checks": passed,
-            "failed": stage,
-            "diagnostics": diagnostics,
-            "error": str(exc),
-            "failed_delivery": getattr(exc, "pipeline_run", None) or (trial.run_id if trial is not None else None),
-        }
-    return {
-        "passed": True,
-        "seed": seed,
-        "lineage": lineage,
-        "checks": passed,
-        "failed": None,
-        "diagnostics": diagnostics,
-        "error": None,
-        "failed_delivery": None,
-    }
+            deliveries = [shuffle_variant(rows, rng) for rows in shuffle_variant(case["deliveries"], rng)]
+            variant = "reordered input and replay" if deliveries != case["deliveries"] else "delivery replay"
+            trial = self.start(f"replay-{index}", case, variant)
+            for rows in deliveries:
+                trial.deliver(rows)
+            trial.deliver(rng.choice([rows for rows in deliveries if rows] or deliveries))
+            trial.check_result(case)
+            self.passed.append(self.stage)
+
+    def rejections(self, cases):
+        """Require the named check to fail and the specified baseline to survive."""
+        baselines = {case["name"]: case for case in cases}
+        for index, fixture in enumerate(self.contract.get("rejections", []), 1):
+            label = f"{fixture['stage']}.{fixture['check']} retains publication"
+            trial = self.start(f"rejection-{index}", fixture, label)
+            trial.named_rejection(fixture, baselines[fixture["baseline"]])
+            self.passed.append(self.stage)
+
+    def recovery(self, case):
+        """Exercise stale handoffs and a real process kill against the richest example."""
+        trial = self.start("handoff", case, "independent stage handoffs and stale retry")
+        check_stage_handoffs(trial, case)
+        self.passed.append(self.stage)
+        trial = self.start("recovery", case, "publication process kill, restart and recovery")
+        pinned = self.work / "approved-contract.json"
+        pinned.write_text(json.dumps(self.contract), encoding="utf-8")
+        trial.crash_and_recover(pinned, case)
+        self.passed.append(self.stage)
+        return trial
+
+    def invalid_input(self, trial, case):
+        """Prove malformed rows and conflicting identities cannot replace a recovered report."""
+        self.stage = f"{case['name']} / malformed input retains publication"
+        batch: list[list[Any]] = next((rows for rows in case["deliveries"] if rows), [])
+        bad_source, rules = malformed_source(trial, batch)
+        trial.reject(bad_source, rules)
+        trial.check_result(case)
+        self.passed.append(self.stage)
+        conflict = conflicting_row(self.contract, batch[0]) if batch else None
+        if conflict is not None:
+            self.stage = f"{case['name']} / conflicting key retains publication"
+            conflict_batch = [conflict, *batch[1:]]
+            raw_layer = self.candidate / "pipelines" / "raw" / self.contract["id"] / "layer.yaml"
+            early_checks = {check["name"] for check in layer_checks(parse_yaml(raw_layer.read_text()))}
+            rejected_by = trial.reject(trial.source(conflict_batch), {"key_conflict"}, conflict_batch, early_checks)
+            self.passed.append(f"{self.stage} (rejected by {rejected_by})")
+
+
+def verify(candidate, contract, seed=None):
+    """Run all mandatory scenarios in order and return a reproducible receipt."""
+    seed = secrets.randbits(32) if seed is None else seed
+    diagnostics = []
+    with TemporaryDirectory() as temp:
+        suite = Acceptance(candidate, contract, Path(temp))
+        try:
+            diagnostics = sql_check(candidate, contract)
+            if diagnostics:
+                raise ValueError(f"{len(diagnostics)} SQL standards diagnostic(s): {diagnostics[0]}")
+            suite.passed.append(suite.stage)
+            cases = contract["cases"]
+            suite.examples(cases, random.Random(seed))
+            suite.rejections(cases)
+            richest = max(cases, key=lambda case: len({tuple(row) for rows in case["deliveries"] for row in rows}))
+            recovered = suite.recovery(richest)
+            suite.invalid_input(recovered, richest)
+            suite.stage = "column lineage"
+            lineage = build_lineage(suite.candidate, contract)
+        except Exception as exc:
+            failed_run = getattr(exc, "pipeline_run", None) or (suite.trial.run_id if suite.trial else None)
+            outcome = dict(passed=False, failed=suite.stage, error=str(exc), failed_delivery=failed_run)
+        else:
+            outcome = dict(passed=True, failed=None, error=None, failed_delivery=None, lineage=lineage)
+    return dict(seed=seed, checks=suite.passed, diagnostics=diagnostics, **outcome)
 
 
 def main():

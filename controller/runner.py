@@ -8,7 +8,7 @@ import sys
 import uuid
 from pathlib import Path
 from threading import Thread
-from typing import Optional
+from typing import Any, Optional
 
 from adapters import codex_worker, command_worker
 from controller import agent, jobs, verifier
@@ -79,8 +79,8 @@ def save_files(root, files):
         jobs.atomic(path, content)
 
 
-def start(root, directory, name, budget, request, worker_command=None):
-    """Pin the baseline and reuse an identical existing build request."""
+def start(root, directory, name, budget, request, worker_command=None, *, retry_terminal=False):
+    """Pin the baseline. Project retries can start fresh once a job is blocked or installed."""
     if worker_command is not None:
         worker_command = command_worker.resolve(worker_command)
     if budget < 1:
@@ -89,41 +89,26 @@ def start(root, directory, name, budget, request, worker_command=None):
         contract = load_contract(root, name)
         trusted, candidate = bundle(root, name), candidate_files(root, contract)
         trust_hash, code_hash = jobs.digest(trusted), jobs.digest(candidate)
-        key = jobs.digest(
-            {
-                "pipeline": name,
-                "workspace": str(root.resolve()),
-                "request": request,
-                "trusted": trust_hash,
-                "code": code_hash,
-                "budget": budget,
-                "worker_command": worker_command,
-            }
-        )
-        existing = con.execute("SELECT id FROM jobs WHERE launch_key=?", (key,)).fetchone()
+        workspace = str(root.resolve())
+        request_fields = dict(pipeline=name, workspace=workspace, request=request, budget=budget)
+        key = jobs.digest(dict(**request_fields, trusted=trust_hash, code=code_hash, worker_command=worker_command))
+        existing = con.execute("SELECT id,status,installed FROM jobs WHERE launch_key=?", (key,)).fetchone()
         if existing:
-            return existing["id"]
+            if not retry_terminal or not (existing["installed"] or existing["status"] == "blocked"):
+                return existing["id"]
+            # Retain the history and free this request key in the same transaction as the new job.
+            con.execute("UPDATE jobs SET launch_key='retired:' || id WHERE id=?", (existing["id"],))
         job_id = uuid.uuid4().hex[:16]
         job = directory / job_id
         save_files(job / "approved", trusted)
-        save_files(job / "candidate", candidate)
         save_files(job / "snapshots" / code_hash, candidate)
+        command = json.dumps(worker_command) if worker_command else None
         con.execute(
             """INSERT INTO jobs
             (id, launch_key, status, detail, attempts, budget, answer, candidate_hash,
              trusted_hash, pipeline, baseline_hash, workspace, worker_command)
             VALUES (?,?,'verifying','',0,?,'',?,?,?,?,?,?)""",
-            (
-                job_id,
-                key,
-                budget,
-                code_hash,
-                trust_hash,
-                name,
-                code_hash,
-                str(root.resolve()),
-                json.dumps(worker_command) if worker_command else None,
-            ),
+            (job_id, key, budget, code_hash, trust_hash, name, code_hash, workspace, command),
         )
     return job_id
 
@@ -196,51 +181,40 @@ def verify(job, row, contract, candidate, verify_candidate):
         report["failed_stage"] = next((e for e in events if e["event"] == "stage_failed"), None)
     report.update(
         candidate=revision,
-        approved=row["trusted_hash"],
-        pipeline=row["pipeline"],
-        job=row["id"],
-        attempt=row["attempts"],
+        **jobs.receipt_identity(row, row["attempts"]),
         snapshot=str(snapshot),
         pipeline_journal=str(journal),
     )
     if report["passed"] and row["attempts"]:
-        for attempt in reversed(range(row["attempts"])):
-            previous = job / f"receipt-{attempt}.json"
-            if previous.is_file():
-                baseline = json.loads(previous.read_text())
-                if (
-                    baseline.get("passed") is not False
-                    or baseline.get("job") != row["id"]
-                    or baseline.get("approved") != row["trusted_hash"]
-                    or baseline.get("attempt") != attempt
-                    or baseline.get("pipeline") != row["pipeline"]
-                    or baseline.get("seed") != report.get("seed")
-                ):
-                    raise ValueError("Prior failure receipt does not match this verification")
-                snapshot_files(job, baseline["candidate"], contract)
-                report["previous_failure"] = {key: baseline.get(key) for key in ("attempt", "candidate", "failed")}
-                break
-        else:
-            raise ValueError("Missing prior failure receipt for repaired candidate")
+        baseline = latest_failure(job, row, row["attempts"] - 1)
+        if baseline.get("seed") != report.get("seed"):
+            raise ValueError("Prior failure receipt does not match this verification")
+        snapshot_files(job, baseline["candidate"], contract)
+        report["previous_failure"] = {key: baseline.get(key) for key in ("attempt", "candidate", "failed")}
     receipt = json.dumps(report)
     jobs.atomic(job / f"receipt-{row['attempts']}.json", receipt)
     return report["passed"], receipt
 
 
-def failure_for(job, row):
-    """Find the most recent failure evidence for the editing worker."""
-    for attempt in range(row["attempts"], -1, -1):
+def latest_failure(job: Path, row: dict[str, Any], last_attempt: int) -> dict[str, Any]:
+    """Find the last verified failure. Questions and unchanged SQL consume turns without receipts."""
+    for attempt in range(last_attempt, -1, -1):
         path = job / f"receipt-{attempt}.json"
-        if path.is_file():
-            report = json.loads(path.read_text())
-            if report["candidate"] == row["candidate_hash"] and not report["passed"]:
-                return report
-    raise ValueError("No verifier failure for this candidate")
+        if not path.is_file():
+            continue
+        report = json.loads(path.read_text())
+        expected = jobs.receipt_identity(row, attempt)
+        if report.get("passed") is not False or any(report.get(k) != v for k, v in expected.items()):
+            raise ValueError("Prior failure receipt does not match this job")
+        return report
+    raise ValueError("Missing prior failure receipt")
 
 
 def edit(directory, job, row, contract, candidate, generate):
     """Apply a validated worker response and advance the job state."""
-    failure = failure_for(job, row)
+    failure = latest_failure(job, row, row["attempts"])
+    if failure["candidate"] != row["candidate_hash"]:
+        raise ValueError("No verifier failure for this candidate")
     if row["attempts"] >= row["budget"]:
         jobs.update(
             directory, row["id"], status="blocked", detail="Model turn budget exhausted. " + json.dumps(failure)
@@ -249,6 +223,9 @@ def edit(directory, job, row, contract, candidate, generate):
     # Reserve the turn before invoking the worker so interruption cannot bypass its budget.
     jobs.update(directory, row["id"], attempts=row["attempts"] + 1)
     context = agent.generation_request(job, contract, candidate, failure, row["answer"], model_guidance())
+    # A worker can read the SQL from its request or its current directory.
+    # Populate both from the same verified snapshot, including on resumed turns.
+    save_files(job / "candidate", candidate)
     response = agent.validate_response(generate(job, context))
     action = response["action"]
     if action in {"needs_input", "blocked"}:
@@ -320,37 +297,10 @@ def apply(root, directory, job_id):
         row = jobs.read(directory, job_id)
         check_bundle(job, row)
         contract = load_contract(job / "approved", name)
-        revision = row["candidate_hash"]
-        accepted = snapshot_files(job, revision, contract)
-        if set(accepted) != set(modules(contract).values()):
-            raise ValueError("Incomplete accepted candidate")
-        receipt = (job / f"receipt-{row['attempts']}.json").read_text()
-        expected = dict(
-            candidate=revision, approved=row["trusted_hash"], job=job_id, pipeline=name, attempt=row["attempts"]
-        )
-        report = json.loads(receipt)
-        if (
-            receipt != row["detail"]
-            or report.get("passed") is not True
-            or any(report.get(k) != value for k, value in expected.items())
-        ):
-            raise ValueError("Acceptance receipt does not match the job and candidate")
+        accepted = accepted_models(job, row, contract)
         baseline = snapshot_files(job, row["baseline_hash"], contract)
         if marker.exists():
-            # Return a partial write to its original baseline. Preserve any external edits
-            # and release the marker even if a newer contract or application now owns the workspace.
-            if not row["installed"]:
-                for path, sql in accepted.items():
-                    try:
-                        target = file_at(root, path)
-                    except ValueError:
-                        continue  # A newly introduced symlink is an external edit.
-                    if target.is_file() and target.read_bytes() == sql.encode() and baseline.get(path) != sql:
-                        if path in baseline:
-                            jobs.atomic(target, baseline[path])
-                        else:
-                            target.unlink()
-            marker.unlink()
+            recover_installation(root, marker, row["installed"], accepted, baseline)
         if jobs.digest(bundle(root, name)) != row["trusted_hash"]:
             raise ValueError("Approved contract or application changed. Start a new job.")
         current = candidate_files(root, contract)
@@ -360,13 +310,50 @@ def apply(root, directory, job_id):
         elif current != baseline:
             raise ValueError("Workspace SQL changed since job launch. Start a new job.")
         jobs.atomic(marker, job_id)
-        save_files(root, {k: v for k, v in accepted.items() if current.get(k) != v})
+        changed = {path: sql for path, sql in accepted.items() if current.get(path) != sql}
+        save_files(root, changed)
         save_files(root, guides(root, contract))
         if candidate_files(root, contract) != accepted:
             raise ValueError("Installed SQL differs from accepted candidate")
         jobs.update(directory, job_id, installed=1)
         marker.unlink()
-    return {"job": job_id, "pipeline": name, "installed": list(accepted)}
+    return {
+        "job": job_id,
+        "pipeline": name,
+        "worker_turns": row["attempts"],
+        "installed": list(accepted),
+        "changed": list(changed),
+    }
+
+
+def accepted_models(job: Path, row: dict[str, Any], contract: dict[str, Any]) -> dict[str, str]:
+    """Require the exact passing receipt and the full SQL snapshot it identifies."""
+    revision = row["candidate_hash"]
+    accepted = snapshot_files(job, revision, contract)
+    if set(accepted) != set(modules(contract).values()):
+        raise ValueError("Incomplete accepted candidate")
+    receipt = (job / f"receipt-{row['attempts']}.json").read_text()
+    if receipt != row["detail"] or not jobs.passing_receipt(row, json.loads(receipt)):
+        raise ValueError("Acceptance receipt does not match the job and candidate")
+    return accepted
+
+
+def recover_installation(
+    root: Path, marker: Path, installed: bool, accepted: Mapping[str, str], baseline: Mapping[str, str]
+) -> None:
+    """Undo only our interrupted writes. Preserve external edits and completed installations."""
+    if not installed:
+        for path, sql in accepted.items():
+            try:
+                target = file_at(root, path)
+            except ValueError:
+                continue  # A newly introduced symlink is an external edit.
+            if target.is_file() and target.read_bytes() == sql.encode() and baseline.get(path) != sql:
+                if path in baseline:
+                    jobs.atomic(target, baseline[path])
+                else:
+                    target.unlink()
+    marker.unlink()
 
 
 if __name__ == "__main__":

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from pipelines.common.records import Cell
-
-from dataclasses import dataclass
 
 from adapters import csv_file, pubsub, sqlite_snapshot
+from pipelines.common.records import Cell
+from pipelines.common.source_formats import DELIMITERS
 
 
 def capture(source: Path, spec: Mapping[str, str]) -> bytes:
@@ -21,12 +21,10 @@ def capture(source: Path, spec: Mapping[str, str]) -> bytes:
 
 def rows(payload: bytes, contract: dict[str, Any], optional: Collection[str] = ()) -> Iterator[tuple[Cell, ...]]:
     """Decode a captured payload using its approved source adapter."""
-    reader = {
-        "csv": csv_file,
-        "sqlite": sqlite_snapshot,
-        "pubsub": pubsub,
-        "pipeline": pubsub,
-    }[contract["source"]["kind"]]
+    kind = contract["source"]["kind"]
+    if kind in DELIMITERS:
+        return csv_file.rows(payload, contract["columns"], optional, delimiter=DELIMITERS[kind], kind=kind)
+    reader = {"sqlite": sqlite_snapshot, "pubsub": pubsub, "pipeline": pubsub}[kind]
     return reader.rows(payload, contract["columns"], optional)
 
 
@@ -53,3 +51,11 @@ class UpstreamInput:
     """Select one exact, locally committed upstream snapshot by its run UUID."""
 
     run: str
+
+
+@dataclass(frozen=True)
+class CapturedInput:
+    """Replay a checked payload without opening its original source."""
+
+    name: str
+    payload: bytes

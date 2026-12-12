@@ -1,6 +1,6 @@
 # docs
 
-Guides for authoring, operating and verifying Watermark.
+Begin with the [hands-on onboarding guide](../ONBOARDING.md). The [project reference](projects.md) lists everyday commands. The [architecture diagrams](architecture.md) trace the same commands into the implementation.
 
 ## Directory map
 
@@ -9,8 +9,9 @@ Guides for authoring, operating and verifying Watermark.
 | [plans/](plans/) | Local, task-specific work plans. |
 | [PLAN.md](PLAN.md) | How to maintain a work plan. |
 | [alerts.md](alerts.md) | Incident delivery. |
-| [architecture.md](architecture.md) | Architecture and extension guide. |
+| [architecture.md](architecture.md) | System, data, process and sequence diagrams with extension points. |
 | [contracts.md](contracts.md) | Pipeline contracts. |
+| [projects.md](projects.md) | Build, verify, deploy and operate a pipeline from one folder. |
 | [operations.md](operations.md) | Operating a local pipeline. |
 | [setup.md](setup.md) | Start Watermark locally. |
 | [sources.md](sources.md) | Local source adapters. |

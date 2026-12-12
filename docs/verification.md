@@ -1,5 +1,7 @@
 # Verification and engineering standards
 
+In a [pipeline project](projects.md), `build` checks the expanded files and SQL. `verify NAME` exercises the candidate in disposable warehouses. `verify NAME --env local` reads the deployed report and requires the current package, visible rows and release ID to agree. The [project regressions](../tests/test_project.py) exercise the real launcher. The [format tests](../tests/test_delimited.py) also read hand-authored source bytes independently of the fixture writer.
+
 A contract case is an acceptance test written as data. The owner supplies an ordered sequence of deliveries and the expected published rows after the final delivery. The harness creates temporary source files from those rows. Ordinary ingestion reads the file passed to the CLI. Changing an example CSV has no effect on verification unless the contract cases also change.
 
 ## Four moments for feedback
@@ -17,7 +19,7 @@ From the checkout root on macOS or Linux, use Python compatible with the pinned 
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt -r requirements-format-assets.txt
+.venv/bin/python -m pip install -r requirements.txt -r requirements-format-assets.txt -r requirements-typecheck.txt -r requirements-coverage.txt
 npm ci --ignore-scripts
 ./scripts/install-git-hooks
 ./scripts/format-code
@@ -28,6 +30,20 @@ npm ci --ignore-scripts
 Python modules, classes, and functions (including private helpers and test methods) require descriptive docstrings. The checker reads the Python syntax tree and reports the definition and line. Every authored SQL file starts with a `--` purpose comment. Blank headers, suppression directives, and placeholders such as TODO fail. A reviewer still checks the explanation against the behavior. Product approval also checks every declared SQL file. The [dependency map](architecture.md) explains the permitted static import directions.
 
 Git stores hook configuration locally. Use `./scripts/check-staged` to reproduce a hook failure with the index intact. After fixing the working copy, stage the correction before rerunning the hook. Verification and delivery run independently of Git.
+
+## Run the regression suite
+
+Run these commands from a Git checkout after installing the tools above.
+
+```sh
+./scripts/check-types
+./scripts/check-coverage
+node --test tests/test_airflow_reporter.cjs
+```
+
+The [coverage script](../scripts/check-coverage) runs Python test discovery once and combines parent and subprocess traces. The first report covers all framework Python in the checkout, including unexecuted modules, the CLI, Console server, plugins and developer checks. Tests and demo products are excluded. The second report focuses on `watermark_project/`. The coverage percentage combines executable statements and branch destinations. CI requires 88% overall and 95% for the project package. Read the missing lines for the module you changed. A passing percentage alone says little about the correctness of its assertions.
+
+For a quick feedback loop, run `.venv/bin/python -m unittest discover -s tests -p test_release_evidence.py -v`. The [project tests](../tests/test_project.py) run commands, rejection data and SQL copied directly from [onboarding](../ONBOARDING.md). The [scheduler tests](../tests/test_project_scheduler.py) restore deployed files after author folders are unavailable. The [Console tests](../tests/test_console_routes.py) exercise the local HTTP server. The Node tests check reporter behavior. For browser interactions or actual scheduled deliveries use the [browser checks](../tests/browser/README.md) and [live setup proof](setup.md). JavaScript execution and container processes are outside the Python percentage.
 
 ## Test-driven agent changes
 
@@ -65,7 +81,7 @@ During a build, the agent initially sees the missing-model receipt. It proposes 
 
 Passing verification reports include versioned column lineage for raw, trusted and refined. The artifact records direct value edges and conservative row-control edges, such as filtering, grouping and ranking criteria. It includes a fingerprint of the exact contract and transforms, but no SQL, fixture values or diagnostic text. Read the stage edges in order to trace a refined column back to the source; a declared pipeline source also records the upstream product, layer and same-name columns. Unresolved SQL is marked `unknown`, not dependency-free. This static metadata is not an access control or evidence of which input snapshots a specific delivery actually read.
 
-A passing standalone run verifies the SQL currently visible in the workspace. A passing job receipt additionally binds the verified candidate to the installation decision. Ordinary ingestion runs the runtime schema, key, grain and publication checks. It performs no comparison against a fixed list of expected analyst outputs for arbitrary new input.
+A passing standalone run verifies the SQL currently visible in the workspace. A passing job receipt additionally binds the verified candidate to the installation decision. The local ingest commands verify the frozen product against approved examples in a separate process, then run the runtime schema, key, grain and publication checks on the real input. It performs no comparison against a fixed list of expected analyst outputs for arbitrary new input.
 
 ## Choose cases that distinguish the business rule
 

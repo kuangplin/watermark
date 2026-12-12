@@ -8,6 +8,7 @@ Contract validation, static checks, acceptance scenarios and run evidence.
 
 | Entry | Purpose |
 |---|---|
+| [fixtures.py](fixtures.py) | Write input files for the verifier without using the production reader. |
 | [__init__.py](__init__.py) | Validate pipeline contracts and verify delivery outcomes against approved examples. |
 | [acceptance.py](acceptance.py) | Independent acceptance using the owner's examples and disposable local sources. |
 | [architecture_rules.py](architecture_rules.py) | Enforce static dependency directions for Watermark's authored Python modules. |

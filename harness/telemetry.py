@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sqlite3
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -47,23 +46,19 @@ class DeliveryTrace:
             return
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         try:
-            db = sqlite3.connect(self.path, timeout=3)
-            try:
-                with db:
-                    db.execute("""CREATE TABLE IF NOT EXISTS events (
-                        seq INTEGER PRIMARY KEY, run TEXT, at TEXT, stage TEXT,
-                        event TEXT, facts TEXT)""")
-                    db.execute("CREATE INDEX IF NOT EXISTS events_run ON events(run,seq)")
-                    if event == "started" and self.context.get("airflow"):
-                        db.execute("""CREATE INDEX IF NOT EXISTS events_airflow ON events(
-                            json_extract(facts,'$.airflow.dag_id'),json_extract(facts,'$.airflow.run_id'))
-                            WHERE event='started'""")
-                    db.execute(
-                        "INSERT INTO events(run,at,stage,event,facts) VALUES (?,?,?,?,?)",
-                        (self.id, now, self.stage, event, json.dumps({**self.context, **facts})),
-                    )
-            finally:
-                db.close()
+            with closing(sqlite3.connect(self.path, timeout=3)) as db, db:
+                db.execute("""CREATE TABLE IF NOT EXISTS events (
+                    seq INTEGER PRIMARY KEY, run TEXT, at TEXT, stage TEXT,
+                    event TEXT, facts TEXT)""")
+                db.execute("CREATE INDEX IF NOT EXISTS events_run ON events(run,seq)")
+                if event == "started" and self.context.get("airflow"):
+                    db.execute("""CREATE INDEX IF NOT EXISTS events_airflow ON events(
+                        json_extract(facts,'$.airflow.dag_id'),json_extract(facts,'$.airflow.run_id'))
+                        WHERE event='started'""")
+                db.execute(
+                    "INSERT INTO events(run,at,stage,event,facts) VALUES (?,?,?,?,?)",
+                    (self.id, now, self.stage, event, json.dumps({**self.context, **facts})),
+                )
         except sqlite3.Error as exc:
             self.unavailable = True
             print(f"Pipeline trace unavailable for {self.id}: {type(exc).__name__}", file=sys.stderr)
@@ -88,15 +83,7 @@ class DeliveryTrace:
             self.mark("operation_" + state, operation=name, duration_ms=duration, **facts)
             if self.context.get("airflow"):
                 print(
-                    json.dumps(
-                        dict(
-                            stage=self.stage,
-                            operation=name,
-                            status=state,
-                            duration_ms=duration,
-                            **facts,
-                        )
-                    ),
+                    json.dumps(dict(stage=self.stage, operation=name, status=state, duration_ms=duration, **facts)),
                     file=sys.stderr,
                     flush=True,
                 )
@@ -122,24 +109,14 @@ class DeliveryTrace:
             )
             raise
         else:
-            self.mark(
-                "stage_completed",
-                duration_ms=round((time.monotonic() - start) * 1000, 2),
-                **facts,
-            )
-
-
-def fingerprint(queries: object) -> str:
-    """Hash query definitions using a deterministic JSON encoding."""
-    return hashlib.sha256(json.dumps(queries, sort_keys=True).encode()).hexdigest()
+            self.mark("stage_completed", duration_ms=round((time.monotonic() - start) * 1000, 2), **facts)
 
 
 def read_events(path, run=None, limit=20, pipeline=None):
     """Load recorded delivery events from the selected journal."""
     if not path.is_file():
         return []
-    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    try:
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         predicates, params = [], []
         if pipeline is not None:
             predicates.append(
@@ -157,8 +134,6 @@ def read_events(path, run=None, limit=20, pipeline=None):
             [*params, limit],
         )
         return [dict(run=r, at=t, stage=s, event=e, **json.loads(f)) for r, t, s, e, f in rows]
-    finally:
-        db.close()
 
 
 def summaries(events):
@@ -176,6 +151,11 @@ def summaries(events):
             }
         summary = runs[key]
         summary.update(last_event=item["event"], last_stage=item["stage"], updated=item["at"])
+        # A rejected retry can name a different release. Only a completed stage
+        # establishes which revision actually ran for this delivery.
+        if item["event"] == "stage_completed" and item.get("release_id"):
+            summary.setdefault("release_id", item["release_id"])
+            summary.setdefault("build_match", "scheduled" if item.get("airflow") else "unknown")
         if "upstream" in item:
             summary["upstream"] = item["upstream"]
         if "publication" in item:

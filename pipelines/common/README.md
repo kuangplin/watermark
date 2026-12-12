@@ -24,11 +24,13 @@ For a worked example, compare the [returns layer configuration](../../demo/store
 
 | Entry | Purpose |
 |---|---|
+| [source_formats.py](source_formats.py) | Reviewed delimited formats and watched file suffixes. |
 | [airflow_state.py](airflow_state.py) | Read scheduler history and follow exact product DAG runs in standalone Airflow. |
 | [completion.py](completion.py) | Persist first scheduled stage completion times independently of deadline reconciliation. |
 | [errors.py](errors.py) | Errors raised by product quality checks. |
 | [file_map.py](file_map.py) | Build linked authoring guides for the raw, trusted and refined product directories. |
 | [file_watch.py](file_watch.py) | Freeze the first observed final file and record durable per-interval cutoff decisions. |
+| [health.py](health.py) | Resolve the active deployment and the report readers can see. |
 | [incremental.py](incremental.py) | Pull one bounded SQLite outbox interval and advance only past a checked raw commit. |
 | [product_dags.py](product_dags.py) | Airflow DAG definitions used by the verified per-product DAG entry points. |
 | [product_layout.py](product_layout.py) | Version-two product bundles and their contract-derived, layer-local definitions. |

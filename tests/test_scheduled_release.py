@@ -85,6 +85,16 @@ class ScheduledReleaseTests(unittest.TestCase):
         with duckdb.connect(str(self.data / "products/warehouse.duckdb"), read_only=True) as db:
             self.assertEqual(db.execute("SELECT stage FROM watermark_state.stages").fetchall(), [("raw",)])
 
+    def test_bound_retry_requires_the_original_passing_receipt(self) -> None:
+        """A valid manifest alone cannot authorize a retry when verification evidence is corrupt."""
+        publish(self.data, "equipment_raw", *self.capture())
+        run_product(self.data, "equipment", "raw", "bound", 1)
+        with sqlite3.connect(self.data / CATALOG) as con:
+            con.execute("DROP TRIGGER releases_immutable")
+            con.execute("UPDATE releases SET receipt=json_set(receipt, '$.passed', 0)")
+        with self.assertRaisesRegex(ValueError, "verification receipt"):
+            run_product(self.data, "equipment", "raw", "bound", 2)
+
     def test_incorrect_candidate_cannot_replace_verified_active_release(self) -> None:
         """Keep the active release when verification fails and reject jobs lacking a verified binding."""
         expected = publish(self.data, "equipment_raw", *self.capture())

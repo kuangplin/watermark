@@ -10,7 +10,9 @@ from unittest.mock import patch
 
 import duckdb
 
-from cli import register
+from cli import inspect_lineage, register
+from harness.pipeline import run_delivery
+from watermark_console.server import Watermark
 from controller import jobs, runner
 from harness.contracts import model_inputs, modules, read_contract
 from harness.standards import sql_check
@@ -170,3 +172,39 @@ class ProductLayoutTests(unittest.TestCase):
             installed = runner.apply(self.root, state, job_id)
             self.assertEqual(set(installed["installed"]), set(modules(self.contract).values()))
             self.assertEqual(read_files(self.root, self.contract), generated_files(self.contract))
+
+    def test_delivery_uses_recorded_revision_even_after_workspace_edits(self) -> None:
+        """Distinguish matching, changed and unrecorded builds without rewriting delivery history."""
+        shutil.copytree(EQUIPMENT, self.root)
+        db = self.root.parent / "warehouse.duckdb"
+        with patch.dict("os.environ", PIPE_STATE_DIR=str(self.root.parent / "state")):
+            viewer = Watermark(self.root, db)
+            state = viewer.state
+            job = runner.start(self.root, state, "equipment", 1, "trace")
+            runner.run(state, job)
+            runner.apply(self.root, state, job)
+            original = run_delivery(db, self.root / "input.csv", self.root, self.contract)
+            graph = inspect_lineage(self.root, "equipment")
+            # A later attempt that fails at binding must not rewrite the original delivery's identity.
+            from harness.telemetry import DeliveryTrace
+
+            retry = DeliveryTrace(
+                db, self.root / "input.csv", "equipment", run_id=original, context={"release_id": "wrong"}
+            )
+            retry.mark("stage_failed", error_type="ValueError")
+            model = self.root / "pipelines/refined/equipment/transform.sql"
+            model.write_text("-- Changed after verification.\n" + model.read_text())
+            changed = run_delivery(db, self.root / "input.csv", self.root, self.contract)
+            original_view = viewer.deliveries(original)
+            self.assertEqual(original_view["lineage"], graph["layers"]["refined"]["columns"])
+            self.assertIsNone(viewer.deliveries(changed)["lineage"])
+            rows = {r["run"]: r for r in original_view["runs"]}
+            self.assertEqual(rows[original]["release_id"], graph["product_revision"])
+            self.assertEqual(rows[original]["build_match"], "matched")
+            self.assertEqual(rows[original]["build_job"], job)
+            self.assertEqual(rows[original]["lineage_fingerprint"], graph["fingerprint"])
+            self.assertEqual(rows[changed]["build_match"], "different")
+            self.assertEqual(rows[changed]["publication"], "committed")
+            self.assertNotIn("build_job", rows[changed])
+            other = Watermark(self.root.parent / "empty", db)
+            self.assertEqual(other.deliveries()["runs"][0]["build_match"], "unknown")

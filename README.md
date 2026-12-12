@@ -1,12 +1,28 @@
 # Watermark
 
-Build a local DuckDB pipeline from a source contract and worked examples. A new workspace starts empty. Humans and conversation agents use the same `./pipe` commands. The inputs supported here are CSV files, read-only full snapshots of one SQLite table, and simulated Pub/Sub deliveries in local NDJSON files. A product can also read a specific upstream snapshot with `ingest-upstream`.
+Start with the [hands-on onboarding guide](ONBOARDING.md) or the [project command reference](docs/projects.md). Describe the report, give examples with known answers, then write the two queries that turn raw observations into trusted facts and a refined report. Watermark generates the plumbing and checks the results before a release can run.
+
+After [installing the host tools](docs/operations.md#1-set-up-a-clean-checkout), try the entire workflow with synthetic data.
+
+```sh
+export PATH="$PWD:$PATH"
+cd "$(mktemp -d)"
+watermark create store_returns
+watermark build store_returns
+watermark verify store_returns
+watermark deploy store_returns
+watermark run store_returns
+watermark verify store_returns --env local
+watermark status store_returns
+```
+
+`watermark create` initializes a missing project. The report should have three rows with four source changes captured, published and read back. Add a different pipeline with `watermark create sensors`. Both use the same [release code](pipelines/common/release.py) and [acceptance suite](harness/acceptance.py).
 
 **Reading the code?** [Follow one equipment reading](docs/walkthrough.md) from CSV to a published report. Run the example twice, introduce a conflicting value and see exactly where Watermark stops.
 
-- **Build** asks whether proposed SQL produces the answers the owner approved. Start at [start_build](cli.py).
-- **Ingest** runs the workspace SQL on one input. Start at [run_delivery](harness/pipeline.py) to see all three stages together.
-- **Using the console?** Start with the [illustrated onboarding guide](ONBOARDING.md).
+- **Build and verify** expand the author folder, check SQL and test agreed results in disposable databases. Start at [the project commands](watermark_project/__main__.py).
+- **Deploy and run** select a release, bind its input and publish checked rows. Follow [the release and delivery sequences](docs/architecture.md#release-sequence).
+- **Operate** by comparing the visible report with the latest capture. See the [Console walkthrough](ONBOARDING.md#open-the-console) and [recovery guide](ONBOARDING.md#diagnose-and-recover).
 
 ## Start Watermark from a fresh clone
 
@@ -39,6 +55,7 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 | [scripts/](scripts/) | Development checks, installation and formatting commands. |
 | [tests/](tests/) | Framework regression tests and browser interaction tests. |
 | [watermark_alerts/](watermark_alerts/) | Incident publication, persistent delivery and notification adapters. |
+| [watermark_project/](watermark_project/) | Compile author folders, promote releases and replay delivery history. |
 | [watermark_console/](watermark_console/) | Source browsing, data inspection and delivery observability. |
 | [.gitignore](.gitignore) | Lists local environments, run artifacts and plans excluded from Git. |
 | [.sqlfluff](.sqlfluff) | Defines SQL dialect, lint rules and formatting conventions. |
@@ -49,12 +66,15 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 | [package-lock.json](package-lock.json) | Locks the exact JavaScript tooling dependency graph. |
 | [package.json](package.json) | Declares the JavaScript development tools. |
 | [pipe](pipe) | Starts the pipeline CLI using the project interpreter. |
+| [requirements-coverage.txt](requirements-coverage.txt) | Pins the Python coverage tool used locally and in CI. |
 | [requirements-format-assets.txt](requirements-format-assets.txt) | Pins additional Python development tools for formatting. |
 | [requirements-typecheck.txt](requirements-typecheck.txt) | Pins the development type checker and library stubs. |
 | [requirements.txt](requirements.txt) | Pins Python packages required for pipeline execution. |
-| [watermark](watermark) | Starts and manages the local Watermark environment. |
+| [watermark](watermark) | Run pipeline commands and manage the local Watermark environment. |
 
 ## What a build creates
+
+The remaining examples use the lower-level `./pipe` workspace commands. In a [project](docs/projects.md), Watermark generates this layout under `.watermark/build/` and leaves it available for inspection.
 
 For a pipeline named `meters`, the product files in the workspace look like this after acceptance and installation:
 
@@ -70,7 +90,7 @@ For a pipeline named `meters`, the product files in the workspace look like this
 
 Each layer directory contains `layer.yaml`, `dag.py`, `ddl.sql`, `transform.sql` and `checks.sql`.
 
-The `create` command deterministically validates and registers the approved contract. The `build` command verifies the current SQL and can invoke a coding worker to write or repair the models using verifier feedback. It installs the SQL once the independent verifier accepts the candidate.
+The `./pipe create` command deterministically validates and registers the approved contract. The `build` command verifies the current SQL and can invoke a coding worker to write or repair the models using verifier feedback. It installs the SQL once the independent verifier accepts the candidate.
 
 Start at the [equipment manifest](demo/equipment/pipelines/manifests/equipment.yaml) to see how a contract connects its DAG, table DDL, checks, and transformations. The index resolves layer metadata from the workspace. Each layer resolves its DAG, DDL, transformation and checks within its own directory. The factory captures raw data during delivery. The DuckDB file is created at the path supplied to `ingest`. To follow one build or delivery across these directories, see the [architecture walkthrough](docs/architecture.md).
 
@@ -114,7 +134,7 @@ The [store returns walkthrough](demo/store_returns/README.md) uses a transaction
 
 Choose the source adapter and table if applicable, define the input and output keys, then give the expected rows for representative deliveries. Start with the [contract format](docs/contracts.md). The [intake skill](.agents/skills/pipeline-intake/SKILL.md) guides a conversation agent through ambiguous business decisions. `demo/` contains optional worked contracts and data.
 
-Use `build NAME --contract FILE` for the complete flow. To run in the background and control when the verified SQL is applied, use the commands below. Replace `NAME`, `FILE`, and `JOB` with your contract ID, contract path, and the ID returned by `run`.
+Use `./pipe --workspace DIR build NAME --contract FILE` for the complete flow. To run in the background and control when the verified SQL is applied, use the commands below. Replace `NAME`, `FILE`, and `JOB` with your contract ID, contract path, and the ID returned by `run`.
 
 ```sh
 ./pipe --workspace "$work" create NAME --contract FILE
@@ -127,7 +147,7 @@ The budget counts model turns. Apply after `status` reports `accepted`. A `needs
 
 ## Checks and evidence
 
-Install the type checker with `.venv/bin/python -m pip install -r requirements-typecheck.txt`. Run `./scripts/check-types` to check every authored Python file, including tests, demos, DAGs and scripts. The same check runs on the staged snapshot and in GitHub Actions.
+Install the type checker with `.venv/bin/python -m pip install -r requirements-typecheck.txt`. Run `./scripts/check-types` to check every authored Python file, including tests, demos, DAGs and scripts. The same check runs on the staged snapshot and in GitHub Actions. Install the [development dependencies](docs/verification.md#set-up-the-development-checks) for the full test suite. Run `./scripts/check-coverage` to measure Python statements and branches, including child processes.
 
 Run `./scripts/format-code` to check authored code in your checkout, including new files. Run `./scripts/format-code --write` to apply mechanical formatting. Write the explanation yourself when a documentation check fails. The Git hook checks the index, so stage the corrected source before committing. See the [verification guide](docs/verification.md) for setup and scope.
 

@@ -13,6 +13,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
@@ -73,22 +74,42 @@ def main():
 
 
 def ingest(root, contract, args):
-    """Deliver one input and include the journal path even if a stage fails."""
+    """Test a frozen product, then run that same copy against the requested target."""
+    from controller.verifier import verify_snapshot
     from harness.pipeline import run_delivery
 
     journal = journal_for(args.database.resolve())
     try:
-        run = run_delivery(
-            args.database,
-            getattr(args, "input", None),
-            root,
-            contract,
-            upstream_run=getattr(args, "upstream_run", None),
-        )
+        with TemporaryDirectory() as temp:
+            work = Path(temp)
+            definitions = product_layout.product_files(root, contract)
+            contracts.validate_dependencies(root, contract)
+            current = contract
+            while True:
+                definitions[f"contracts/{current['id']}/contract.yaml"] = yaml_text(current)
+                if current["source"]["kind"] != "pipeline":
+                    break
+                current = contracts.load_contract(root, current["source"]["product"])
+            runner.save_files(work, definitions)
+            receipt = verify_snapshot(work, args.name)
+            run = run_delivery(
+                args.database,
+                getattr(args, "input", None),
+                work,
+                contract,
+                upstream_run=getattr(args, "upstream_run", None),
+            )
     except Exception as exc:
         emit({"error": str(exc), "run": getattr(exc, "pipeline_run", None), "journal": str(journal)})
         return 1
-    emit({"pipeline": args.name, "run": run, "journal": str(journal)})
+    emit(
+        {
+            "pipeline": args.name,
+            "run": run,
+            "journal": str(journal),
+            "verified_revision": receipt["lineage"]["product_revision"],
+        }
+    )
     return 0
 
 
@@ -243,6 +264,7 @@ def investigate(root, args):
         records = summaries(records)
         if args.database:
             reconcile_publication(args.database, records)
+            jobs.compare_installed(root, records)
     emit(records)
 
 

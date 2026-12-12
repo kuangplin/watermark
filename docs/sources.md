@@ -1,10 +1,11 @@
 # Local source adapters
 
-A delivery is one file or one consistent table snapshot submitted through `ingest`. An input record is one fact inside that delivery. The contract key establishes which records across deliveries refer to the same fact. The generated SQL sees typed columns in declaration order across all three adapters.
+A delivery is one file or one consistent table snapshot submitted through `ingest`. An input record is one fact inside that delivery. The contract key establishes which records across deliveries refer to the same fact. The generated SQL sees typed columns in declaration order across supported input formats.
 
 | Source | What to pass to ingest | What lands before decoding | Source-specific behavior |
 |---|---|---|---|
 | CSV | UTF-8 file with a named header | Original bytes | Supports a UTF-8 BOM, quoted fields and reordered headers. A missing, extra or repeated header fails the shape check. A header-only file is an empty delivery. |
+| TSV | UTF-8 tab-separated file with a named header | Original bytes | Use `source.kind: tsv`. CSV quoting and header rules apply. The file suffix for watched inputs is `.tsv`. |
 | SQLite | A local SQLite database and an ordinary table named in the contract | A logical snapshot of the selected table | Opens a read-only transaction and reads every row. A database path, table name, snapshot and source key have distinct meanings. Missing tables and views cannot be captured as table deliveries. |
 | Simulated Pub/Sub | UTF-8 NDJSON with one envelope per line | Original bytes | Each envelope has a nonempty string message ID and a data object. Transport retries can have a different message ID for the same business fact. There is no network broker, acknowledgement or subscription cursor. |
 
@@ -15,6 +16,20 @@ Name a SQLite source schema `source.sql` or use the suffix `.sqlite.sql` for oth
 ## Scheduled incremental SQLite sources
 
 The [store returns example](../demo/store_returns/README.md) captures changes from the store's transactional outbox each hour. The source owns current records, change IDs and log retention. Watermark opens the source read-only, freezes a batch for the delivery, and acknowledges its high cursor after raw commits. A replay uses the frozen batch. An empty successful poll records the cursor, while an unavailable source records a failure. An expired consumer cursor requires reconciliation with the source owner.
+
+A [project](projects.md) selects this mode with `input: outbox`. Use `source.table` for the change log. Override the producer's object names in the raw stage when they differ from the defaults below. Only SQL identifiers are permitted.
+
+```yaml
+stages:
+  raw:
+    outbox:
+      state_table: return_feed_state
+      current_table: return_lines
+      cursor: change_id
+      captured_at: captured_at
+```
+
+The state table provides one row with `singleton = 1` and a nonnegative `retention_floor`. The current table supplies the complete bootstrap if old log rows have expired before the first poll. The cursor orders changes. The timestamp records when each change entered the log. An optional positive `batch_size` bounds the number of changes per incremental pull. Omit that setting when `source_control` compares the report to all current producer totals. Those totals require a complete drain.
 
 ## Try each source with the same business rule
 

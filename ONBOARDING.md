@@ -1,209 +1,273 @@
 # Getting started with Watermark
 
-Watermark helps you build data pipelines with a coding agent. You describe the report someone needs, work through examples with the agent, and approve a plan. The agent can write SQL. Watermark runs that SQL against examples with known answers before you put it to work on real data.
+A facilities manager needs the peak temperature and number of readings at each site. Two sensors both report 12 °C. Should they count once or twice? **Twice, if the reading IDs differ.** A retransmission of the same ID counts once. That decision is the beginning of a pipeline.
 
-[Follow one equipment reading](docs/walkthrough.md) through the Python calls, SQL tables and logs.
+In this guide you will produce the report, check its actual rows, reject bad data, and follow a correction from a store database into a second report. The examples use synthetic data. You can complete them on a laptop without Docker, an AI service or a cloud account.
 
-## Find your way around the console
+| I want to… | Start here |
+|---|---|
+| Build my first pipeline | [Run the sensor report](#run-the-sensor-report) |
+| Adapt it for my team | [Decide what a row means](#decide-what-a-row-means) and [add a rule](#add-a-rule-and-see-it-fail) |
+| See how a correction reaches a reader | [Follow a store return](#follow-a-store-return) |
+| Schedule the project or explore the bundled demos | [Open the Console](#open-the-console) |
+| Understand a failed run | [Diagnose and recover](#diagnose-and-recover) |
+| Review or extend the code | [Follow the code](#follow-the-code) and the [architecture guide](docs/architecture.md) |
 
-![Watermark console with repository source at upper left, source and DuckDB inspectors at upper right, Airflow at lower left, and activity logs at lower right.](docs/watermark-console.png)
+## Run the sensor report
 
-1. **Upper left · Repository source.** What did we tell the pipeline to do? Browse the checkout and workspace. Open the product contract for expected behavior, a layer’s SQL for the calculation, or its README for tests.
-2. **Upper right · Source and DuckDB inspectors.** What arrived, and what can an analyst query now? The top inspector shows the selected source file or SQLite table. The bottom inspector shows tables in the local DuckDB warehouse. Choose the same product in both inspectors to compare them.
-3. **Lower left · Airflow.** Did the scheduled work actually run? Open the product’s raw, trusted or refined DAG, choose a run, and inspect its task attempts. The compact run history is another way to find a run.
-4. **Lower right · Activity logs.** Which operation passed or failed, and what did it measure? Pin a delivery, expand its layer and attempt, and look for the rule, row count and commit outcome. Switch to coding jobs when investigating a build.
-
-For a wrong returns total, start with the refined row in the upper right. Pin the relevant delivery in Activity logs, follow its task attempt in Airflow, then open the rule in Repository source. The source inspector may already contain a later edit; use the delivery’s recorded batch and checkpoint when reconstructing that particular run.
-
-## From a conversation to a pipeline
-
-1. **Describe the result.** Give the agent a few source rows and a question an analyst needs answered. Ask it to use the [pipeline intake skill](.agents/skills/pipeline-intake/SKILL.md). A skill is a written procedure the agent follows. This one asks about duplicates, corrections, missing inputs and what one output row means.
-2. **Review the agreement.** The agent drafts a plan and a **contract**. The contract is a YAML file with input fields, row identifiers, expected output and worked examples. Correct an example if its numbers are wrong. Confirm the plan is accurate, then separately authorize implementation. [Contract authoring guide](docs/contracts.md)
-3. **Build and check.** The **controller** keeps track of the build. It takes a snapshot of the proposed code and hands it to the **harness**. Think of the harness as an examiner with an answer key. It runs the pipeline in a disposable database, compares actual rows with expected rows, then checks things like replay and recovery. The verdict comes from code and data, independently of the agent’s opinion. [Controller](controller/runner.py) · [Acceptance harness](harness/acceptance.py)
-4. **Apply the passing version.** If the SQL needs repair, the controller can ask a coding worker to propose an edit and rerun the checks. If it already passes, no worker call is necessary. Applying a build makes sure the workspace contains the exact SQL that passed. If the files already match, it records acceptance and installation without rewriting them. [Worker protocol](docs/worker.md)
-
-## Watermark in three views
-
-### 1. System view · Where does the data live?
-
-Building a pipeline creates its instructions. Running a delivery applies those instructions to a particular input. A delivery can run locally through the CLI or as a scheduled Airflow job.
-
-```mermaid
-flowchart TD
-    S["CSV · SQLite · captured Pub/Sub"] --> A["Adapter reads the source"]
-    F["Airflow starts each scheduled stage"] --> W["Watermark runs the verified SQL"]
-    A --> W
-    W --> D[("DuckDB: raw → trusted → refined")]
-    D --> R["Analyst reads the refined table"]
-```
-
-An **adapter** handles the details of talking to a particular system. For example, a SQLite reader opens a table and a CSV reader decodes a file. This lets the rest of the pipeline work with typed rows. DuckDB is the local database that executes the SQL and stores the results. [Source adapters](adapters/README.md) · [DuckDB adapter](adapters/duckdb_analytics.py)
-
-### 2. Process view · Who runs one hourly delivery?
-
-```mermaid
-sequenceDiagram
-    participant A as Airflow
-    participant W as Watermark
-    participant D as DuckDB
-    A->>W: Start the hourly raw layer
-    W->>W: Freeze SQLite changes
-    W->>D: Check and commit the raw layer
-    W-->>A: Return delivery token
-    A->>W: Start the trusted layer with token
-    W->>D: Check winning lines
-    alt Trusted commits
-        W-->>A: Return same token
-        A->>W: Start the refined layer
-        W->>D: Reconcile totals and commit
-    else Trusted fails
-        W-->>A: Mark attempt failed
-        Note over A,W: Retry under policy. Refined waits.
-    end
-```
-
-**Raw** captures what arrived. **Trusted** decides which observations count, using the identity and correction rules in the contract. **Refined** produces the rows analysts query. Each layer owns its schema, transformation and checks. A failed check rolls back that layer. If refined fails, the previous committed report stays visible. [Layer layout](docs/contracts.md#find-and-edit-a-version-2-product) · [Runtime and check loop](pipelines/common/README.md)
-
-The **DAG factory** is a Python function that constructs an Airflow workflow. Each product layer has a small entry file that calls it. Loading that file registers the tasks. Later, when raw’s scheduled interval ends, a worker runs the raw task. After a successful commit, a trigger hands the delivery token to trusted, then trusted does the same for refined. The token identifies the original delivery so a retry processes the intended batch. [DAG factory](pipelines/common/product_dags.py) · [Release and delivery binding](pipelines/common/release.py)
-
-### 3. Harness view · What proves a build works?
-
-The same layer code runs here against disposable data. The harness controls the inputs and the expected answers. For store returns, a correction should produce three Downtown kettles; feeding it an old revision again must still produce three.
-
-```mermaid
-flowchart TD
-    Start["Controller submits candidate and contract"] --> Static["Check SQL standards and dependencies"]
-    Static --> Trial["Run example deliveries in disposable DuckDB"]
-    Trial --> Rows["Compare raw, trusted and refined rows"]
-    Rows --> Replay["Replay and reorder using the saved seed"]
-    Replay --> Reject["Test named rejections and recovery"]
-    Reject --> Pass["All checks pass: return passing receipt"]
-```
-
-**What makes the verdict repeatable?** The raw comparison counts every input occurrence. Trusted winners are calculated independently of the candidate SQL. Refined rows are compared with the exact answers in the approved contract. A rejection case must fail at its specified layer and rule, and the prior report must survive. The verifier also interrupts a publication and tests recovery. The seed reproduces the replay variations.
-
-**Who acts on failure?** At the first failed gate, the harness returns its evidence. During a build, the controller can send that evidence to the coding worker and verify a revised candidate. Running `verify` yourself returns the verdict directly. [Verification loop](harness/acceptance.py) · [Controller decision](controller/runner.py) · [Run the passing and failing examples yourself](#test-a-quality-check-yourself)
-
-## How an agent adds a pipeline
-
-The agent uses the [intake skill](.agents/skills/pipeline-intake/SKILL.md) to turn your reporting question into a plan and examples. You review the examples and authorize the build. From then on the agent uses the same commands you can run yourself. Run them from the checkout root after following [setup](docs/setup.md) and [developer tool installation](docs/verification.md#set-up-the-development-checks).
-
-**Create the files.** The following command registers the approved contract in a fresh workspace. Use the returns example to try it.
+Start in the Watermark checkout on macOS or Linux. Use Python 3.12 for parity with CI. If the checkout already has its host dependencies, skip the first two commands. Keep this terminal open throughout the exercises.
 
 ```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+repo="$PWD"
+export PATH="$repo:$PATH"
 work=$(mktemp -d)
-./pipe --workspace "$work" create store_returns --contract demo/store_returns/contracts/store_returns/contract.yaml
+cd "$work"
 ```
 
-Look under `$work` for these files:
+The checkout contains the framework. The empty directory is **your project**. Keep the path printed by `pwd` if you want to revisit it. In a team, use a permanent project directory under version control.
 
-- `contracts/store_returns/contract.yaml` holds the approved inputs, keys, correction policy and expected results.
-- `pipelines/manifests/store_returns.yaml` points to the raw, trusted and refined layer definitions.
-- Inside each `pipelines/<layer>/store_returns/`, `layer.yaml` describes the input, output schema and schedule. `dag.py` defines the Airflow task graph, `ddl.sql` defines the table, and `checks.sql` holds its base SQL check. The layer README maps the files.
-- The factory supplies raw’s `transform.sql`. Trusted and refined transforms can be authored in advance or proposed by the coding worker during a build. The adjacent `checks/` directory holds any additional SQL rules the product author registers.
+<!-- onboarding: first-run -->
+```sh
+watermark init
+watermark create sensors
+watermark build sensors
+watermark verify sensors
+watermark deploy sensors
+watermark run sensors --run-id first_readings
+watermark verify sensors --env local
+watermark status sensors
+```
 
-**Generate the basic checks.** When the agent runs `create`, Watermark automatically writes a base `checks.sql` beside each layer’s `transform.sql`, using the declared schema and keys. For example, a required quantity produces a check for rows where quantity is null. See the [generated raw checks.sql](demo/store_returns/pipelines/raw/store_returns/checks.sql). Change the metadata to change the generated rules. Put your own SQL in the layer’s `checks/` folder. Trusted and refined base SQL also checks for duplicate keys at their respective grains. At runtime Watermark compares column order and types against the schema and reports required-value failures by column. These rules follow from the metadata, so the agent can reproduce them without asking a model to invent SQL. [SQL generator](pipelines/common/product_layout.py) · [Runtime checks](pipelines/common/product_runtime.py)
+| Command | What you should now have |
+|---|---|
+| `init` | A project marker called `watermark.yaml` and a Git ignore rule for private state. |
+| `create` | An editable `pipelines/sensors/` folder with example inputs, tests and two SQL queries. |
+| `build` | A generated workspace and static checks of your definitions and SQL. |
+| `verify` | Evidence that the candidate passes the approved examples on disposable data. |
+| `deploy` | A verified, active package for new runs. Its full SHA-256 identifies the release. |
+| `run` | One delivery using that release. The command prints the warehouse path. |
+| `verify … --env local` | A fresh read of **two rows** matching the active release and your current package. |
+| `status` | Separate answers to what is deployed, what readers see and whether your working files have changed. |
 
-**Author the business checks.** A well-typed, unique row can still contain the wrong total. For returns, the product author supplied a query comparing refined units with the sum of trusted line quantities. The agent registers that query by name under `custom_checks` in the layer YAML. Each query returns violations; zero rows passes. Registration from the contract alone does not copy a demo’s custom SQL. [Returns layer configuration](demo/store_returns/pipelines/refined/store_returns/layer.yaml) · [Reconciliation SQL](demo/store_returns/pipelines/refined/store_returns/checks/reconcile_returned_units.sql)
-
-**Check correctness.** The agent uses `check` for file, schema and SQL diagnostics, `build` for the controller’s verification and repair loop, and `verify` to exercise the candidate independently. The harness compares raw rows including repeats, computes the expected trusted winners independently, and compares refined rows with the owner-approved examples. For a rejection case it checks the exact stage and rule and confirms the previous report survived. A fixed seed lets you repeat the replay scenarios. [Acceptance harness](harness/acceptance.py) · [Expected rows and rejections](demo/store_returns/contracts/store_returns/contract.yaml)
-
-Once your layer files and custom rules are ready, use the original workspace for the build. Keep the job ID from its output so you can inspect a failure or resume a clarification.
+Read the data yourself from the same project directory. Close the connection before the next delivery.
 
 ```sh
-./pipe --workspace "$work" build store_returns --contract demo/store_returns/contracts/store_returns/contract.yaml
+"$repo/.venv/bin/python" - <<'PY'
+import duckdb
+
+with duckdb.connect(".watermark/local/products/warehouse.duckdb", read_only=True) as db:
+    for layer in ("raw", "trusted", "refined"):
+        print(layer, db.execute(f"SELECT * FROM {layer}_sensors ORDER BY 1").fetchall())
+PY
 ```
 
-### Test a quality check yourself
+| site | reading_count | peak_temp |
+|---|---:|---:|
+| north | 2 | 12 |
+| south | 1 | -1 |
 
-Use the fully authored demo for this exercise. Copy it so you can change SQL without touching the scheduled product.
+**Raw** records the three observations from `input.csv`. **Trusted** keeps one fact per reading ID. **Refined** groups the facts by site for analysts. The negative peak is useful evidence that the calculation works below zero.
+
+Repeat `watermark run sensors --run-id first_readings` to retry the same delivery. Then try `watermark run sensors --run-id second_readings`. A new delivery of this fixed CSV appends another three raw observations. Trusted still has three facts and refined still has two rows. Query again to check.
+
+## Decide what a row means
+
+Before writing your own SQL, fill out this short brief with the report owner. Keep the decisions in the pipeline README, declaration and test cases. The [intake guide](.agents/skills/pipeline-intake/SKILL.md) walks an agent through the same conversation and separates agreement on the plan from permission to build it.
+
+| Decision | Example for sensors |
+|---|---|
+| Who uses it and what will they decide? | Facilities reviews daily peaks to investigate overheating. |
+| What does one source row mean? | A reading in degrees Celsius. The ID is immutable. Distinct readings may have the same value. |
+| How do duplicates, late records and corrections work? | Repeat IDs with the same values count once. Conflicting values need a documented policy. A cooler late reading must leave the peak intact. |
+| What does one output row mean? | One site across the retained history. A daily schedule alone does not group results by day. |
+| What proves the result? | Give exact input deliveries and expected rows. Include a failure with its expected rule and stage. |
+| Who responds when it is late or wrong? | Record an owner, criticality, time zone, deadline and response procedure. Review each input and output column for sensitive data. |
+
+### Files you own
+
+```text
+watermark.yaml                       project settings and input byte limit
+pipelines/sensors/
+  README.md                          report purpose, owner and operating notes
+  pipeline.yaml                      schema, keys, source, schedule and stage settings
+  input.csv                          fixed synthetic input for this example
+  tests/examples.yaml                sequences of deliveries and expected reports
+  tests/rejections.yaml              invalid deliveries and the named rules that must fail
+  raw/checks/                        SQL checks on the incoming batch
+  trusted/transform.sql              resolve identity and corrections
+  trusted/checks/                    SQL checks on the selected facts
+  refined/transform.sql              compute the report
+  refined/checks/                    SQL checks on output keys, counts and totals
+```
+
+Project settings use version 1. The [pipeline contract](docs/contracts.md) uses version 2. The project compiler combines the declaration, tests and SQL into `.watermark/build/NAME/REVISION/`. Inspect the generated contract, layer metadata, DDL and DAGs there. Make changes in the author folder. Keep `.watermark/` private because it can hold source bytes, reports and job history. Only commit approved sample inputs.
+
+Use `watermark create NAME` to start another CSV pipeline. Use `--template store_returns` for an incremental SQLite example. The [project reference](docs/projects.md#what-you-edit) explains watched files, stage settings and the default 64 MiB limit on fixed snapshots and replay history. The [source guide](docs/sources.md) covers encoding, keys and change feeds.
+
+## Add a rule and see it fail
+
+Suppose reports must never contain a blank site. First replace the contents of `pipelines/sensors/tests/rejections.yaml` with this case.
+
+<!-- onboarding: rejection -->
+```yaml
+- name: reject blank sites
+  baseline: peak can arrive before cooler reading
+  delivery: [[r6, "   ", 18]]
+  stage: raw
+  check: site_required
+```
+
+Run `watermark verify sensors`. Expect a failure naming `site_required`. The baseline names an existing successful case in `tests/examples.yaml`. It gives the verifier a previous report to protect. Now create `pipelines/sensors/raw/checks/site_required.sql`. The filename supplies the rule name. A check selects violations, so zero returned rows means success.
+
+<!-- onboarding: rule -->
+```sql
+-- Reject missing sites.
+SELECT reading_id
+FROM raw_sensors
+WHERE TRIM(site) = '';
+```
 
 ```sh
-trial=$(mktemp -d)
-cp -R demo/store_returns/. "$trial/"
-./pipe --workspace "$trial" check store_returns
-./pipe --workspace "$trial" verify store_returns --seed 42
+watermark build sensors
+watermark verify sensors
+watermark deploy sensors --dry-run
+watermark deploy sensors
+watermark run sensors --run-id with_site_rule
+watermark verify sensors --env local
 ```
 
-The clean verifier report should say `"passed": true`. Find the check mentioning `raw.schema_required_quantity`: that test passed because Watermark rejected a missing quantity at the correct layer and kept the prior publication.
+The harness requires this specific raw rule to catch the bad row and checks that the previous report survives. The real input still contains three valid readings. The new release takes effect on the new run. A dry run previews the ID and compatibility. Activation independently verifies the captured package.
 
-Now open `$trial/pipelines/refined/store_returns/transform.sql`. Inside the cast, change `SUM(quantity)` to `SUM(quantity) + 1`. The output still has the right columns and types, but every nonempty group is one unit too high. Rerun the same verifier command. Expect `"passed": false` and an error naming `reconcile_returned_units`. Restore the file and rerun to see it go green again:
+If you use a coding worker, select it explicitly with `watermark build sensors --worker-command '["/absolute/path/to/worker"]'`. Keep expected answers fixed during repair. Repeat the command with `--answer TEXT` for a pending question. A new build after a blocked or completed job starts a fresh attempt. Review which SQL and diagnostics a [worker](docs/worker.md) may receive before enabling one.
+
+## Follow a store return
+
+Run this exercise once in the same fresh project. A store tracks returned items by store, return number and line number. Two Downtown customers each return one kettle. The clerk discovers that the first customer actually returned six. Adding the new quantity to both original ones would produce eight. Replacing just the corrected line should produce **seven**.
 
 ```sh
-cp demo/store_returns/pipelines/refined/store_returns/transform.sql "$trial/pipelines/refined/store_returns/transform.sql"
-./pipe --workspace "$trial" verify store_returns --seed 42
+watermark create store_returns
+watermark build store_returns
+watermark verify store_returns
+watermark deploy store_returns
+watermark run store_returns --run-id opening
+watermark verify store_returns --env local
+watermark status store_returns
 ```
 
-A successful local build gives you a verified workspace. To schedule a product, also provision its source and promote the verified package into the Airflow environment. Follow the [worked installer](demo/install.py) and [returns bootstrap](demo/store_returns/setup.py) for those steps.
+The scaffold creates a local SQLite source. Four changes produce three groups. Look for **Captured 4 · Published 4 · Confirmed 4**. Each number is a position in the source change log. It tells you how far that part of the pipeline has progressed.
 
-## Where do I make a change?
-
-- **One product’s business rule:** change its contract example, then the relevant layer’s SQL or YAML. A required column gets a generated check. For additional rules, register a named SQL query that returns violating rows. Zero rows passes. [Layer configuration](docs/contracts.md)
-- **Shared scheduling behavior:** follow a retry setting from [YAML validation and DAG generation](pipelines/common/product_layout.py) through [installation](pipelines/common/release.py) to the [factory that gives it to Airflow](pipelines/common/product_dags.py). To extend it, define what omission means, pass the value through all three places, and test both a layer that opts in and one that keeps the default. The [scheduling tests](tests/test_product_schedule.py) demonstrate this with a real installed override.
-- **A new source format:** add the reader and wire it into [source selection](adapters/__init__.py), the [contract validator](harness/contracts.py) and the harness that [writes representative test inputs](harness/acceptance.py). Exercise decoding, invalid inputs and replay through [a real delivery test](tests/test_runtime_generic.py).
-- **A missed deadline or a failing run:** use the console’s Activity logs to select the delivery, layer and attempt. Look for the failed operation and its observed value. The [alerting guide](docs/alerts.md) covers notification destinations. The [diagnostics skill](.agents/skills/pipeline-diagnostics/SKILL.md) shows an agent how to investigate.
-
-For a tour by directory, use the [repository map](README.md#directory-map). For implementation boundaries, use the [architecture guide](docs/architecture.md).
-
-## Worked example: a clerk corrects a kettle return
-
-Downtown starts with two kettle returns, one unit each. A clerk corrects the first line to two units. **The next report should show three Downtown kettle units.** Replaying yesterday’s export should leave it at three.
-
-**During development**, the [returns contract](demo/store_returns/contracts/store_returns/contract.yaml) records that expectation. In the original build, the repo agent had already written the trusted and refined SQL. The controller’s first candidate passed. It recorded the matching files as installed and used zero coding-worker attempts.
-
-**Follow one correction.** Before this hour, returns 101 and 102 each contribute one Downtown kettle. The clerk corrects line 1 of return 101. Return 102 stays as it was.
-
-```mermaid
-flowchart TD
-    C["Return 101: 1 kettle becomes 2"]
-    C --> R["Raw captures the newer revision"]
-    R --> T["Trusted keeps 2 for return 101"]
-    U["Return 102 still contributes 1"] --> F
-    T --> F["Refined totals the winning lines: 2 + 1"]
-    F --> Q{"Does the report match the trusted sum?"}
-    Q -->|Yes| P["Commit: Downtown shows 3"]
-    Q -->|No| B["Roll back: Downtown stays at 2"]
-```
-
-Counting both revisions of return 101 would give three units on that line and four in total. The trusted-layer test catches that error. The refined reconciliation answers a separate question: did the report correctly add the lines trusted handed it? Replaying the older revision should still leave Downtown at three.
-
-Open the [raw guide](demo/store_returns/pipelines/raw/store_returns/README.md) to see how to test a missing quantity, the [trusted guide](demo/store_returns/pipelines/trusted/store_returns/README.md) to test a correction or conflicting revision, and the [refined guide](demo/store_returns/pipelines/refined/store_returns/README.md) to test the final total. For the source edits themselves, use the [disposable SQLite walkthrough](demo/store_returns/README.md).
-
-**Try it yourself.** These commands answer different questions:
+Update the synthetic producer. Its [trigger](demo/store_returns/source.sql) records the new version in the outbox, a table of changes maintained in the same transaction as the business update. The producer also exposes its own current totals.
 
 ```sh
-# Does the product produce the agreed results on disposable inputs?
-./pipe --workspace demo/store_returns verify store_returns --seed 42
+"$repo/.venv/bin/python" - <<'PY'
+import sqlite3
 
-# Does the shared quality-check mechanism handle passing and failing rules?
-.venv/bin/python -m unittest discover -s tests -p test_layer_quality_rules.py -v
+with sqlite3.connect(".watermark/local/sources/store_returns.sqlite") as source:
+    source.execute("""UPDATE return_lines
+                      SET quantity=6, revision=revision+1, updated_at=updated_at+1
+                      WHERE store='Downtown' AND return_id=101 AND line_no=1""")
+    print(source.execute("SELECT * FROM return_totals ORDER BY store, product").fetchall())
+PY
+watermark run store_returns --run-id correction
+watermark verify store_returns --env local
+watermark status store_returns
+"$repo/.venv/bin/python" - <<'PY'
+import duckdb
 
-# Did the installed Airflow delivery reach DuckDB? Requires a running environment.
+with duckdb.connect(".watermark/local/products/warehouse.duckdb", read_only=True) as db:
+    print(db.execute("SELECT * FROM refined_store_returns ORDER BY store, product").fetchall())
+PY
+```
+
+Compare the two printed lists. Both should have Downtown kettle **7**, Downtown toaster **1** and Uptown kettle **1**. All three checkpoints should now be **5**.
+
+| Step | What the correction proves |
+|---|---|
+| Source to raw | The next poll captures change 5 and the producer's expected totals together. All five observations remain available for audit. |
+| Raw to trusted | The newer version wins for Downtown 101 line 1. There are still four current lines. Uptown 101 is a separate return. |
+| Trusted to refined | Three groups reconcile to the facts and the producer's totals. A failed check rolls back that stage. |
+| Publication to reader | Watermark opens a fresh connection and checks the committed report. If the capture checkpoint moves ahead, the visible report can still be old. |
+
+**How long did a reader wait?** The scheduled example polls hourly and allows 900 seconds after the interval ends. A change arriving just after a poll may wait almost an hour before capture. Check `watermark status store_returns --json` for available feed timing fields. `capture_to_read_seconds` starts at capture. `oldest_change_to_read_seconds`, when present, starts with the recorded source change. Neither measures a dashboard cache. A manual project run does not satisfy a scheduled deadline.
+
+## Open the Console
+
+There are two separate ways to use the local Airflow image. Use a trusted local machine and synthetic data. Airflow grants local admin access without a sign-in. The [setup guide](docs/setup.md) covers Docker installation, ports, upgrades and recovery.
+
+**Explore the bundled demos.** From the checkout run the following commands. On Apple Silicon without Docker, run `./scripts/install-runtime` first.
+
+```sh
+cd "$repo"
+./watermark up
+./watermark verify
 ./watermark verify store_returns
 ```
 
-The first command tests the correction scenario. The last one reports the actual installed delivery, whose source may still contain the original quantities. In the console, choose the returns SQLite source above the DuckDB inspector, then select the refined returns table to compare input with output.
+The [demo Console](http://127.0.0.1:58175/watermark) shows equipment and store returns in a Docker volume. The proof commands follow scheduled runs to warehouse commits. Stop the demo with `./watermark stop` when you are done.
 
-## FAQs
+**Schedule your project.** After the image is built, run the following in the same shell. Keep the service in the foreground.
 
-1. **What should I try first to see whether my checkout works?** Start the console with `./watermark up`, then run `./watermark verify store_returns`. It follows a real scheduled delivery through all three layers and checks its warehouse evidence. To explore the business rules on disposable inputs, use the separate product verifier in the worked example above. [Setup guide](docs/setup.md)
+```sh
+cd "$work"
+watermark serve
+```
 
-2. **Why can I see demo data while my new workspace lists zero products?** Startup provisions the demo workspace. A directory you select with `./pipe --workspace DIR` has its own registered products. Use the same directory for create, build, status and verify. [Checkout and workspace layout](README.md#what-a-build-creates)
+Open the [project Console](http://127.0.0.1:58176/watermark). Its Airflow port is 8081. It uses the deployed releases and warehouse in this project. Wait for raw, trusted and refined to finish. Stop with Ctrl-C before resuming the local exercises. Restart after a deployment to refresh the source browser.
 
-3. **Should I change the contract, the SQL, or shared code?** If the expected answer changes, review the contract and update a worked example first. If the agreed answer is right but the rows are wrong, fix the affected product layer. If several products need a new capability, follow the shared configuration through validation, installation and execution. [Architecture and extension guide](docs/architecture.md)
+![Watermark Console showing source files, source and warehouse inspectors, Airflow, and activity](docs/watermark-console.png)
 
-4. **Where do I put a new quality rule, and how do I know it catches anything?** Declare required fields in the layer schema. For a business rule, register a named SQL file under that layer’s checks directory. Try a passing batch and a deliberate violation in a disposable copy. Require the intended rule to fail. [Hands-on exercise](#test-a-quality-check-yourself)
+| Pane | What to look at first |
+|---|---|
+| Upper left · Files | Find the declaration, expected answers and SQL for the product you selected. |
+| Upper right · Data | Compare the source with raw, trusted and refined. Choose the same product in both inspectors. |
+| Lower left · Airflow | Start at the raw run. Follow the triggered trusted and refined runs for that delivery. |
+| Lower right · Activity | Read the first failed check, its layer and the attempt. Compare the visible report with the latest capture. |
 
-5. **I edited SQL and the console refreshed. Is the hourly job running that change?** The source pane shows the edited file immediately. The scheduler uses a verified release. Verify and promote the revised product, then check the release bound to the new delivery. A retry keeps its original binding. [Scheduled release code](pipelines/common/release.py)
+## Diagnose and recover
 
-6. **I see a failed build. Which ID do I need?** Use the build job ID and original workspace with `./pipe --workspace DIR status JOB`. Read the verifier receipt for the failed attempt. If the job asks a business question, record the agreed answer with `resume`. A delivery ID instead identifies a batch processed by the runtime. [Build recovery](docs/operations.md#6-recover-a-build)
+Run these commands from the project. Add `--env staging` or `--env production` when investigating another target. Use `--json` for a full record in a terminal. Pipelines and redirected commands emit JSON automatically.
 
-7. **Raw passed. Why hasn’t refined run?** Check trusted for that same delivery in Airflow. A failure or pending retry there holds the handoff. Expand trusted in Activity logs to see which operation failed before changing downstream SQL. [Shared DAG factory](pipelines/common/product_dags.py)
+```sh
+watermark status sensors --json
+watermark logs sensors
+watermark verify sensors --env local
+```
 
-8. **The job stopped halfway. Did analysts see new rows?** Check the delivery against its original DuckDB database. A matching transaction marker confirms publication even if the final log message is missing. If the warehouse is unavailable, the outcome remains unconfirmed until it can be inspected. [Publication evidence](docs/operations.md#5-investigate-an-unexpected-result)
+| Symptom | Next action |
+|---|---|
+| The launcher cannot find Python or the project | Check `command -v watermark`, the checkout's `.venv` and your current directory. The nearest parent containing `watermark.yaml` selects the project. |
+| The generated folder is missing or damaged | Check the author files first. Move only the affected generated revision aside, then rebuild and verify. Preserve the environment and warehouse. |
+| Verification fails on an example | Compare the first wrong row or named rule with the agreed result. Fix the query or ask the owner about ambiguous meaning. A changed requirement needs new approval. |
+| The active release differs from the visible one | Deploy selects code for future runs. Check the most recent delivery and let a new run publish before verifying that environment. |
+| A capture failed or a late raw retry changed history | The old report may remain readable. Resolve the failure and deliver a fresh generation containing the missing facts. Confirm it before promotion. |
+| A run stopped after a write | Check status and the publication marker. Retry the same raw run key with its original interval. A corrected source requires a new run key once the earlier input has been frozen. |
+| A reader reports a lock or unknown publication | Let the writer finish, close open connections and verify again. Treat missing confirmation as unresolved. Check [operations](docs/operations.md) before intervening. |
 
-9. **Did an empty hourly poll mean the source broke?** For incremental returns, inspect the poll status, checkpoint and backlog with `./pipe --workspace DIR feed-status store_returns --database PATH`. A successful empty poll means no new committed changes were available. A source error or expired checkpoint needs investigation. [Returns recovery guide](demo/store_returns/README.md#source-obligations-and-recovery)
+**Use the right identifier.** For a manual retry use `watermark run sensors --run-id first_readings`. For a watched input repeat its original `--interval-end` with a timezone offset. To filter logs use `watermark logs sensors --run UUID` with the warehouse run UUID in `latest.run` or `report.run` from status. [Trace the identifiers](docs/architecture.md#trace-the-revision-across-components) when following an Airflow handoff.
 
-10. **Can the build pass without the coding worker doing anything?** Yes. The controller first verifies the supplied candidate. When existing SQL passes, the controller can apply it immediately. A coding worker is useful when the candidate needs a repair. [Controller and worker responsibilities](docs/worker.md)
+**Reproduce yesterday's result.** After the two returns deliveries, try `watermark backfill store_returns --from 1 --to 2`. Inspect the separate DuckDB path it prints. Replay rebuilds the required raw history with the original releases. A missing generation, damaged payload or unreproducible raw snapshot stops the replay. The live report and source checkpoint stay in place.
 
-11. **Does passing locally prove the product will behave the same on BigQuery?** The local receipt covers the candidate on DuckDB with the tested inputs. BigQuery has its own SQL, transaction and performance behavior. Review the deployment boundary and test the actual target separately. [BigQuery deployment target](docs/architecture.md#bigquery-deployment-target)
+**Undo a code change.** After deploying two distinct sensor releases, preview `watermark rollback sensors --dry-run`. Run `watermark rollback sensors` to reactivate the previous release. Existing deliveries keep their bindings. Run with a new key to publish. If the author files still describe the newer version, restore the matching version from source control before checking it with `verify sensors --env local`. Rollback preserves history and checkpoints.
+
+### Rehearse a promotion
+
+The `local`, `staging` and `production` names select separate folders on one machine. They share your OS identity. Use the [promotion checklist](docs/projects.md#promote-an-exact-release) to provision the source, verify the active staging report and approve its exact SHA-256. The production check also requires an owner, a deadline, reviewed non-PII columns and no open staging incident. An approval string alone cannot prove who reviewed a change. A managed rollout needs independent access controls, review, backups, retention, monitoring and target-specific tests.
+
+## Follow the code
+
+Start with the [system](docs/architecture.md#system-architecture), [process](docs/architecture.md#process-architecture) and [data](docs/architecture.md#data-architecture) views. Then put a breakpoint in the first function below that answers your question.
+
+| Question | Entry point | Evidence to inspect |
+|---|---|---|
+| Which command ran? | [`dispatch`](watermark_project/__main__.py) | Command arguments and selected environment |
+| How did one folder become a product? | [`compile_plan`](watermark_project/project.py) | Generated declaration, checks, transforms and revision |
+| What makes a build acceptable? | [Acceptance harness](harness/acceptance.py) and [worker controller](controller/runner.py) | Expected rows, rejections, replay, interruption tests and receipt |
+| What changed at deployment? | [`deploy`](watermark_project/operations.py) and [release sequence](docs/architecture.md#release-sequence) | Retained manifest and active release ID |
+| Which input and query produced these rows? | [`run_product`](pipelines/common/release.py), [`run_stage`](pipelines/common/product_runtime.py) and [delivery sequence](docs/architecture.md#delivery-sequence) | Pinned input, stage receipt and publication marker |
+| Can a reader trust this report now? | [`product_health`](pipelines/common/health.py) and [`confirm`](watermark_project/operations.py) | Latest generation, visible report, read confirmation and open incidents |
+
+Keep a team-specific rule in its pipeline folder. For a new file format, implement decoding at the [adapter boundary](adapters/README.md) and add independent fixture and real-input tests. For a new engine or worker, follow the [extension guide](docs/architecture.md#extend-the-factory-at-the-smallest-relevant-boundary). The [verification guide](docs/verification.md) lists the checks to run before submitting changes.
+
+The lower-level `./pipe --workspace DIR` commands operate directly on a registered contract and its layer files. Use the [workspace runbook](docs/operations.md) for an existing installation, a background build job, or an explicitly selected upstream snapshot. For a new project, stay with `watermark` and the single author folder.

@@ -1,4 +1,4 @@
-"""Read one complete CSV file. Retention uses the original bytes."""
+"""Read a complete delimited file with CSV quoting. Retention uses the original bytes."""
 
 from __future__ import annotations
 
@@ -9,10 +9,17 @@ from io import BytesIO, TextIOWrapper
 from pipelines.common.records import Cell, InputError, check_header, typed_row
 
 
-def rows(payload: bytes, columns: Mapping[str, str], optional: Collection[str] = ()) -> Iterator[tuple[Cell, ...]]:
-    """Decode CSV records into typed rows in the contract's column order."""
+def rows(
+    payload: bytes,
+    columns: Mapping[str, str],
+    optional: Collection[str] = (),
+    *,
+    delimiter: str = ",",
+    kind: str = "csv",
+) -> Iterator[tuple[Cell, ...]]:
+    """Decode delimited records into typed rows in the contract's column order."""
     with TextIOWrapper(BytesIO(payload), encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream, strict=True)
+        reader = csv.reader(stream, delimiter=delimiter, strict=True)
         try:
             header = next(reader, [])
             check_header(header, columns)
@@ -32,4 +39,4 @@ def rows(payload: bytes, columns: Mapping[str, str], optional: Collection[str] =
                         values[name] = None
                 yield typed_row(values, columns, reader.line_num, optional)
         except (UnicodeDecodeError, csv.Error) as exc:
-            raise InputError("Invalid UTF-8 CSV", "csv_format", reader.line_num) from exc
+            raise InputError(f"Invalid UTF-8 {kind.upper()}", f"{kind}_format", reader.line_num) from exc

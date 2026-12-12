@@ -4,4 +4,4 @@
 
 | Entry | Purpose |
 | ----- | ------- |
-| [python-types.yml](python-types.yml) | Runs the same Python type check on pushes and pull requests. |
+| [python-types.yml](python-types.yml) | Checks types, formatting, Python coverage and Node reporter behavior on pushes and pull requests. |

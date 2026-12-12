@@ -33,3 +33,7 @@ dag: dag.py
 ddl: ddl.sql
 transform: transform.sql
 checks: checks.sql
+source_control:
+  relation: return_totals
+  partition: store
+  required: [Downtown, Uptown]

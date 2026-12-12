@@ -1,10 +1,13 @@
 """Version-two product bundles and their contract-derived, layer-local definitions."""
 
+import hashlib
 import json
+from typing import Any
 import re
 from pathlib import Path
 
 from harness.contracts import check_deadline, validate_sla, identifier, mapping, modules, read_contract, validate
+from pipelines.common.source_formats import WATCH_SUFFIXES
 from harness.metadata import equivalent, parse_yaml, resolve_file, yaml_text
 
 
@@ -40,7 +43,9 @@ def layer_checks(metadata):
     for check in checks:
         mapping(check, ["name", "sql"], "custom check")
         name = identifier(check["name"])
-        if name in {"layer_check", "schema_columns"} or name.startswith(("schema_type_", "schema_required_")):
+        if name in {"layer_check", "schema_columns", "source_reconciliation"} or name.startswith(
+            ("schema_type_", "schema_required_")
+        ):
             raise ValueError(f"Reserved custom check name: {name}")
         sql = check["sql"]
         if not isinstance(sql, str) or not sql.startswith("checks/") or not sql.endswith(".sql"):
@@ -130,9 +135,37 @@ def validate_expectations(contract, stage, metadata):
     """Admit deadlines and interval-named file watches only on compatible input layers."""
     if "sla" in metadata:
         validate_sla(metadata["sla"])
+    if "outbox" in metadata:
+        if stage != "raw" or contract["source"]["kind"] != "sqlite":
+            raise ValueError("outbox requires a raw SQLite source")
+        options = metadata["outbox"]
+        mapping(options, [], "outbox", ("state_table", "current_table", "cursor", "captured_at", "batch_size"))
+        for key, value in options.items():
+            if key != "batch_size":
+                identifier(value)
+            elif type(value) is not int or value < 1:
+                raise ValueError("outbox.batch_size must be a positive integer")
+            elif "source_control" in metadata:
+                raise ValueError("Source reconciliation requires an unbounded outbox drain")
+    if "source_control" in metadata:
+        if stage != "raw" or contract["source"]["kind"] != "sqlite":
+            raise ValueError("source_control requires a raw SQLite source")
+        control = metadata["source_control"]
+        mapping(control, ["relation", "partition", "required"], "source_control")
+        identifier(control["relation"])
+        columns = contract["output"]["columns"]
+        if columns.get(identifier(control["partition"])) != "VARCHAR":
+            raise ValueError("source_control.partition must name a VARCHAR output column")
+        required = control["required"]
+        if (
+            not isinstance(required, list)
+            or not required
+            or not all(isinstance(v, str) and v.strip() for v in required)
+        ):
+            raise ValueError("source_control.required must list nonempty partition values")
     if "file_watch" not in metadata:
         return
-    if stage != "raw" or contract["source"]["kind"] in ("sqlite", "pipeline"):
+    if stage != "raw" or contract["source"]["kind"] not in WATCH_SUFFIXES:
         raise ValueError("file_watch requires a raw file source")
     watch = metadata["file_watch"]
     mapping(watch, ["pattern", "deadline_seconds"], "file_watch", ["on_late"])
@@ -266,6 +299,8 @@ def read_files(root, contract, *, initialize=False, require_models=True):
             validate_expectations(contract, stage, metadata)
             metadata.pop("sla", None)
             metadata.pop("file_watch", None)
+            metadata.pop("source_control", None)
+            metadata.pop("outbox", None)
             layer_retry(metadata)
             metadata.pop("retry", None)
             layer_checks(metadata)
@@ -308,3 +343,26 @@ def read_files(root, contract, *, initialize=False, require_models=True):
         if require_models and not initialize and not path.exists():
             raise ValueError(f"Missing product transformation: {relative}")
     return files
+
+
+def product_files(root: Path, contract: dict[str, Any]) -> dict[str, str]:
+    """Read the validated layer definitions and worker SQL once for a revision."""
+    root = root.resolve()
+    files = read_files(root, contract)
+    for path in modules(contract).values():
+        files[path] = workspace_file(root, path).read_bytes().decode("utf-8")
+    return files
+
+
+def revision_for_files(files: dict[str, str], contract: dict[str, Any]) -> str:
+    """Keep local revision IDs compatible with deliveries that used text-mode model reads."""
+    data = dict(files)
+    for path in modules(contract).values():
+        data[path] = files[path].replace("\r\n", "\n").replace("\r", "\n")
+    payload = {
+        **data,
+        "input_order": list(contract["columns"]),
+        "output_order": list(contract["output"]["columns"]),
+        "contract": contract,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()

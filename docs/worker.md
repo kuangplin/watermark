@@ -1,6 +1,6 @@
 # Coding worker protocol, version 1
 
-The controller orchestrates a build. A coding worker proposes SQL. The local verifier decides whether a candidate satisfies its approved contract. Select the worker at launch with `--worker-command` on `build` or `run`. Omitting it selects Codex. The argument is a JSON array of executable and arguments, so paths containing spaces remain one argument. Relative script arguments resolve from the job's candidate directory. Use absolute script paths for files elsewhere.
+The controller orchestrates a build. A coding worker proposes SQL. The local verifier decides whether a candidate satisfies its approved contract. Select the worker at launch with `--worker-command` on `build` or `run`. Omitting it selects Codex. The argument is a JSON array of executable and arguments, so paths containing spaces remain one argument. Relative script arguments resolve from the job's candidate directory. Before each turn the controller copies the current snapshot's SQL there. The files named in `context.candidate` and the SQL in the request come from the same revision. Only edits returned in the JSON response are proposed for verification. Use absolute script paths for files elsewhere.
 
 The command adapter resolves the executable at launch and stores the command with the job. It invokes it directly with a four-minute timeout and sends one UTF-8 JSON document to standard input.
 

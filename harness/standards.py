@@ -17,18 +17,26 @@ ROOT = Path(__file__).resolve().parents[1]
 INLINE_CONFIG = re.compile(r"^\s*--\s*sqlfluff\s*:", re.IGNORECASE)
 
 
-def _lint(tool, args, cwd):
-    # -I keeps user packages and a checkout's Python modules off the import path.
-    """Run the isolated linter and require a structured JSON report."""
-    result = subprocess.run(
+RUFF_OPTIONS = ["--isolated", "--no-cache", "--no-respect-gitignore"]
+RUFF = [sys.executable, "-I", "-m", "ruff"]
+
+
+def _run_tool(tool, args, cwd, timeout=30):
+    """Isolate both lint and fix from user packages and checkout settings."""
+    return subprocess.run(
         [sys.executable, "-I", "-m", tool, *args],
         cwd=cwd,
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=30,
+        timeout=timeout,
         env={"HOME": str(cwd), "PATH": os.defpath, "LC_ALL": "C"},
     )
+
+
+def _lint(tool, args, cwd):
+    """Require a structured JSON report even for failed lint checks."""
+    result = _run_tool(tool, args, cwd)
     if result.returncode not in (0, 1):
         raise RuntimeError(f"{tool} failed ({result.returncode}): {result.stderr[-1000:]}")
     try:
@@ -81,14 +89,7 @@ def _sql_paths(base, paths, *, fix=False):
             path = (base / name).resolve()
             if base not in path.parents or not path.is_file():
                 diagnostics.append(
-                    _diagnostic(
-                        "sqlfluff",
-                        name,
-                        1,
-                        1,
-                        "MODEL_FILE",
-                        "Expected a SQL file inside the candidate.",
-                    )
+                    _diagnostic("sqlfluff", name, 1, 1, "MODEL_FILE", "Expected a SQL file inside the candidate.")
                 )
                 continue
             try:
@@ -105,11 +106,7 @@ def _sql_paths(base, paths, *, fix=False):
             if override:
                 diagnostics.append(
                     _diagnostic(
-                        "sqlfluff",
-                        name,
-                        *override,
-                        "INLINE_CONFIG",
-                        "Use the approved SQLFluff configuration.",
+                        "sqlfluff", name, *override, "INLINE_CONFIG", "Use the approved SQLFluff configuration."
                     )
                 )
                 continue
@@ -131,14 +128,7 @@ def _sql_paths(base, paths, *, fix=False):
                 "1",
             ]
             if fix:
-                result = subprocess.run(
-                    [sys.executable, "-I", "-m", "sqlfluff", "fix", *options, *staged],
-                    cwd=work,
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                    env={"HOME": str(work), "PATH": os.defpath, "LC_ALL": "C"},
-                )
+                result = _run_tool("sqlfluff", ["fix", *options, *staged], work, timeout=120)
                 if result.returncode not in (0, 1):
                     raise RuntimeError(f"SQLFluff fix failed ({result.returncode}): {result.stderr[-1000:]}")
                 for filename, relative in staged.items():
@@ -146,18 +136,7 @@ def _sql_paths(base, paths, *, fix=False):
                     path = base / relative
                     if path.read_bytes() != fixed:
                         path.write_bytes(fixed)
-            records, status = _lint(
-                "sqlfluff",
-                [
-                    "lint",
-                    *options,
-                    "--disable-noqa",
-                    "--format",
-                    "json",
-                    *staged,
-                ],
-                work,
-            )
+            records, status = _lint("sqlfluff", ["lint", *options, "--disable-noqa", "--format", "json", *staged], work)
             if sorted(row["filepath"] for row in records) != sorted(staged):
                 raise RuntimeError("SQLFluff did not report every supplied model exactly once")
             violations = [
@@ -215,28 +194,12 @@ def product_check(workspace: Path, name: str) -> list:
 def python_check(root: Path) -> list:
     """Lint repository Python under a fixed Ruff profile without modifying files."""
     base = Path(root).resolve(strict=True)
+    checks = ["--ignore-noqa", "--target-version", "py39", "--select", "E4,E7,E9,F", "--output-format", "json"]
     with TemporaryDirectory() as temp:
-        records, status = _lint(
-            "ruff",
-            [
-                "check",
-                "--isolated",
-                "--no-cache",
-                "--no-respect-gitignore",
-                "--ignore-noqa",
-                "--target-version",
-                "py39",
-                "--select",
-                "E4,E7,E9,F",
-                "--output-format",
-                "json",
-                str(base),
-            ],
-            Path(temp),
-        )
+        records, status = _lint("ruff", ["check", *RUFF_OPTIONS, *checks, str(base)], Path(temp))
     if bool(status) != bool(records):
         raise RuntimeError("Ruff exit status disagrees with its diagnostics")
-    diagnostics = [
+    return [
         _diagnostic(
             "ruff",
             Path(item["filename"]).relative_to(base),
@@ -247,27 +210,13 @@ def python_check(root: Path) -> list:
         )
         for item in records
     ]
-    return diagnostics
 
 
 def python_format(root, paths, *, write):
     """Use Ruff's list of changed files to produce stable working-tree or staged diagnostics."""
     if not paths:
         return []
-    args = [
-        sys.executable,
-        "-I",
-        "-m",
-        "ruff",
-        "format",
-        "--isolated",
-        "--no-cache",
-        "--target-version",
-        "py39",
-        "--line-length",
-        "120",
-        "--no-respect-gitignore",
-    ]
+    args = [*RUFF, "format", *RUFF_OPTIONS, "--target-version", "py39", "--line-length", "120"]
     if not write:
         args.append("--check")
     result = subprocess.run([*args, "--", *paths], cwd=root, text=True, capture_output=True)
@@ -293,18 +242,7 @@ def framework_check(root):
 
     base = Path(root).resolve()
     # Use Ruff's file selection so the lint and documentation gates inspect the same authored Python.
-    args = [
-        sys.executable,
-        "-I",
-        "-m",
-        "ruff",
-        "check",
-        "--show-files",
-        "--isolated",
-        "--no-respect-gitignore",
-        "--no-cache",
-        str(base),
-    ]
+    args = [*RUFF, "check", "--show-files", *RUFF_OPTIONS, str(base)]
     output = subprocess.check_output(args, text=True, cwd=base)
     paths = [Path(line).relative_to(base) for line in output.splitlines() if line.endswith(".py")]
     return (

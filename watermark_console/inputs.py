@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from adapters.duckdb_analytics import quote
 from harness.metadata import parse_yaml
 from pipelines.common.release import CATALOG
+from pipelines.common.source_formats import DELIMITERS
 
 ROWS = 40
 COLUMNS = 48
@@ -78,8 +79,8 @@ def _text(contents: bytes, kind: str) -> dict[str, object]:
         contents = contents[:TEXT_BYTES].rsplit(b"\n", 1)[0] if b"\n" in contents[:TEXT_BYTES] else b""
     stream = io.StringIO(contents.decode("utf-8-sig"), newline="")
     records: Iterator[list[str]]
-    if kind == "csv":
-        records = csv.reader(stream, strict=True)
+    if kind in DELIMITERS:
+        records = csv.reader(stream, delimiter=DELIMITERS[kind], strict=True)
         columns = next(records, [])
     else:
         columns = ["Message"]
@@ -102,11 +103,13 @@ def _kind(name):
     suffix = Path(name).suffix.lower()
     if suffix in {".sqlite", ".sqlite3", ".db"}:
         return "sqlite"
-    if suffix == ".csv":
-        return "csv"
+    kind = suffix.removeprefix(".")
+    if kind in DELIMITERS:
+        return kind
     if suffix in {".ndjson", ".jsonl"}:
         return "pubsub"
-    raise ValueError("Source preview supports CSV, SQLite and NDJSON")
+    formats = ", ".join(name.upper() for name in DELIMITERS)
+    raise ValueError(f"Source preview supports {formats}, SQLite and NDJSON")
 
 
 @lru_cache(maxsize=32)

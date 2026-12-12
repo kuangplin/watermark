@@ -1,10 +1,47 @@
 #!/bin/sh
 # A single Airflow standalone container also serves Watermark.
 set -eu
-root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+launcher=$0
+while [ -L "$launcher" ]; do
+    target=$(readlink "$launcher")
+    case "$target" in
+        /*) launcher=$target ;;
+        *) launcher=$(dirname "$launcher")/$target ;;
+    esac
+done
+root=$(CDPATH='' cd -- "$(dirname -- "$launcher")" && pwd -P)
 . "$root/environment/versions.env"
 export PATH="$HOME/.local/bin:$PATH"
 command_name=${1:-up}
+project_command() {
+    python=${WATERMARK_PYTHON:-"$root/.venv/bin/python"}
+    if [ ! -x "$python" ]; then
+        echo "Install Watermark's host tools first. See $root/docs/verification.md." >&2
+        exit 1
+    fi
+    here=$(pwd -P)
+    cd "$root"
+    unset PIPE_TRACE_DB PIPE_TRACE_JOB PIPE_TRACE_ATTEMPT
+    exec "$python" -m watermark_project "$here" "$@"
+}
+case "$command_name" in
+    serve)
+        case "${2:-}" in -h | --help) project_command "$@" ;; esac
+        project_data=$(project_command "$@")
+        : "${WATERMARK_PORT:=58176}" "${WATERMARK_AIRFLOW_PORT:=8081}"
+        ;;
+    init | create | build | run | deploy | rollback | backfill) project_command "$@" ;;
+    status | logs) if [ "$#" -gt 1 ]; then project_command "$@"; fi ;;
+    verify)
+        if [ "$#" -gt 1 ]; then
+            parent=$(pwd -P)
+            while [ "$parent" != / ]; do
+                if [ -f "$parent/watermark.yaml" ]; then project_command "$@"; fi
+                parent=$(dirname "$parent")
+            done
+        fi
+        ;;
+esac
 instance=${WATERMARK_INSTANCE:-watermark}
 case "$instance" in '' | *[!a-zA-Z0-9_-]*)
     echo 'Invalid WATERMARK_INSTANCE' >&2
@@ -16,6 +53,7 @@ airflow_port=${WATERMARK_AIRFLOW_PORT:-8080}
 case "$command_name" in
     help | --help | -h)
         echo "Usage: ./watermark [up|upgrade|status|verify|logs|password|stop|sleep]. See docs/setup.md."
+        echo "Project: watermark init, create NAME, build NAME, verify NAME, run NAME, deploy NAME, status NAME, logs NAME, rollback NAME, backfill NAME, serve. See docs/projects.md."
         exit 0
         ;;
 esac
@@ -71,6 +109,23 @@ guard() {
     fi
 }
 case "$command_name" in
+    serve)
+        # Use the same absolute path on both sides. Incremental checkpoints pin the source path.
+        docker image inspect "$instance:local" >/dev/null 2>&1 || {
+            echo "Build the local runtime with ./watermark up first." >&2
+            exit 1
+        }
+        echo "Console at http://127.0.0.1:$viewer_port/watermark. Press Ctrl-C to stop."
+        exec docker run --rm --name "watermark-project-$viewer_port" \
+            -p "127.0.0.1:$viewer_port:58175" -p "127.0.0.1:$airflow_port:8080" \
+            --mount "type=bind,source=$root,target=/opt/factory,readonly" \
+            --mount "type=bind,source=$project_data,target=$project_data" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=False -e AIRFLOW__CORE__PARALLELISM=1 \
+            -e AIRFLOW__API__WORKERS=1 -e AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 -e "WATERMARK_DATA=$project_data" \
+            -e "WATERMARK_CONSOLE_PORT=$viewer_port" -e "WATERMARK_AIRFLOW_URL=http://127.0.0.1:$airflow_port" \
+            "$instance:local" bash /opt/factory/environment/start.sh project
+        ;;
     up | upgrade)
         docker info >/dev/null
         if command -v sha256sum >/dev/null; then

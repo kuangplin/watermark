@@ -2,6 +2,8 @@
 
 from collections.abc import Mapping
 import hashlib
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -43,3 +45,24 @@ def check(approved: Path, name: str, snapshot: Path, env: Mapping[str, str]) -> 
             if candidate.is_file():
                 shutil.copyfile(candidate, workspace / path)
         return run(workspace)
+
+
+def verify_snapshot(workspace, name):
+    """Use the same independent CLI verifier for frozen local and scheduled packages."""
+    cli = Path(__file__).resolve().parents[1] / "cli.py"
+    with TemporaryDirectory() as state:
+        env = {key: value for key, value in os.environ.items() if not key.startswith("PIPE_TRACE_")}
+        result = subprocess.run(
+            [sys.executable, str(cli), "--workspace", str(workspace), "verify", name, "--seed", "42"],
+            env={**env, "PIPE_STATE_DIR": state},
+            capture_output=True,
+            text=True,
+        )
+    try:
+        receipt = json.loads(result.stdout)
+    except ValueError as exc:
+        raise ValueError("Pipeline verifier returned no readable receipt") from exc
+    if result.returncode or receipt.get("passed") is not True:
+        raise ValueError(f"Pipeline verify failed at {receipt.get('failed')}: {receipt.get('error')}")
+    receipt.pop("journal", None)
+    return receipt

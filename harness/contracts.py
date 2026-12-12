@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from croniter import croniter
 
 from harness.metadata import parse_yaml, resolve_file
+from pipelines.common.source_formats import SOURCE_KINDS
 
 IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
 TAG = re.compile(r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*\Z")
@@ -161,77 +162,111 @@ def rows_ok(rows, columns, key, label):
                 raise ValueError(f"{label} row {i + 1}: {column} must be {dtype}")
 
 
-def validate(c):
+def validate(c: dict[str, Any]) -> dict[str, Any]:
     """Check product meaning, source rules and examples before accepting a contract."""
+    contract = c
     mapping(
-        c,
+        contract,
         ["version", "id", "intent", "source", "columns", "key", "output", "cases"],
         "contract",
         ["rejections", "corrections", "schedule", "sla", "tags", "column_metadata", "governance"],
     )
-    if type(c["version"]) is not int or c["version"] != 2:
+    if type(contract["version"]) is not int or contract["version"] != 2:
         raise ValueError("Expected contract version 2")
-    identifier(c["id"])
-    if not isinstance(c["intent"], str) or not c["intent"].strip():
+    identifier(contract["id"])
+    if not isinstance(contract["intent"], str) or not contract["intent"].strip():
         raise ValueError("Describe the desired output in intent")
-    mapping(c["source"], ["kind"], "source", ["table", "product", "layer"])
-    kind = c["source"]["kind"]
-    if kind not in ("csv", "sqlite", "pubsub", "pipeline"):
-        raise ValueError("source.kind must be csv, sqlite, pubsub, or pipeline")
+
+    validate_source(contract)
+    validate_input(contract)
+    validate_output(contract["output"])
+    case_names = validate_cases(contract)
+    validate_rejections(contract, case_names)
+    return contract
+
+
+def validate_source(contract: dict[str, Any]) -> None:
+    """Check where rows come from and which source options can coexist."""
+    source = contract["source"]
+    mapping(source, ["kind"], "source", ["table", "product", "layer"])
+    kind = source["kind"]
+    if kind not in SOURCE_KINDS:
+        raise ValueError("source.kind must be one of " + ", ".join(SOURCE_KINDS))
     if kind == "sqlite":
-        identifier(c["source"].get("table"))
-    elif "table" in c["source"]:
+        identifier(source.get("table"))
+    elif "table" in source:
         raise ValueError("source.table applies only to sqlite")
     if kind == "pipeline":
-        source = c["source"]
-        if identifier(source.get("product")) == c["id"]:
+        if identifier(source.get("product")) == contract["id"]:
             raise ValueError("Product dependency cycle")
         if source.get("layer") not in ("trusted", "refined"):
             raise ValueError("Pipeline source.layer must be trusted or refined")
-        if "schedule" in c:
+        if "schedule" in contract:
             raise ValueError("Pipeline sources require explicit local ingest-upstream, not a schedule")
-    elif {"product", "layer"} & c["source"].keys():
+    elif {"product", "layer"} & source.keys():
         raise ValueError("source.product and source.layer apply only to pipeline sources")
-    fields(c["columns"], c["key"], "input")
-    if "governance" in c:
-        validate_governance(c["governance"])
-    if "tags" in c:
-        validate_tags(c["tags"])
-    if "column_metadata" in c:
-        validate_column_metadata(c["column_metadata"], c["columns"], "input")
-    if "sla" in c:
-        validate_sla(c["sla"])
-    if "schedule" in c:
-        schedule = c["schedule"]
-        mapping(schedule, ["cron", "timezone"], "schedule")
-        cron = schedule["cron"]
-        if not isinstance(cron, str) or len(cron.split()) != 5:
-            raise ValueError("schedule.cron requires a five-field cron expression")
-        try:
-            croniter(cron, datetime(2000, 1, 1)).get_next(datetime)
-        except (ValueError, KeyError, OverflowError) as exc:
-            raise ValueError(f"schedule.cron cannot produce a scheduled interval: {cron}") from exc
-        try:
-            ZoneInfo(schedule["timezone"])
-        except (TypeError, ValueError, ZoneInfoNotFoundError) as exc:
-            raise ValueError("schedule.timezone must name an IANA time zone") from exc
-    if "corrections" in c:
-        policy = c["corrections"]
-        mapping(policy, ["revision", "updated_at"], "corrections")
-        for column in policy.values():
-            if not isinstance(column, str) or c["columns"].get(column) != "BIGINT" or column in c["key"]:
-                raise ValueError("corrections ordering columns must be declared non-key BIGINT fields")
-        if policy["revision"] == policy["updated_at"]:
-            raise ValueError("corrections ordering columns must be distinct")
-    output = c["output"]
+
+
+def validate_input(contract: dict[str, Any]) -> None:
+    """Check source fields, ownership and rules governing delivery of a fact."""
+    fields(contract["columns"], contract["key"], "input")
+    if "governance" in contract:
+        validate_governance(contract["governance"])
+    if "tags" in contract:
+        validate_tags(contract["tags"])
+    if "column_metadata" in contract:
+        validate_column_metadata(contract["column_metadata"], contract["columns"], "input")
+    if "sla" in contract:
+        validate_sla(contract["sla"])
+    if "schedule" in contract:
+        validate_schedule(contract["schedule"])
+    if "corrections" in contract:
+        validate_corrections(contract)
+
+
+def validate_schedule(schedule: dict[str, Any]) -> None:
+    """Require a real next interval and a recognized local time zone."""
+    mapping(schedule, ["cron", "timezone"], "schedule")
+    cron = schedule["cron"]
+    if not isinstance(cron, str) or len(cron.split()) != 5:
+        raise ValueError("schedule.cron requires a five-field cron expression")
+    try:
+        croniter(cron, datetime(2000, 1, 1)).get_next(datetime)
+    except (ValueError, KeyError, OverflowError) as exc:
+        raise ValueError(f"schedule.cron cannot produce a scheduled interval: {cron}") from exc
+    try:
+        ZoneInfo(schedule["timezone"])
+    except (TypeError, ValueError, ZoneInfoNotFoundError) as exc:
+        raise ValueError("schedule.timezone must name an IANA time zone") from exc
+
+
+def validate_corrections(contract: dict[str, Any]) -> None:
+    """Keep the ordering of corrections independent of the key identifying a fact."""
+    policy = contract["corrections"]
+    mapping(policy, ["revision", "updated_at"], "corrections")
+    for column in policy.values():
+        if not isinstance(column, str) or contract["columns"].get(column) != "BIGINT" or column in contract["key"]:
+            raise ValueError("corrections ordering columns must be declared non-key BIGINT fields")
+    if policy["revision"] == policy["updated_at"]:
+        raise ValueError("corrections ordering columns must be distinct")
+
+
+def validate_output(output: dict[str, Any]) -> None:
+    """Check the columns and key that define one published row."""
     mapping(output, ["columns", "key"], "output", ["column_metadata"])
     fields(output["columns"], output["key"], "output")
     if "column_metadata" in output:
         validate_column_metadata(output["column_metadata"], output["columns"], "output")
-    if not isinstance(c["cases"], list) or not c["cases"]:
+
+
+def validate_cases(contract: dict[str, Any]) -> set[str]:
+    """Check agreed examples and return the baselines available to rejection tests."""
+    output = contract["output"]
+    if not isinstance(contract["cases"], list) or not contract["cases"]:
         raise ValueError("Supply at least one independently agreed acceptance case")
+    positions = [list(output["columns"]).index(k) for k in output["key"]]
     names = set()
-    for case in c["cases"]:
+    for case in contract["cases"]:
         mapping(case, ["name", "deliveries", "expected"], "case")
         name = case["name"]
         if not isinstance(name, str) or not name.strip() or name in names:
@@ -240,16 +275,20 @@ def validate(c):
         if not isinstance(case["deliveries"], list) or not case["deliveries"]:
             raise ValueError(f"{name}: supply at least one delivery")
         for batch in case["deliveries"]:
-            rows_ok(batch, c["columns"], c["key"], name)
+            rows_ok(batch, contract["columns"], contract["key"], name)
         rows_ok(case["expected"], output["columns"], output["key"], name)
-        positions = [list(output["columns"]).index(k) for k in output["key"]]
         keys = [tuple(row[i] for i in positions) for row in case["expected"]]
         if len(keys) != len(set(keys)):
             raise ValueError(f"{name}: expected rows violate declared output key")
-    rejections = c.get("rejections", [])
+    return names
+
+
+def validate_rejections(contract: dict[str, Any], case_names: set[str]) -> None:
+    """Each rejection must start from an approved case and name the failing rule."""
+    rejections = contract.get("rejections", [])
     if not isinstance(rejections, list):
         raise ValueError("rejections must be a list")
-    case_names = names.copy()
+    names = case_names.copy()
     for fixture in rejections:
         mapping(fixture, ["name", "baseline", "delivery", "stage", "check"], "rejection")
         name = fixture["name"]
@@ -261,8 +300,7 @@ def validate(c):
         if fixture["stage"] not in ("raw", "trusted", "refined"):
             raise ValueError(f"{name}: expected a raw, trusted or refined stage")
         identifier(fixture["check"])
-        rows_ok(fixture["delivery"], c["columns"], c["key"], name)
-    return c
+        rows_ok(fixture["delivery"], contract["columns"], contract["key"], name)
 
 
 def _unique(pairs):

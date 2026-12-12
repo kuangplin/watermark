@@ -10,8 +10,8 @@ from uuid import UUID, uuid4
 
 from adapters import UpstreamInput
 from adapters.duckdb_analytics import connect, model_guidance, reconcile_publication
-from harness.contracts import modules, validate_dependencies
-from harness.telemetry import fingerprint
+from harness.contracts import validate_dependencies
+from pipelines.common.product_layout import product_files, revision_for_files
 
 ROOT = Path(__file__).resolve().parents[1]
 __all__ = ["ROOT", "connect", "load_queries", "model_guidance", "reconcile_publication", "run_delivery"]
@@ -49,16 +49,7 @@ def run_delivery(
         raise ValueError("Pipeline inputs require an explicit upstream run")
     delivery = delivery_id or str(uuid4())
     release = product_revision(candidate, contract)
-    run_stage(
-        candidate,
-        contract,
-        db,
-        "raw",
-        delivery,
-        release,
-        source=source,
-        fixture=fixture,
-    )
+    run_stage(candidate, contract, db, "raw", delivery, release, source=source, fixture=fixture)
     run_stage(candidate, contract, db, "trusted", delivery, release)
     result = run_stage(candidate, contract, db, "refined", delivery, release, before_commit=before_commit)
     return result["run"]
@@ -66,18 +57,7 @@ def run_delivery(
 
 def product_revision(candidate: Path, contract: dict[str, Any]) -> str:
     """Bind locally executed stages to the exact approved contract order and product files."""
-    from pipelines.common.product_layout import read_files
-
-    files = read_files(candidate, contract)
-    files.update({path: (Path(candidate) / path).read_text() for path in modules(contract).values()})
-    return fingerprint(
-        {
-            **files,
-            "input_order": list(contract["columns"]),
-            "output_order": list(contract["output"]["columns"]),
-            "contract": contract,
-        }
-    )
+    return revision_for_files(product_files(Path(candidate), contract), contract)
 
 
 def load_queries(candidate: str | Path, contract: dict[str, Any]) -> dict[str, str]:

@@ -11,6 +11,8 @@ intent: >
   publication. No observations yield no report rows.
 source: { kind: sqlite, table: return_changes }
 schedule: { cron: "0 * * * *", timezone: America/New_York }
+# The scheduled report must be readable within 15 minutes of the hourly boundary.
+sla: { deadline_seconds: 900 }
 columns:
   store: VARCHAR
   return_id: BIGINT

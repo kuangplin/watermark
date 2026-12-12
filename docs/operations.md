@@ -1,6 +1,8 @@
 # Operating a local pipeline
 
-A build installs SQL in a workspace. An ingestion executes that workspace's current SQL on a named input and writes to a DuckDB file. Keep the workspace path, pipeline name and target database together. Keep the job ID for a build and the delivery ID for an import. They refer to different events.
+If your folder contains `watermark.yaml`, use the [project runbook](projects.md#operate-and-recover). It covers target verification, diagnosis, retry, promotion, rollback and backfill. The host dependencies below work for both command surfaces.
+
+A build installs SQL in a workspace. An ingestion verifies a frozen copy of the product before using it to write a named input to DuckDB. Keep the workspace path, pipeline name and target database together. Keep the job ID for a build and the delivery ID for an import. They refer to different events.
 
 ## 1. Set up a clean checkout
 
@@ -15,10 +17,9 @@ python3 -m venv .venv
 work=$(mktemp -d)
 ./pipe --workspace "$work" list
 ./pipe --workspace "$work" check
-.venv/bin/python -m unittest discover -s tests -v
 ```
 
-A fresh `list` returns `{"pipelines":[]}`. A passing `check` returns `passed: true`, an empty diagnostics list and the pipelines it checked. At this point it can check the factory's Python and architecture rules. A registered pipeline adds its model checks. The test suite exercises the worker protocol with test doubles and local commands and runs the local verifier. For a live coding run, make the configured worker available to the same user and environment that will launch the controller.
+A fresh `list` returns `{"pipelines":[]}`. A passing `check` returns `passed: true`, an empty diagnostics list and the pipelines it checked. At this point it can check the factory's Python and architecture rules. A registered pipeline adds its model checks. For the full suite, install the [development dependencies and run the regression checks](verification.md#set-up-the-development-checks). The test suite exercises the worker protocol with test doubles and local commands and runs the local verifier. For a live coding run, make the configured worker available to the same user and environment that will launch the controller.
 
 For the default worker, check `command -v codex` and `codex login status`. It runs a read-only Codex session and submits the contract, its example data, candidate SQL, verifier details and any clarification to the configured model service. To select a different executable, use the [worker protocol](worker.md). Local ingestion and verification run without a model call.
 
@@ -32,7 +33,15 @@ First agree on the source grain, identity key and correction policy, the output 
 ./pipe --workspace "$work" build equipment --contract demo/equipment/contracts/equipment/contract.yaml
 ```
 
-This registers the contract, checks factory Python, launches or reuses a job, waits, then applies an accepted candidate. Look for `job`, `pipeline` and the `installed` paths on success. A build can also exit with a pending question or a blocked job. The emitting terminal prints the job ID to standard error when it starts waiting. Keep standard output available for the JSON result.
+This registers the contract, checks factory Python, launches or reuses a job, waits, then applies an accepted candidate. On success, keep the `job` and `pipeline` identifiers. A build can also exit with a pending question or a blocked job. The emitting terminal prints the job ID to standard error when it starts waiting. Keep standard output available for the JSON result.
+
+| Field in a successful `build` or `apply` | What it tells you |
+|---|---|
+| `worker_turns` | Turns reserved over the life of this job. Zero means the initial SQL passed. A question or interrupted call can consume a turn. |
+| `installed` | Every accepted SQL path present after application, including files that already matched. |
+| `changed` | SQL paths written by this application. Applying the same installed job again returns an empty list even when the original job used a worker. |
+
+For example, a build with two installed paths, zero turns and no changes verified the existing SQL. It gives no evidence about who originally wrote those files. [Follow a repair through the controller](../controller/README.md#follow-a-repair).
 
 To control the apply boundary, use this sequence in a fresh workspace or with an already registered, matching contract.
 
@@ -71,7 +80,7 @@ PY
 
 Expected output is `[('north', 2, 12), ('south', 1, -1)]`. Ingestion returns the pipeline, a delivery UUID named `run`, and a journal path. An ordinary failed import returns an error and the evidence paths/IDs available for that import. The target database's parent directory must exist and be writable. Raw payloads may contain source data that needs the same access restrictions as the original files.
 
-The verifier certifies a specific snapshot. Direct ingestion reads the current workspace SQL. If you manually edit it, run `check NAME`, `verify NAME`, then an approved build or job to obtain a receipt for your revision before using it for a delivery that requires accepted code.
+Both `ingest` and `ingest-upstream` freeze the workspace files, run independent acceptance in a private process and deliver only the tested copy. The extra verification takes time on each local invocation. A failure before ingestion returns no run ID and leaves the target untouched. Use `verify NAME --seed 42` for detailed diagnostics. A successful ingestion returns `verified_revision`. A build receipt remains the separate record of an authorized installation. Scheduled deliveries reuse their verified package.
 
 When the contract reads another product, use the upstream run UUID reported by `runs` or the stage receipt:
 
@@ -119,15 +128,28 @@ Start from the route that produced the result. `runs` summarizes the most recent
 | Which approved case failed? | `verify equipment --seed SEED`, then `runs equipment --journal JOURNAL` and `logs equipment --journal JOURNAL --run RUN` | Check the named scenario, expected and actual result and any SQL diagnostics. Some passing scenarios intentionally produce failed deliveries. |
 | What happened during a build? | `status JOB`, then `runs equipment --job JOB --attempt N` and `logs equipment --job JOB --attempt N --run RUN` | Read that attempt's receipt. Missing SQL and static violations can fail before a single input is delivered. Without `--attempt`, the job route chooses the most recent existing attempt journal. |
 
-Suppose two deliveries each contain the same three equipment readings. On the second, raw can report `delivery_rows=3` and `row_count=6`. Trusted should report three distinct rows. Refined should contain two sites. If north has the wrong peak on a valid delivery, compare the refined SQL to the measure in the contract and run a case with the higher reading first. Counts alone cannot catch a minimum substituted for a maximum.
+Suppose two deliveries each contain the same three equipment readings. On the second, **3 received · 6 total** means three rows in this file and six in this delivery’s raw snapshot. Trusted should report three distinct rows. Refined should contain two sites. If north has the wrong peak on a valid delivery, compare the refined SQL to the measure in the contract and run a case with the higher reading first. Counts alone cannot catch a minimum substituted for a maximum.
 
 A failed raw validation leaves the captured payload available if landing succeeded. Correct the input and submit a new delivery. If the rule is `key_conflict`, both typed versions already exist in raw history. Retrying the same input keeps the conflict present and holds later publications for that pipeline. Establish the authoritative facts with the owner, preserve the affected database, and validate a replay of the approved input history into a fresh target. Changing the immutable-key rule requires a revised contract. For output-schema, trusted-identity or layer-check failures, use the observed stage and candidate revision to reproduce the defect and verify the revised SQL.
 
-The viewer and the database-backed CLI consult the same transaction markers. A matching marker confirms a commit even when the process died before its final log event. An explicit failed delivery with no marker can be reported as `not_committed`; an interrupted delivery with no observed marker is `unconfirmed`. If the database is unreadable, its status is `unconfirmed` even if a journal entry claimed a commit. Journal-only commands display recorded evidence.
+**Did the report change?** Check the original DuckDB database. A matching entry in `pipeline_publications` proves a commit even if logging stopped early. Without a marker, a recorded failure means `not_committed`. An interrupted run or unreadable database leaves publication `unconfirmed`. Journal-only commands cannot check the warehouse.
 
-On an interrupted trace, an unfinished refined stage leaves the outcome uncertain. Supply the original database for reconciliation. If it is inaccessible, report what the last event shows and mark publication unconfirmed. A warning about an unavailable trace journal can coexist with a successful data commit. Where needed, inspect the database from a read-only connection and look up the delivery UUID in `pipeline_publications`.
+### Which revision ran?
 
-To inspect column dependencies in the working SQL, run `./pipe --workspace DIR lineage PRODUCT`. Add `--with-upstreams` to include explicitly linked upstream products. This command reads current workspace files, not historical deliveries. Inspect the original verification receipt for the exact candidate that passed. Each map distinguishes value dependencies from fields that decide which rows contribute. Unresolved dependencies are marked unknown.
+In **Activity logs**, expand the build or release below **Refined**. A matching receipt shows the inputs to each output column. **Rows depend on** lists fields used to select or group rows. Open **All events** for IDs and fingerprints.
+
+For the same comparison in the original workspace, run `./pipe --workspace DIR runs NAME --database DB --run RUN`.
+
+| `build_match` | Meaning |
+|---|---|
+| `matched` | The revision matches an installed build. Inspect it with `status JOB` using `build_job`. |
+| `different` | None of the comparable builds match. Even a SQL comment can change the revision. |
+| `unknown` | No comparable history is available, for example with older receipts or journal-only inspection. |
+| `scheduled` | `release_id` identifies the original package. Its receipt supplies the column map when available. |
+
+The first completed stage establishes the ID. If no stage completed, check individual attempts. A later failed retry cannot overwrite the ID. A build installed later can match the same files, so a match alone cannot identify who ran them or which data they used.
+
+For **current** files, run `./pipe --workspace DIR lineage PRODUCT`. Add `--with-upstreams` to trace linked products. Unresolved dependencies appear as unknown.
 
 ## 6. Recover a build
 
@@ -137,6 +159,21 @@ To inspect column dependencies in the working SQL, run `./pipe --workspace DIR l
 - **Workspace changed during build.** Apply checks the pinned application and contract, candidate hash, receipt and launch baseline. If another edit has changed the target, inspect both revisions and launch a fresh job from the intended baseline. An already installed, matching revision can be applied again.
 - **Unknown job or denied access.** Verify the resolved workspace path, user account and `PIPE_STATE_DIR`. Check access to the state directory, input file, database and journal parent, and disk space. Moving a workspace changes the default state lookup. An old job without a recorded install baseline needs a new build.
 - **Worker failed to start.** Check the executable from the launching account and read `agent.log` and `controller.log` when present. For a command worker, verify executable permission and absolute script paths. The worker's current directory is inside the job. Confirm the command returns the expected JSON protocol before launching a fresh request.
+
+## Read an incremental report status
+
+Run `./pipe feed-status store_returns --database PATH` or open Activity logs for the product. These fields describe the latest observed feed. A past delivery retains its own receipt.
+
+| Field | Meaning |
+|---|---|
+| `checkpoint`, `backlog` | Raw acknowledged cursor and remaining changes at the last poll. Zero backlog alone proves no report delivery. |
+| `published_checkpoint` | Source cursor on the newest marked refined version. |
+| `confirmed_checkpoint`, `confirmed_at` | Cursor and first successful warehouse read for that version. Missing evidence stays null. |
+| `report_status` | `pending` while the latest poll awaits a matching confirmed version, `confirmed` when it matches, `source_error` after a failed poll, or `unavailable` if warehouse evidence is inaccessible. |
+| `capture_to_read_seconds` | Time from observation of the published batch to first confirmed read. |
+| `oldest_change_to_read_seconds` | Time from the oldest outbox insertion in that published batch. Empty batches and bootstrap snapshots have no such clock. |
+
+Check `last_successful_poll` before relying on the result. A confirmed version can age while the scheduler is stopped. Read the [pilot recovery steps](../demo/store_returns/README.md#recover-a-delivery) before clearing a failed interval.
 
 ## Operating limits
 

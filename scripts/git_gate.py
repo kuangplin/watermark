@@ -131,15 +131,7 @@ def check_snapshot(root, products, changed, tool_root):
     for workspace, name in products:
         for issue in product_check(root / workspace, name):
             issues.append({**issue, "workspace": workspace, "pipeline": name})
-    print(
-        json.dumps(
-            {
-                "pipelines": [str(Path(w) / n) for w, n in products],
-                "diagnostics": issues,
-            },
-            indent=2,
-        )
-    )
+    print(json.dumps({"pipelines": [str(Path(w) / n) for w, n in products], "diagnostics": issues}, indent=2))
     return int(bool(issues))
 
 

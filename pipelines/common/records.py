@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date
@@ -15,12 +17,7 @@ class InputError(ValueError):
     """Identify the rejected field or row and its failed input rule."""
 
     def __init__(
-        self,
-        message: str,
-        rule: str,
-        row: int | None = None,
-        field: str | None = None,
-        **facts: object,
+        self, message: str, rule: str, row: int | None = None, field: str | None = None, **facts: object
     ) -> None:
         """Attach rule, location and measured facts to the input error."""
         super().__init__(message)
@@ -63,18 +60,12 @@ def typed_value(value: object, kind: str) -> Cell:
 
 
 def typed_row(
-    record: object,
-    columns: Mapping[str, str],
-    number: int,
-    optional: Collection[str] = (),
+    record: object, columns: Mapping[str, str], number: int, optional: Collection[str] = ()
 ) -> tuple[Cell, ...]:
     """Validate record fields and emit values in contract order."""
     if not isinstance(record, dict) or record.keys() != columns.keys():
         raise InputError(
-            f"Unexpected fields at source row {number}",
-            "input_shape",
-            number,
-            check_name="schema_columns",
+            f"Unexpected fields at source row {number}", "input_shape", number, check_name="schema_columns"
         )
     result: list[Cell] = []
     for name, kind in columns.items():
@@ -104,3 +95,9 @@ def typed_row(
                 check_name=f"schema_type_{name}",
             ) from exc
     return tuple(result)
+
+
+def report_digest(rows):
+    """Hash typed rows in any order, retaining duplicate counts and column order."""
+    encoded = sorted(json.dumps(row, default=str, separators=(",", ":")) for row in rows)
+    return hashlib.sha256("\n".join(encoded).encode()).hexdigest()

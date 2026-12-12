@@ -48,7 +48,10 @@ class GenericRuntimeTests(unittest.TestCase):
         }
         write_product(self.work, self.contract)
         for layer, preceding in (("trusted", "raw"), ("refined", "trusted")):
-            self.sql(layer, f"WITH seen AS (SELECT * FROM {preceding}_{name}) SELECT DISTINCT * FROM seen")
+            self.sql(
+                layer,
+                f"-- Keep one copy of each device observation.\nWITH seen AS (\n    SELECT *\n    FROM {preceding}_{name}\n)\nSELECT DISTINCT *\nFROM seen;\n",
+            )
 
     def sql(self, layer, sql):
         """Replace a layer transform with SQL for the current scenario."""

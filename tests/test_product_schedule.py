@@ -8,6 +8,7 @@ import unittest
 
 import duckdb
 
+from harness.telemetry import journal_for, read_events, summaries
 from demo.equipment.setup import bootstrap, prepare
 from pipelines.common.release import current_releases
 from pipelines.common.release import ROOT, capture, digest, materialize, product_paths, publish, run_product
@@ -87,6 +88,17 @@ class ProductScheduleTests(unittest.TestCase):
         self.assertEqual(run_product(self.data, "equipment", "trusted", triggered, 2, token), token)
         self.assertEqual(token["release_id"], original)
         _, warehouse = product_paths(self.data)
+        summary = summaries(read_events(journal_for(warehouse)))[0]
+        self.assertEqual(summary["release_id"], original)
+        self.assertEqual(summary["build_match"], "scheduled")
+        from watermark_console.server import Watermark
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", WATERMARK_DATA=str(self.data), PIPE_STATE_DIR=str(self.root / "state")):
+            view = Watermark(self.example, warehouse).deliveries(summary["run"])
+            self.assertEqual(
+                view["lineage"]["peak_temp"]["value"], [{"table": "trusted_equipment", "column": "temperature"}]
+            )
         with duckdb.connect(str(warehouse), read_only=True) as con:
             self.assertEqual(
                 con.execute("SELECT * FROM refined_equipment ORDER BY site").fetchall(),

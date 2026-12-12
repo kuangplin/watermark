@@ -1,0 +1,16 @@
+#!/bin/sh
+# Measure the public launchers and their child interpreters in the same run.
+set -eu
+cd "$(dirname "$0")/.."
+git rev-parse --show-toplevel >/dev/null
+python=${WATERMARK_PYTHON:-.venv/bin/python}
+export COVERAGE_RCFILE="$PWD/scripts/coverage.ini"
+export COVERAGE_FILE="$PWD/.coverage"
+"$python" -m coverage erase
+"$python" -m coverage run -m unittest discover -s tests
+"$python" -m coverage combine
+
+# Include files that were never imported, including the Airflow entry points.
+git ls-files -z --cached --others --exclude-standard -- '*.py' ':!tests' ':!demo' |
+    xargs -0 "$python" -m coverage report --fail-under=88
+"$python" -m coverage report --fail-under=95 watermark_project/*.py

@@ -1,17 +1,21 @@
 # Pipeline contracts
 
+In a [project](projects.md#what-you-edit), use these version 2 fields in `pipeline.yaml` and move the case and rejection lists to the two files under `tests/`. The compiler adds them back to the contract below before validation.
+
 An approved contract defines the meaning of a source row, what one result row represents and worked examples of the expected result. Start with the [equipment contract](../demo/equipment/contracts/equipment/contract.yaml). Register it under its own ID in an empty workspace. Version 2 registers a raw, trusted and refined product for each pipeline. The refined table contains the agreed result.
+
+To trace a validation error, open [validate in harness/contracts.py](../harness/contracts.py). Read the calls in order. `validate_source` checks where the rows come from. `validate_input` checks their fields, timing and correction rules. `validate_output` checks the report shape. `validate_cases` returns the names of approved examples so `validate_rejections` can check which prior result each failure must preserve.
 
 | Field | Meaning |
 |---|---|
 | `version`, `id` | Use integer 2 for a layer product and a unique lowercase identifier of at most 63 characters, beginning with a letter. Single underscores can separate groups of letters and digits. |
-| `source` | Choose `{"kind":"csv"}`, `{"kind":"sqlite","table":"readings"}`, `{"kind":"pubsub"}` or a [pipeline dependency](#consume-an-upstream-layer). |
+| `source` | Choose `{"kind":"csv"}`, `{"kind":"tsv"}`, `{"kind":"sqlite","table":"readings"}`, `{"kind":"pubsub"}` or a [pipeline dependency](#consume-an-upstream-layer). |
 | `columns`, `key` | Ordered input columns and a nonempty list of fields identifying one source fact. With the default immutable policy, repeated identical facts collapse in trusted. Different values for the same key hold publication. |
 | `intent` | Describe the measure, units, filters, grouping and interpretation of empty inputs in language a reviewer can check. |
 | `output.columns`, `output.key` | Ordered result fields and the combination identifying one output row. The runtime checks schema, required values and grain. |
 | `cases` | Each named case starts with a fresh database. Supply one or more `deliveries` of positional rows and the independently agreed final `expected` rows. Input and output positions follow their respective column declaration order. Expected row ordering is immaterial. |
 
-Author contracts and manifests in YAML. Each listed field is required. Use integer literals for BIGINT and true or false for BOOLEAN. Quote ISO dates, numeric-looking strings, and strings such as "yes" or "on" to preserve their text type. Comments are welcome. Duplicate mapping keys and YAML aliases fail validation. Existing JSON contracts and manifests remain readable. New registrations write YAML. A workspace must contain a single definition for each contract and manifest. Empty text is a value. Source headers must match the declared field names. CSV and SQLite map by column name. Each simulated Pub/Sub line contains a nonempty string `message_id` and a `data` object with the input fields. Transport message IDs can change across redeliveries, so identity comes from the contract key.
+Author contracts and manifests in YAML. Each listed field is required. Use integer literals for BIGINT and true or false for BOOLEAN. Quote ISO dates, numeric-looking strings, and strings such as "yes" or "on" to preserve their text type. Comments are welcome. Duplicate mapping keys and YAML aliases fail validation. Existing JSON contracts and manifests remain readable. New registrations write YAML. A workspace must contain a single definition for each contract and manifest. Empty text is a value. Source headers must match the declared field names. CSV, TSV and SQLite map by column name. Each simulated Pub/Sub line contains a nonempty string `message_id` and a `data` object with the input fields. Transport message IDs can change across redeliveries, so identity comes from the contract key.
 
 The optional `corrections` mapping names the revision and update-time columns. Trusted chooses the highest revision per key and uses the latest source update time to break ties. Different payloads tied on both fields reject the delivery. The [store returns contract](../demo/store_returns/contracts/store_returns/contract.yaml) includes exact output examples and named rejection cases. Its optional `schedule` selects hourly Eastern capture. The contract checks that the five-field cron expression produces a scheduled interval and that the timezone names an IANA zone.
 
@@ -142,9 +146,22 @@ retry:
 
 Each field is optional. Defaults are two retries after the initial attempt, a 20-second delay and fixed spacing. Zero retries gives one attempt. Both execution and successor-trigger tasks inherit the layer policy. The successor still requires upstream success and receives the original delivery token.
 
+### Independent totals for a live SQLite outbox
+
+Declare a producer-owned relation on the raw layer to compare the full candidate with source totals at the same cutoff.
+
+```yaml
+source_control:
+  relation: return_totals
+  partition: store
+  required: [Downtown, Uptown]
+```
+
+Use a table or view with the declared output columns. The required list names string values that must occur in the partition column of this full relation. The reader normalizes the selected fields to the output schema and hashes the sorted rows, including duplicate counts. Full source totals require draining through the observed cursor. A snapshot of the current source cannot establish totals for an earlier partial batch. This policy applies to scheduled live SQLite releases. Local fixture verification and file ingestion have no independent producer connection. See [the returns pilot](../demo/store_returns/README.md).
+
 ### File arrival and completion deadlines
 
-On a product contract or an individual layer, `sla: {deadline_seconds: 900}` sets a completion objective relative to the scheduled interval end. The product completes when refined commits. Missing the objective raises an incident, and subsequent completion records recovery.
+On a product contract or an individual layer, `sla: {deadline_seconds: 900}` sets a completion objective relative to the scheduled interval end. Each layer records its own completion. A product deadline uses the first confirmed read of that interval’s committed publication. A superseded attempt cannot satisfy that deadline. Missing the objective raises an incident, and subsequent completion records recovery.
 
 For a raw file source, declare an arrival deadline separately in its layer YAML:
 

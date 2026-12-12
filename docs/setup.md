@@ -1,5 +1,9 @@
 # Start Watermark locally
 
+For a pipeline project, follow the [host setup](operations.md#1-set-up-a-clean-checkout) and [project commands](projects.md). These commands work without Docker through local delivery. To schedule a deployed project, first build the runtime image with `./watermark up` from this checkout. Then run `watermark serve` from the project. It uses the existing local image, starts a separate foreground container and binds Console and Airflow to loopback ports 58176 and 8081. Override them with `WATERMARK_PORT` and `WATERMARK_AIRFLOW_PORT`. Use the same Docker context and instance as the image build.
+
+The container mounts the chosen environment at its original absolute path. Keep the directory private and use only a trusted local Docker host. The Airflow UI grants local admin access. Ctrl-C stops the project service. Releases, reports and checkpoints remain on disk. Airflow's own container metadata is ephemeral. Restart after deploying to refresh the source browser. The remaining instructions manage the independent demo instance.
+
 From a clone of this repository, change into the checkout root. The container path needs Git and a local Linux Docker Engine. On Apple Silicon macOS, the included installer supplies the Docker client, Colima and Lima under your account. It checks the three published artifacts against pinned SHA-256 values. Hardware virtualization, internet access for the initial downloads and two free loopback ports are required. The [version manifest](../environment/versions.env) selects the tested tool versions and Airflow image, including Python inside the container. The [factory package pins](../requirements.txt) apply inside an isolated virtual environment. The host needs neither Python nor a coding-agent account to run the demonstration.
 
 ## First start
@@ -35,7 +39,7 @@ Watermark Console waits for the Airflow web service before loading its embedded 
 
 `./watermark verify` selects the newest scheduler-created `equipment_raw` run, waits for that run and its two exact triggered runs, and checks each stage task. It validates the three warehouse receipts for the pinned delivery and release, its terminal journal event and DuckDB publication marker. It also queries `refined_equipment` for north (two readings, peak 12) and south (one, peak −1). A failed selected run or mismatched result fails the command.
 
-Run `./watermark verify store_returns` to follow the newest scheduled returns run through all three DAGs. It checks the release and stage receipts, acknowledged cursor range, captured row count, and publication marker, then prints the current store/product totals.
+Run `./watermark verify store_returns` to follow the newest scheduled returns run through all three DAGs. It checks the release and stage receipts, acknowledged cursor range, captured row count, and publication marker, then prints the current store/product totals. For packages with independent source totals it also validates the [restricted reader](../demo/store_returns/README.md#try-the-restricted-reader) against the same run. A legacy release has no such confirmation.
 
 ## Operate and troubleshoot
 

@@ -1,5 +1,7 @@
 # Watermark
 
+In a project containing `watermark.yaml`, use the [project workflow](docs/projects.md). Edit `pipelines/NAME/` and keep the generated `.watermark/` tree private. Run `watermark build NAME` and `watermark verify NAME` after edits. Check the active report with `watermark verify NAME --env local` after deploying and running. The workspace instructions below apply to the lower-level `./pipe` interface.
+
 For a fresh checkout, start with the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. The runnable equipment example lives under `demo/equipment/`.
 
 For multi-step changes, follow the [work plan procedure](docs/PLAN.md). Create the local checklist at intake, before the first pipeline design question. Start a separate local checklist for each task, record its path at handoff, and resume that same file. When reporting what the user sees, verify the title and steps in their open Work plan panel. The coordinating agent records evidence and removes its checklist after completion.

@@ -3,6 +3,8 @@ name: watermark-setup
 description: Onboard a fresh checkout, start or resume the local Watermark workspace with Airflow, open Watermark Console, and verify a scheduler-triggered DuckDB delivery.
 ---
 
+For a separate project containing `watermark.yaml`, use the [project guide](../../../docs/projects.md). Use `watermark serve` to schedule only its verified releases. Keep an existing demo instance intact.
+
 Start at the checkout containing the [Watermark launcher](../../../watermark). Read [setup and recovery](../../../docs/setup.md) for the host-specific path. The [runtime manifest](../../../environment/versions.env) is the version authority. The container route uses its own Python. Changing the host interpreter does not fix an image issue.
 
 1. Identify the host OS and architecture, Docker context, and whether a *local* engine responds. On an Apple Silicon Mac with no runtime, use the repository installer. Reuse existing local Docker when appropriate. Keep user workloads on their existing contexts.

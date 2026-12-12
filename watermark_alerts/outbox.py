@@ -91,14 +91,7 @@ def deliver(data: Path, destinations: dict[str, AlertPort]) -> dict[str, int]:
                 UPDATE deliveries SET delivered=?,due=?,error=?,token=NULL
                 WHERE event_key=? AND route=? AND token=?
             """,
-                (
-                    delivered,
-                    time.time() + min(3600, 5 * 2 ** min(attempts, 10)),
-                    error,
-                    key,
-                    route,
-                    token,
-                ),
+                (delivered, time.time() + min(3600, 5 * 2 ** min(attempts, 10)), error, key, route, token),
             ).rowcount
         counts["failed" if error else "delivered"] += changed
     return counts

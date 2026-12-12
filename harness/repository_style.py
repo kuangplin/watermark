@@ -28,16 +28,7 @@ def type_check(root: Path, paths: Iterable[Path]) -> list[dict[str, str]]:
     if not sources:
         return []
     result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-m",
-            "mypy",
-            "--config-file",
-            "mypy.ini",
-            "--",
-            *sources,
-        ],
+        [sys.executable, "-I", "-m", "mypy", "--config-file", "mypy.ini", "--", *sources],
         cwd=root,
         text=True,
         capture_output=True,
@@ -125,11 +116,7 @@ def main() -> int:
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--write",
-        action="store_true",
-        help="format source files before checking documentation",
-    )
+    parser.add_argument("--write", action="store_true", help="format source files before checking documentation")
     parser.add_argument("--types-only", action="store_true", help="type-check all authored Python files")
     options = parser.parse_args()
     root = Path(__file__).resolve().parents[1]

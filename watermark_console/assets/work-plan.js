@@ -1,10 +1,10 @@
 // The repository plan is operator-authored Markdown, independent of Airflow's run history.
 (() => {
-  const panel = document.getElementById("work-plan");
-  const toggle = document.getElementById("plan-toggle");
-  const move = document.getElementById("plan-move");
-  const status = document.getElementById("plan-status");
-  const list = document.getElementById("plan-steps");
+  const panel = byId("work-plan");
+  const toggle = byId("plan-toggle");
+  const move = byId("plan-move");
+  const status = byId("plan-status");
+  const list = byId("plan-steps");
   const labels = {
     " ": "Planned",
     "~": "Working",
@@ -60,7 +60,7 @@
     (open ? move : toggle).focus();
   }
   toggle.onclick = () => setOpen(!state.open);
-  document.getElementById("plan-close").onclick = () => setOpen(false);
+  byId("plan-close").onclick = () => setOpen(false);
   panel.onkeydown = (e) => {
     if (e.key !== "Escape") return;
     if (
@@ -70,8 +70,8 @@
       return;
     setOpen(false);
   };
-  const resize = document.getElementById("plan-resize");
-  let resizeOrigin;
+  const resize = byId("plan-resize");
+
   function sizePlan(origin, width, height) {
     state.width = Math.min(innerWidth - origin.left - 8, Math.max(240, width));
     state.height = Math.min(
@@ -82,6 +82,21 @@
     panel.style.height = state.height + "px";
     position(origin.left, origin.top);
   }
+  function arrowKeys(control, step, apply) {
+    control.onkeydown = (event) => {
+      const delta = {
+        ArrowLeft: [-step, 0],
+        ArrowRight: [step, 0],
+        ArrowDown: [0, step],
+        ArrowUp: [0, -step],
+      }[event.key];
+      if (!delta) return;
+      event.preventDefault();
+      apply(...delta);
+      save();
+    };
+  }
+  let resizeOrigin;
   resize.onpointerdown = (event) => {
     if (event.button !== 0) return;
     resizeOrigin = panel.getBoundingClientRect();
@@ -99,19 +114,10 @@
     resizeOrigin = null;
     save();
   };
-  resize.onkeydown = (event) => {
-    const delta = {
-      ArrowLeft: [-16, 0],
-      ArrowRight: [16, 0],
-      ArrowUp: [0, -16],
-      ArrowDown: [0, 16],
-    }[event.key];
-    if (!delta) return;
-    event.preventDefault();
+  arrowKeys(resize, 16, (dx, dy) => {
     const rect = panel.getBoundingClientRect();
-    sizePlan(rect, rect.width + delta[0], rect.height + delta[1]);
-    save();
-  };
+    sizePlan(rect, rect.width + dx, rect.height + dy);
+  });
   let drag;
   move.onpointerdown = (e) => {
     if (e.button !== 0) return;
@@ -126,31 +132,16 @@
     drag = null;
     save();
   };
-  move.onkeydown = (e) => {
-    const delta = {
-      ArrowLeft: [-20, 0],
-      ArrowRight: [20, 0],
-      ArrowDown: [0, 20],
-      ArrowUp: [0, -20],
-    }[e.key];
-    if (delta) {
-      e.preventDefault();
-      position(panel.offsetLeft + delta[0], panel.offsetTop + delta[1]);
-      save();
-    }
-  };
-  const choice = document.getElementById("plan-choice");
-  const fileLink = document.getElementById("plan-file");
-  const goalLabel = document.getElementById("plan-goal");
+  arrowKeys(move, 20, (dx, dy) =>
+    position(panel.offsetLeft + dx, panel.offsetTop + dy),
+  );
+
+  const choice = byId("plan-choice");
+  const fileLink = byId("plan-file");
+  const goalLabel = byId("plan-goal");
   let previous,
     request = 0,
     optionsKey;
-  function selectPlan(name) {
-    const url = new URL(location.href);
-    if (name) url.searchParams.set("plan", name);
-    else url.searchParams.delete("plan");
-    history.replaceState(null, "", url);
-  }
   function clear(message) {
     previous = undefined;
     goalLabel.textContent = "Work plan";
@@ -162,7 +153,7 @@
     place();
   }
   choice.onchange = () => {
-    selectPlan(choice.value);
+    updateLocation({ plan: choice.value || null });
     clear("Loading…");
     update();
   };
@@ -190,7 +181,7 @@
       }
       let selected = new URL(location.href).searchParams.get("plan");
       if (!names.includes(selected)) {
-        if (selected) selectPlan(null);
+        if (selected) updateLocation({ plan: null });
         selected = names.length === 1 ? names[0] : null;
       }
       const exists = names.includes(selected);
@@ -228,7 +219,7 @@
       }
       const done = steps.filter((s) => s.state === "x").length;
       const progress = done + "/" + steps.length + " verified";
-      document.getElementById("plan-goal").textContent = goal;
+      goalLabel.textContent = goal;
       status.textContent = steps.length ? progress : "No steps listed.";
       toggle.textContent = steps.length
         ? "Work plan · " + progress
@@ -237,16 +228,12 @@
         ...steps.map((step) => {
           const li = document.createElement("li");
           li.dataset.state = step.state;
-          const tag = document.createElement("b");
-          tag.textContent = labels[step.state];
-          const title = document.createElement("span");
-          title.textContent = step.title;
-          li.append(tag, title);
-          if (step.detail.length) {
-            const note = document.createElement("small");
-            note.textContent = step.detail.join(" ");
-            li.append(note);
-          }
+          li.append(
+            createNode("b", labels[step.state]),
+            createNode("span", step.title),
+          );
+          if (step.detail.length)
+            li.append(createNode("small", step.detail.join(" ")));
           return li;
         }),
       );

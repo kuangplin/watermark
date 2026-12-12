@@ -1,5 +1,7 @@
 """Serve the local source explorer, bounded DuckDB previews and run evidence."""
 
+from __future__ import annotations
+
 import ast
 import argparse
 import hashlib
@@ -22,6 +24,8 @@ import duckdb
 
 from controller import jobs
 from pipelines.common.airflow_state import recent
+from pipelines.common.health import product_health
+from pipelines.common.release import CATALOG, check_receipt
 from harness.pipeline import reconcile_publication
 from harness.telemetry import journal_for, read_events, summaries
 from watermark_console import inputs
@@ -87,21 +91,9 @@ class Watermark:
 
     def checkout_paths(self):
         """Index tracked and nonignored working files, including local Markdown work plans."""
-        listing = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(ROOT),
-                "ls-files",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-                "-z",
-            ],
-            check=True,
-            capture_output=True,
-        )
-        files = {Path(os.fsdecode(name)) for name in listing.stdout.split(b"\0") if name}
+        args = ["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard", "-z"]
+        listing = subprocess.check_output(args, stderr=subprocess.PIPE)
+        files = {Path(os.fsdecode(name)) for name in listing.split(b"\0") if name}
         files.update(path.relative_to(ROOT) for path in (ROOT / "docs/plans").glob("*.md"))
         return files | {parent for path in files for parent in path.parents}
 
@@ -180,14 +172,7 @@ class Watermark:
 
         if offset < 0 or offset > 2147483647:
             raise ValueError("Invalid row offset")
-        result = dict(
-            database=self.database.name,
-            tables=[],
-            table=None,
-            columns=[],
-            rows=[],
-            offset=offset,
-        )
+        result = dict(database=self.database.name, tables=[], table=None, columns=[], rows=[], offset=offset)
         if not self.database.is_file():
             return dict(result, message="Waiting for the first publication in this database.")
         with connect(self.database, read_only=True) as con:
@@ -207,31 +192,21 @@ class Watermark:
                 raise ValueError("Unknown table")
             relation = f"main.{quote(table)}"
             schema = con.execute(f"DESCRIBE {relation}").fetchall()
-            cols = [column[0] for column in schema]
-            blob_indices = []
-            projection = []
-            for index, column in enumerate(schema):
-                ident = quote(column[0])
-                if column[1] == "BLOB":
-                    projection.append(f"octet_length({ident}) AS {ident}")
-                    blob_indices.append(index)
-                else:
-                    projection.append(ident)
+            # Fetch integer lengths only. Keep NULL distinct from a zero-byte payload.
+            columns = [name for name, *_ in schema]
+            binary = [index for index, (_, kind, *_) in enumerate(schema) if kind == "BLOB"]
+            projection = [quote(name) for name in columns]
+            for index in binary:
+                column = projection[index]
+                projection[index] = f"octet_length({column}) AS {column}"
             query = f"SELECT {', '.join(projection)} FROM {relation} LIMIT ? OFFSET ?"
             rows = con.execute(query, [PAGE_SIZE + 1, offset]).fetchall()
             preview = [list(row) for row in rows[:PAGE_SIZE]]
             for row in preview:
-                for index in blob_indices:
+                for index in binary:
                     if row[index] is not None:
                         row[index] = f"[{row[index]} bytes]"
-            return dict(
-                result,
-                tables=tables,
-                table=table,
-                columns=cols,
-                more=len(rows) > PAGE_SIZE,
-                rows=preview,
-            )
+            return dict(result, tables=tables, table=table, columns=columns, more=len(rows) > PAGE_SIZE, rows=preview)
 
     def deliveries(self, run="", *, dag_id="", dag_run_id=""):
         """Look up delivery evidence by run or Airflow task identity."""
@@ -248,21 +223,42 @@ class Watermark:
             events = read_events(self.journal, run=run)
             runs.extend(summaries(events))
         reconcile_publication(self.database, runs)
-        from pipelines.common.incremental import incremental_status
+        columns = jobs.compare_installed(self.workspace, runs, active)
 
-        product = next((r["pipeline"] for r in runs if r["run"] == active), None)
+        selected = next((r for r in runs if r["run"] == active), None)
+        if selected and selected.get("build_match") == "scheduled":
+            columns = self.scheduled_columns(selected)
+        product = selected["pipeline"] if selected else None
         if not product and by_dag:
             product = dag_id.rpartition("_")[0]
-        health = incremental_status(self.database, product) if product else {}
-        feed = health if health and health["status"] != "never_polled" else None
+        health = product_health(self.source_data, self.database, product) if product else {}
         return dict(
             runs=runs,
             run=active,
             events=events,
-            feed=feed,
+            feed=health.pop("feed", None),
+            health=health,
             timeline=stage_timeline(events, active),
+            lineage=columns,
             delivery=next((e["delivery"] for e in events if e.get("delivery")), None),
         )
+
+    def scheduled_columns(self, run: dict) -> dict | None:
+        """Follow the original release, even after a newer version becomes active."""
+        if not self.source_data:
+            return None
+        catalog = self.source_data / CATALOG
+        key = run["release_id"]
+        try:
+            with closing(sqlite3.connect(catalog.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                row = db.execute("SELECT receipt FROM releases WHERE id=?", [key]).fetchone()
+            if row:
+                graph = check_receipt(key, row[0])["lineage"]
+                if graph["product"] == run["pipeline"]:
+                    return graph["layers"]["refined"]["columns"]
+        except (sqlite3.Error, ValueError, KeyError, TypeError):
+            return None  # Keep the timeline usable without a readable receipt.
+        return None
 
     def task_logs(self, run, execution, offset):
         """Page through Airflow task files belonging to this recorded stage execution."""
@@ -308,29 +304,20 @@ class Watermark:
             return []
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute(
-                "SELECT id,pipeline,status,attempts,installed,detail FROM jobs ORDER BY rowid DESC LIMIT 12"
-            )
-            result = []
-            for row in rows:
-                item = dict(row)
-                item["receipts"] = []
-                for i in range(row["attempts"] + 1):
-                    receipt = self.state / row["id"] / f"receipt-{i}.json"
-                    if receipt.is_file():
-                        r = json.loads(receipt.read_text())
-                        item["receipts"].append(
-                            dict(
-                                attempt=i,
-                                passed=r["passed"],
-                                failed=r.get("failed"),
-                                checks=r["checks"],
-                                missing=r.get("missing_modules", []),
-                            )
-                        )
-                item["detail"] = item["detail"][:500] if item["status"] in {"blocked", "needs_input"} else ""
-                result.append(item)
-            return result
+            query = "SELECT id,pipeline,status,attempts,installed,detail FROM jobs ORDER BY rowid DESC LIMIT 12"
+            builds = [dict(row) for row in db.execute(query)]
+        for job in builds:
+            job["detail"] = job["detail"][:500] if job["status"] in {"blocked", "needs_input"} else ""
+            job["receipts"] = []
+            for attempt in range(job["attempts"] + 1):
+                path = self.state / job["id"] / f"receipt-{attempt}.json"
+                if not path.is_file():
+                    continue  # A question can consume a turn without running verification.
+                report = json.loads(path.read_text())
+                summary = dict(attempt=attempt, passed=report["passed"], failed=report.get("failed"))
+                summary.update(checks=report["checks"], missing=report.get("missing_modules", []))
+                job["receipts"].append(summary)
+        return builds
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -367,29 +354,31 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
         url = urlsplit(self.path)
+        # Keep the first value of repeated parameters, including for file paths.
         query = parse_qs(url.query)
-        path = query.get("path", [""])[0]
+
+        def param(key, default=""):
+            """Read one argument with its endpoint default."""
+            return query[key][0] if key in query else default
+
+        path = param("path")
+        app = self.watermark
         try:
             if url.path == "/api/viewer-revision":
                 self.send_json(viewer_revision())
             elif url.path == "/api/watermark":
-                self.send_json(
-                    {
-                        "airflow": self.watermark.airflow_url,
-                        "database": self.watermark.database.name,
-                    }
-                )
+                self.send_json({"airflow": app.airflow_url, "database": app.database.name})
             elif url.path == "/api/airflow":
-                address = self.watermark.airflow_url
+                address = app.airflow_url
                 ready = bool(address) and airflow_ready()
                 runs = recent(os.environ["AIRFLOW_HOME"]) if ready else []
                 self.send_json({"url": address, "ready": ready, "runs": runs})
             elif url.path == "/api/plans":
-                self.send_json(self.watermark.plans())
+                self.send_json(app.plans())
             elif url.path == "/api/tree":
-                self.send_json(self.watermark.tree(path))
+                self.send_json(app.tree(path))
             elif url.path == "/api/source":
-                with self.watermark.source(path).open("rb") as stream:
+                with app.source(path).open("rb") as stream:
                     stat = os.fstat(stream.fileno())
                     etag = f'"{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"'
                     if self.headers.get("If-None-Match") == etag:
@@ -410,40 +399,28 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_content(contents, "text/plain; charset=utf-8", etag=etag)
             elif url.path == "/api/inputs":
-                self.send_json(self.watermark.inputs(query.get("source", [""])[0], query.get("table", [""])[0]))
+                self.send_json(app.inputs(param("source"), param("table")))
             elif url.path == "/api/database":
-                self.send_json(self.watermark.tables(query.get("table", [""])[0], int(query.get("offset", ["0"])[0])))
+                self.send_json(app.tables(param("table"), int(param("offset", "0"))))
             elif url.path == "/api/deliveries":
-                self.send_json(
-                    self.watermark.deliveries(
-                        query.get("run", [""])[0],
-                        dag_id=query.get("dag_id", [""])[0],
-                        dag_run_id=query.get("dag_run_id", [""])[0],
-                    )
-                )
+                self.send_json(app.deliveries(param("run"), dag_id=param("dag_id"), dag_run_id=param("dag_run_id")))
             elif url.path == "/api/sla":
                 from pipelines.common.sla_monitor import status_page
 
                 self.send_json(
                     status_page(
-                        self.watermark.source_data,
-                        product=query.get("product", [""])[0],
-                        state=query.get("state", ["open"])[0],
-                        scope=query.get("scope", [""])[0],
-                        cursor=query.get("cursor", [""])[0],
-                        limit=int(query.get("limit", ["40"])[0]),
+                        app.source_data,
+                        product=param("product"),
+                        state=param("state", "open"),
+                        scope=param("scope"),
+                        cursor=param("cursor"),
+                        limit=int(param("limit", "40")),
                     )
                 )
             elif url.path == "/api/task-logs":
-                self.send_json(
-                    self.watermark.task_logs(
-                        query.get("run", [""])[0],
-                        query.get("execution", [""])[0],
-                        int(query.get("offset", ["0"])[0]),
-                    )
-                )
+                self.send_json(app.task_logs(param("run"), param("execution"), int(param("offset", "0"))))
             elif url.path == "/api/builds":
-                self.send_json(self.watermark.builds())
+                self.send_json(app.builds())
             elif url.path in {"/", "/repo-explorer.html"}:
                 self.send_response(HTTPStatus.TEMPORARY_REDIRECT)
                 self.send_header("Location", "/watermark" + ("?" + url.query if url.query else ""))

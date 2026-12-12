@@ -1,6 +1,5 @@
 /* Read-only observation panes. Each refresh opens short-lived database connections. */
 (() => {
-  const byId = (id) => document.getElementById(id);
   const initial = new URLSearchParams(location.search);
   let table = initial.get("table") || "",
     offset = 0,
@@ -18,10 +17,7 @@
 
   function pinDelivery(value) {
     run = value;
-    const url = new URL(location.href);
-    if (value) url.searchParams.set("run", value);
-    else url.searchParams.delete("run");
-    history.replaceState(null, "", url);
+    updateLocation({ run: value || null });
   }
 
   function followDag(dag_id, run_id) {
@@ -78,23 +74,14 @@
   }
 
   function entry(time, title, detail, style = "") {
-    const row = document.createElement("div");
-    row.className = "entry " + style;
+    const row = createNode("div", "", "entry " + style);
     if (time) {
-      const when = document.createElement("time");
-      when.textContent = new Date(time).toLocaleTimeString();
+      const when = createNode("time", new Date(time).toLocaleTimeString());
       when.title = time;
       row.append(when);
     }
-    const action = document.createElement("span");
-    action.className = "action";
-    action.textContent = title;
-    row.append(action);
-    if (detail) {
-      const more = document.createElement("small");
-      more.textContent = detail;
-      row.append(more);
-    }
+    row.append(createNode("span", title, "action"));
+    if (detail) row.append(createNode("small", detail));
     return row;
   }
 
@@ -126,13 +113,11 @@
   }
 
   function renderRows(pane, data, label) {
-    const grid = document.createElement("table");
+    const grid = createNode("table");
     grid.setAttribute("aria-label", label);
     const header = grid.createTHead().insertRow();
     for (const name of data.columns) {
-      const th = document.createElement("th");
-      th.textContent = name;
-      header.append(th);
+      header.append(createNode("th", name));
     }
     const body = grid.createTBody();
     for (const values of data.rows) {
@@ -169,8 +154,7 @@
     }
     renderRows(pane, data, sourceTable || "Source records");
     if (data.more) {
-      const limit = document.createElement("small");
-      limit.className = "preview-limit";
+      const limit = createNode("small", "", "preview-limit");
       limit.textContent = "Bounded preview · additional data omitted";
       pane.append(limit);
     }
@@ -179,11 +163,7 @@
   function selectInput(nextSource, nextTable) {
     source = nextSource;
     sourceTable = nextTable;
-    const url = new URL(location.href);
-    url.searchParams.set("input", source);
-    if (sourceTable) url.searchParams.set("inputTable", sourceTable);
-    else url.searchParams.delete("inputTable");
-    history.replaceState(null, "", url);
+    updateLocation({ input: source, inputTable: sourceTable || null });
     refresh(true);
   }
 
@@ -201,8 +181,7 @@
     button.disabled = !choices.length;
     menu.replaceChildren(
       ...choices.map(([key, label]) => {
-        const option = document.createElement("button");
-        option.textContent = label;
+        const option = createNode("button", label);
         if (key === selected) option.setAttribute("aria-current", "true");
         option.onclick = () => {
           menu.hidePopover();
@@ -325,16 +304,10 @@
   }
 
   function taskLogsUrl(base, ref) {
-    const parts = [ref.dag_id, ref.run_id, ref.task_id].map(encodeURIComponent);
-    const path =
-      "/dags/" +
-      parts[0] +
-      "/runs/" +
-      parts[1] +
-      "/tasks/" +
-      parts[2] +
-      "/logs";
-    const url = new URL(path, base);
+    const [dag, run, task] = [ref.dag_id, ref.run_id, ref.task_id].map(
+      encodeURIComponent,
+    );
+    const url = new URL(`/dags/${dag}/runs/${run}/tasks/${task}/logs`, base);
     if (ref.try_number > 0) url.searchParams.set("try_number", ref.try_number);
     return url.href;
   }
@@ -346,23 +319,24 @@
     } catch {
       /* Some task output is plain text. */
     }
-    const row = document.createElement("details");
-    row.className = "log-record";
-    const summary = document.createElement("summary");
-    const time = document.createElement("time");
+    const row = createNode("details", "", "log-record");
+    const summary = createNode("summary");
+    const time = createNode("time");
     const stamp = new Date(record?.timestamp);
     time.textContent = Number.isNaN(stamp.getTime())
       ? "—"
       : stamp.toLocaleTimeString();
-    const level = document.createElement("b");
-    level.textContent = String(record?.level || "text").toUpperCase();
+    const level = createNode(
+      "b",
+      String(record?.level || "text").toUpperCase(),
+    );
     level.dataset.level = level.textContent;
-    const message = document.createElement("span");
+    const message = createNode("span");
     message.textContent = String(record?.event ?? line)
       .replace(/^::group::/, "")
       .replace(/^::endgroup::$/, "End group");
     summary.append(time, level, message);
-    const source = document.createElement("pre");
+    const source = createNode("pre");
     const json = JSON.stringify(record, null, 2);
     if (json === undefined) source.textContent = line;
     else {
@@ -371,7 +345,7 @@
       let cursor = 0;
       for (const match of json.matchAll(tokens)) {
         source.append(json.slice(cursor, match.index));
-        const token = document.createElement("span");
+        const token = createNode("span");
         token.className = match[2]
           ? "log-key"
           : match[1]
@@ -387,164 +361,223 @@
     return row;
   }
 
-  function stageTimeline(groups, active, opened) {
-    const statusText = {
-      pending: "Pending",
-      unfinished: "No completion recorded",
-      failed: "Failed",
-      completed: "Passed",
+  function taskLogs(run, execution) {
+    const logs = createNode("details", "", "inline-task-logs");
+    const label = createNode("summary", "DAG task logs");
+    const output = createNode("div", "", "task-records");
+    const chunks = new Map();
+    const next = createNode("button", "Load more");
+    let offset = 0;
+    async function load() {
+      next.disabled = true;
+      try {
+        const result = await query("task-logs", { run, execution, offset });
+        for (const part of result.parts) {
+          const key =
+            part.task + " · " + part.attempt.replace("attempt=", "Attempt ");
+          if (!chunks.has(key)) {
+            const body = createNode("div");
+            output.append(createNode("h4", key), body);
+            chunks.set(key, { body, text: "" });
+          }
+          const chunk = chunks.get(key);
+          chunk.text += part.text;
+          chunk.body.replaceChildren(
+            ...chunk.text.split(/\r?\n/).filter(Boolean).map(formatLogRecord),
+          );
+        }
+        if (!offset && !result.bytes)
+          output.textContent = "No task output recorded yet.";
+        offset += result.bytes;
+        next.hidden = !result.more && offset > 0;
+      } catch (err) {
+        output.append(err.message);
+      } finally {
+        next.disabled = false;
+      }
+    }
+    next.onclick = load;
+    logs.ontoggle = () => {
+      if (logs.open && !offset && !next.disabled) {
+        output.textContent = "";
+        load();
+      }
     };
+    logs.append(label, output, next);
+    return logs;
+  }
+
+  const statusText = {
+    pending: "Pending",
+    unfinished: "No completion recorded",
+    failed: "Failed",
+    completed: "Passed",
+  };
+
+  function attemptCard(active, attempt, index) {
+    const evidence = { ...attempt.metrics, ...attempt.failure };
+    const detail = Object.entries(evidence)
+      .filter(([, v]) => v != null)
+      .map(
+        ([k, v]) =>
+          k.replaceAll("_", " ") +
+          ": " +
+          (typeof v === "object" ? JSON.stringify(v) : v),
+      )
+      .join(" · ");
+    const number = attempt.airflow?.try_number || attempt.attempt || index + 1;
+    const card = entry(
+      attempt.started,
+      `Attempt ${number} · ${statusText[attempt.status] || attempt.status}`,
+      detail,
+      attempt.status === "failed" ? "error" : "",
+    );
+    if (attempt.airflow && airflowOrigin) {
+      const link = createNode("a");
+      link.href = taskLogsUrl(airflowOrigin, attempt.airflow);
+      link.onclick = (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        showAirflow(true, link.href);
+      };
+      link.textContent = "Open in Airflow";
+      card.append(link);
+      if (attempt.execution_id) {
+        card.append(taskLogs(active.run, attempt.execution_id));
+      }
+    }
+    // A completed operation replaces its start event. Keep unmatched starts after a crash.
+    const ended = new Set(
+      attempt.events
+        .filter((e) => e.event !== "operation_started")
+        .map((e) => e.operation),
+    );
+    for (const e of attempt.events) {
+      if (!e.event.startsWith("operation_")) continue;
+      if (e.event === "operation_started" && ended.has(e.operation)) continue;
+      const info = ["rule", "expected", "actual", "error_type"]
+        .filter((k) => e[k] != null)
+        .map((k) => k + ": " + e[k]);
+      if (e.duration_ms != null) info.push(e.duration_ms + " ms");
+      card.append(
+        entry(
+          e.at,
+          e.operation + " · " + e.event.slice(10),
+          info.join(" · "),
+          e.event === "operation_failed" ? "error" : "",
+        ),
+      );
+    }
+    return card;
+  }
+
+  function stageTimeline(groups, active, opened) {
     const items = [];
     for (const group of groups) {
-      const row = document.createElement("details");
-      row.className = "stage-row";
+      const row = createNode("details", "", "stage-row");
       row.dataset.key = active.run + ":" + group.stage;
       row.open = opened.has(row.dataset.key);
-      const header = document.createElement("summary");
-      const name = document.createElement("strong");
-      name.textContent = group.stage;
-      const state = document.createElement("span");
+      const header = createNode("summary");
+      const name = createNode("strong", group.stage);
+      const state = createNode("span");
       state.dataset.status = group.status;
       state.textContent = statusText[group.status] || group.status;
       if (group.attempts.length > 1)
         state.textContent += " · " + group.attempts.length + " attempts";
       const last = group.attempts.at(-1);
-      if (last?.metrics.actual_rows != null)
-        state.textContent += " · " + last.metrics.actual_rows + " rows";
+      const metrics = last?.metrics;
+      if (metrics?.delivery_rows != null && metrics.total_raw_rows != null)
+        state.textContent += ` · ${metrics.delivery_rows} received · ${metrics.total_raw_rows} total`;
+      else if (metrics?.actual_rows != null)
+        state.textContent += " · " + metrics.actual_rows + " rows";
       const failedOp = last?.events.find((e) => e.event === "operation_failed");
       if (failedOp) state.textContent += " · " + failedOp.operation;
       header.append(name, state);
       row.append(header);
       for (const [index, attempt] of group.attempts.entries()) {
-        const evidence = { ...attempt.metrics, ...attempt.failure };
-        const detail = Object.entries(evidence)
-          .filter(([, v]) => v != null)
-          .map(
-            ([k, v]) =>
-              k.replaceAll("_", " ") +
-              ": " +
-              (typeof v === "object" ? JSON.stringify(v) : v),
-          )
-          .join(" · ");
-        const number =
-          attempt.airflow?.try_number || attempt.attempt || index + 1;
-        const card = entry(
-          attempt.started,
-          "Attempt " +
-            number +
-            " · " +
-            (statusText[attempt.status] || attempt.status),
-          detail,
-          attempt.status === "failed" ? "error" : "",
-        );
-        if (attempt.airflow && airflowOrigin) {
-          const link = document.createElement("a");
-          link.textContent = "Task log";
-          link.href = taskLogsUrl(airflowOrigin, attempt.airflow);
-          link.onclick = (event) => {
-            if (
-              event.metaKey ||
-              event.ctrlKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return;
-            event.preventDefault();
-            showAirflow(true, link.href);
-          };
-          link.textContent = "Open in Airflow";
-          card.append(link);
-          if (attempt.execution_id) {
-            const logs = document.createElement("details");
-            logs.className = "inline-task-logs";
-            const label = document.createElement("summary");
-            label.textContent = "DAG task logs";
-            const output = document.createElement("div");
-            output.className = "task-records";
-            const chunks = new Map();
-            const next = document.createElement("button");
-            next.textContent = "Load more";
-            let offset = 0;
-            async function load() {
-              next.disabled = true;
-              try {
-                const result = await query("task-logs", {
-                  run: active.run,
-                  execution: attempt.execution_id,
-                  offset,
-                });
-                for (const part of result.parts) {
-                  const key =
-                    part.task +
-                    " · " +
-                    part.attempt.replace("attempt=", "Attempt ");
-                  if (!chunks.has(key)) {
-                    const title = document.createElement("h4");
-                    title.textContent = key;
-                    const body = document.createElement("div");
-                    output.append(title, body);
-                    chunks.set(key, { body, text: "" });
-                  }
-                  const chunk = chunks.get(key);
-                  chunk.text += part.text;
-                  chunk.body.replaceChildren(
-                    ...chunk.text
-                      .split(/\r?\n/)
-                      .filter(Boolean)
-                      .map(formatLogRecord),
-                  );
-                }
-                if (!offset && !result.bytes)
-                  output.textContent = "No task output recorded yet.";
-                offset += result.bytes;
-                next.hidden = !result.more && offset > 0;
-              } catch (err) {
-                output.append(err.message);
-              } finally {
-                next.disabled = false;
-              }
-            }
-            next.onclick = load;
-            logs.ontoggle = () => {
-              if (logs.open && !offset && !next.disabled) {
-                output.textContent = "";
-                load();
-              }
-            };
-            logs.append(label, output, next);
-            card.append(logs);
-          }
-        }
-        for (const e of attempt.events.filter((e) =>
-          e.event.startsWith("operation_"),
-        )) {
-          if (
-            e.event === "operation_started" &&
-            attempt.events.some(
-              (end) =>
-                end.operation === e.operation &&
-                end.event !== "operation_started",
-            )
-          )
-            continue;
-          const info = ["rule", "expected", "actual", "error_type"]
-            .filter((k) => e[k] != null)
-            .map((k) => k + ": " + e[k]);
-          if (e.duration_ms != null) info.push(e.duration_ms + " ms");
-          card.append(
-            entry(
-              e.at,
-              e.operation + " · " + e.event.slice(10),
-              info.join(" · "),
-              e.event === "operation_failed" ? "error" : "",
-            ),
-          );
-        }
-        row.append(card);
+        row.append(attemptCard(active, attempt, index));
       }
       items.push(row);
     }
     return items;
+  }
+
+  function disclosure(key, title, opened) {
+    const details = createNode("details", "", "event-stream");
+    details.dataset.key = key;
+    details.open = opened.has(key);
+    details.append(createNode("summary", title));
+    return details;
+  }
+
+  function revisionDetails(active, opened, columns) {
+    const labels = {
+      matched: "Matches installed build",
+      different: "Differs from recorded builds",
+      scheduled: "Scheduled release",
+      unknown: "No comparable build record",
+    };
+    const details = disclosure(
+      active.run + ":revision",
+      labels[active.build_match] || labels.unknown,
+      opened,
+    );
+    const names = (edges) =>
+      edges.map(({ table, column }) => table + "." + column);
+    const controls = new Set();
+    for (const [name, dependencies] of Object.entries(columns || {})) {
+      const source =
+        dependencies.status === "resolved"
+          ? names(dependencies.value).join(", ") || "No direct column input"
+          : "Source unresolved";
+      details.append(entry(null, name + " ← " + source));
+      for (const field of names(dependencies.row_control)) controls.add(field);
+    }
+    if (controls.size)
+      details.append(entry(null, "Rows depend on " + [...controls].join(", ")));
+    if (active.evidence)
+      details.append(entry(null, "Publication evidence", active.evidence));
+    return details;
+  }
+
+  function pollSummary(feed) {
+    const seconds = (value) => (value == null ? null : value.toFixed(2) + "s");
+    const localTime = (value) => value && new Date(value).toLocaleString();
+    const details = [
+      ["Captured through", feed.checkpoint],
+      ["Published through", feed.published_checkpoint],
+      ["Read confirmed through", feed.confirmed_checkpoint],
+      ["Read at", localTime(feed.confirmed_at)],
+      ["Outbox to read", seconds(feed.oldest_change_to_read_seconds)],
+      ["Capture to read", seconds(feed.capture_to_read_seconds)],
+      ["Pending at poll", feed.backlog],
+      ["Oldest pending", seconds(feed.oldest_pending_seconds)],
+      [
+        "Last successful poll",
+        feed.status === "source_error"
+          ? localTime(feed.last_successful_poll)
+          : null,
+      ],
+    ]
+      .filter(([, value]) => value != null)
+      .map((pair) => pair.join(" "))
+      .join(" · ");
+    return entry(
+      feed.observed_at,
+      "Latest source poll · " +
+        feed.status +
+        (feed.report_status
+          ? " · Report " + feed.report_status.replaceAll("_", " ")
+          : ""),
+      details,
+    );
+  }
+
+  function showStatus(status = "") {
+    const label = byId("log-state");
+    label.textContent = status;
+    label.dataset.state = status;
   }
 
   function renderDeliveries(data) {
@@ -553,48 +586,48 @@
       selectedDag && !data.run
         ? "Selected Airflow run"
         : "Follow latest delivery";
-    const choices = [
-      ["", placeholder],
-      ...data.runs.map((r) => [
-        r.run,
-        (r.pipeline || "Pipeline") +
-          " · " +
-          r.source +
-          " · " +
-          new Date(r.started).toLocaleString(),
-      ]),
-    ];
-    dropdown("runs", choices, run);
+    const choices = data.runs.map((r) => [
+      r.run,
+      [
+        r.pipeline || "Pipeline",
+        r.source,
+        new Date(r.started).toLocaleString(),
+      ].join(" · "),
+    ]);
+    dropdown("runs", [["", placeholder], ...choices], run);
     const active = data.runs.find((r) => r.run === data.run);
-    byId("log-state").textContent = active ? active.publication : "";
-    byId("log-state").dataset.state = active ? active.publication : "";
+    showStatus(active?.publication);
     const pane = byId("activity");
     if (!changed("activity", ["deliveries", data, airflowOrigin, selectedDag]))
       return;
-    const feed = data.feed;
-    const feedRows = feed
-      ? [
-          entry(
-            feed.observed_at,
-            "Latest source poll · " + feed.status,
-            [
-              ["Checkpoint", feed.checkpoint],
-              ["Pending changes at poll", feed.backlog],
-              ["Oldest pending (seconds)", feed.oldest_pending_seconds],
-              ["Last successful poll", feed.last_successful_poll],
-            ]
-              .filter(([, value]) => value != null)
-              .map(([key, value]) => key + " " + value)
-              .join(" · "),
-          ),
-        ]
-      : [];
+    const rows = [];
+    if (data.health?.active) {
+      const { active, report, incidents } = data.health;
+      const visible = report
+        ? "Report " +
+          report.release_id.slice(0, 12) +
+          " · " +
+          report.row_count +
+          " rows"
+        : data.health.report_error || "Awaiting first publication";
+      if (report && data.health.report_error) {
+        rows.push(
+          entry(null, "Report needs attention", data.health.report_error),
+        );
+      }
+      rows.push(
+        entry(
+          report?.committed_at,
+          "Active release " + active.slice(0, 12),
+          visible + " · " + incidents.length + " open deadline incidents",
+        ),
+      );
+    }
+    if (data.feed) rows.push(pollSummary(data.feed));
     if (selectedDag && !data.run) {
       pane.replaceChildren(
-        ...feedRows,
-        document.createTextNode(
-          "No delivery recorded for this Airflow run yet.",
-        ),
+        ...rows,
+        "No delivery recorded for this Airflow run yet.",
       );
       return;
     }
@@ -602,47 +635,33 @@
       pane.textContent = "No recorded delivery events.";
       return;
     }
-    if (data.timeline?.length && active) {
-      const opened = new Set(
-        Array.from(
-          pane.querySelectorAll("details[open]"),
-          (el) => el.dataset.key,
-        ),
-      );
-      const raw = document.createElement("details");
-      raw.className = "event-stream";
-      raw.dataset.key = active.run + ":events";
-      raw.open = opened.has(raw.dataset.key);
-      const label = document.createElement("summary");
-      label.textContent = "All events · " + data.events.length;
-      raw.append(label, ...data.events.slice().reverse().map(renderEvent));
-      const counts = data.timeline
-        .map((group) => {
-          const metrics = group.attempts.at(-1)?.metrics;
-          const count =
-            group.stage === "raw"
-              ? metrics?.delivery_rows
-              : metrics?.actual_rows;
-          return count == null ? null : group.stage + " " + count;
-        })
-        .filter(Boolean);
-      const outcome = entry(
-        null,
-        (active.pipeline || "Delivery") + " · " + active.publication,
-        counts.join(" → "),
-      );
-      pane.replaceChildren(
-        outcome,
-        ...feedRows,
-        ...stageTimeline(data.timeline, active, opened),
-        raw,
-      );
-    } else {
-      pane.replaceChildren(
-        ...feedRows,
-        ...data.events.slice().reverse().map(renderEvent),
-      );
+    const events = data.events.slice().reverse().map(renderEvent);
+    if (!data.timeline?.length || !active) {
+      pane.replaceChildren(...rows, ...events);
+      return;
     }
+    const expanded = pane.querySelectorAll("details[open]");
+    const opened = new Set(Array.from(expanded, (el) => el.dataset.key));
+    rows.push(...stageTimeline(data.timeline, active, opened));
+    if (active.release_id)
+      rows.push(revisionDetails(active, opened, data.lineage));
+    const raw = disclosure(
+      active.run + ":events",
+      "All events · " + data.events.length,
+      opened,
+    );
+    for (const [label, value] of [
+      ["Build job", active.build_job],
+      [
+        active.build_match === "scheduled" ? "Release ID" : "Product revision",
+        active.release_id,
+      ],
+      ["Lineage fingerprint", active.lineage_fingerprint],
+    ]) {
+      if (value) raw.append(entry(null, label, value));
+    }
+    raw.append(...events);
+    pane.replaceChildren(...rows, raw);
   }
 
   function renderSla({ rows: items, next_cursor }) {
@@ -694,24 +713,13 @@
   }
 
   function renderBuilds(items) {
-    dropdown(
-      "runs",
-      [
-        ["", "Follow latest job"],
-        ...items.map((j) => [
-          j.id,
-          (j.pipeline || "Pipeline") +
-            " · " +
-            j.status +
-            " · " +
-            j.id.slice(0, 8),
-        ]),
-      ],
-      build,
-    );
+    const choices = items.map((j) => [
+      j.id,
+      [j.pipeline || "Pipeline", j.status, j.id.slice(0, 8)].join(" · "),
+    ]);
+    dropdown("runs", [["", "Follow latest job"], ...choices], build);
     const job = build ? items.find((j) => j.id === build) : items[0];
-    byId("log-state").textContent = job ? job.status : "";
-    byId("log-state").dataset.state = job ? job.status : "";
+    showStatus(job?.status);
     if (!changed("activity", ["builds", job])) return;
     const pane = byId("activity");
     if (!job) {
@@ -723,26 +731,22 @@
       rows.push(entry(null, "Accepted SQL installed", job.pipeline, "success"));
     if (job.detail) rows.push(entry(null, job.status, job.detail));
     for (const receipt of job.receipts.slice().reverse()) {
+      const outcome = receipt.passed ? "passed" : "failed";
+      const checks = receipt.passed
+        ? receipt.checks
+        : [receipt.failed, ...receipt.missing];
+      const title = `Verification attempt ${receipt.attempt} ${outcome}`;
       rows.push(
         entry(
           null,
-          "Verification attempt " +
-            receipt.attempt +
-            (receipt.passed ? " passed" : " failed"),
-          receipt.passed
-            ? receipt.checks.join(" · ")
-            : [receipt.failed, ...receipt.missing].join(" · "),
+          title,
+          checks.join(" · "),
           receipt.passed ? "success" : "error",
         ),
       );
     }
-    rows.push(
-      entry(
-        null,
-        "Controller job",
-        job.attempts + " coding turn(s) · " + job.id,
-      ),
-    );
+    const detail = `${job.attempts} coding turn(s) · ${job.id}`;
+    rows.push(entry(null, "Controller job", detail));
     pane.replaceChildren(...rows);
   }
 
@@ -793,11 +797,10 @@
       selectedRun = [data.runs[0].dag_id, data.runs[0].run_id].join("/");
     runList.replaceChildren(
       ...data.runs.map((r) => {
-        const details = document.createElement("details");
-        details.className = "scheduler-run";
+        const details = createNode("details", "", "scheduler-run");
         const key = [r.dag_id, r.run_id].join("/");
         details.open = key === selectedRun;
-        const summary = document.createElement("summary");
+        const summary = createNode("summary");
         const timestamp =
           r.start_date && new Date(r.start_date.replace(" ", "T") + "Z");
         summary.textContent = [
@@ -816,16 +819,14 @@
         details.name = "scheduler-run";
         details.append(summary);
         if (r.task_id) {
-          const task = document.createElement("div");
-          task.className = "scheduler-task";
-          const label = document.createElement("strong");
-          label.textContent = r.task_id;
-          const status = document.createElement("span");
+          const task = createNode("div", "", "scheduler-task");
+          const label = createNode("strong", r.task_id);
+          const status = createNode("span");
           status.textContent = [
             r.task_state || "Pending",
             "Attempt " + r.try_number,
           ].join(" · ");
-          const logs = document.createElement("button");
+          const logs = createNode("button");
           logs.type = "button";
           logs.textContent = "View task logs";
           logs.onclick = () => {
@@ -865,35 +866,28 @@
         }
       }
     }
+    function updateActivity() {
+      if (mode === "deliveries") {
+        const selection = run ? { run } : selectedDag || {};
+        return update(mode, selection, renderDeliveries, "activity");
+      }
+      if (mode === "sla") {
+        const filters = {
+          product: byId("sla-product").value.trim(),
+          state: byId("sla-state").value,
+          scope: byId("sla-scope").value,
+          cursor: slaCursors.at(-1),
+        };
+        return update(mode, filters, renderSla, "activity");
+      }
+      return update("builds", {}, renderBuilds, "activity");
+    }
+    const input = { source, table: sourceTable };
     await Promise.all([
-      update(
-        "inputs",
-        { source, table: sourceTable },
-        renderInputs,
-        "input-data",
-      ),
+      update("inputs", input, renderInputs, "input-data"),
       update("database", { table, offset }, renderDatabase, "data"),
       update("airflow", {}, renderAirflow, "dag-runs"),
-      mode === "deliveries"
-        ? update(
-            "deliveries",
-            run ? { run } : selectedDag || {},
-            renderDeliveries,
-            "activity",
-          )
-        : mode === "sla"
-          ? update(
-              "sla",
-              {
-                product: byId("sla-product").value.trim(),
-                state: byId("sla-state").value,
-                scope: byId("sla-scope").value,
-                cursor: slaCursors.at(-1),
-              },
-              renderSla,
-              "activity",
-            )
-          : update("builds", {}, renderBuilds, "activity"),
+      updateActivity(),
     ]);
     if (ticket === generation) {
       pending = false;
