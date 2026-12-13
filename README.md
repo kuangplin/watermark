@@ -1,5 +1,7 @@
 # Watermark
 
+Explore [semantic products and Ontop](docs/semantic.md) with the local store returns example or [adopt an existing DuckDB source](docs/semantic.md#adopt-an-existing-warehouse) and compile several metrics together.
+
 Start with the [hands-on onboarding guide](ONBOARDING.md) or the [project command reference](docs/projects.md). Describe the report, give examples with known answers, then write the two queries that turn raw observations into trusted facts and a refined report. Watermark generates the plumbing and checks the results before a release can run.
 
 After [installing the host tools](docs/operations.md#1-set-up-a-clean-checkout), try the entire workflow with synthetic data.

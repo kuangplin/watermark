@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+import time
 
 import duckdb
 
@@ -47,6 +48,56 @@ def arguments():
         if command == "backfill":
             sub.add_argument("--from", dest="first", type=int, required=True)
             sub.add_argument("--to", dest="last", type=int, required=True)
+    semantic = commands.add_parser("semantic", help="publish and query checked local metrics")
+    actions = semantic.add_subparsers(dest="action", required=True)
+    actions.add_parser("catalog")
+    actions.add_parser("profile").add_argument("--database", required=True)
+    adopt = actions.add_parser("adopt")
+    adopt.add_argument("name")
+    for field in ("database", "table", "key", "owner"):
+        adopt.add_argument("--" + field, required=True)
+    adopt.add_argument("--synthetic", action="store_true")
+    actions.add_parser("compile").add_argument("name")
+    measure = actions.add_parser("measure")
+    measure.add_argument("name")
+    measure.add_argument("--metric", required=True)
+    measure.add_argument("--group-by", default="")
+    measure.add_argument("--filter", default="")
+    actions.add_parser("refresh")
+    watcher = actions.add_parser("watch", help="poll opted-in products until interrupted")
+    watcher.add_argument("--seconds", type=int, default=60)
+    watcher.add_argument("--cycles", type=int, default=0)
+    for action in (
+        "impact",
+        "preview",
+        "history",
+        "rollback",
+        "create",
+        "build",
+        "verify",
+        "deploy",
+        "discover",
+        "explain",
+        "query",
+        "ontop",
+    ):
+        cmd = actions.add_parser(action)
+        cmd.add_argument("name")
+        cmd.add_argument("--json", action="store_true")
+        if action == "impact":
+            cmd.add_argument("--concept", action="store_true")
+        if action == "deploy":
+            cmd.add_argument("--accept-breaking", action="store_true")
+            cmd.add_argument("--follow", action="store_true")
+            cmd.add_argument("--max-age", type=int, default=0)
+        if action == "rollback":
+            cmd.add_argument("--revision", required=True)
+        if action == "create":
+            cmd.add_argument("--from", dest="source", required=True)
+        if action == "query":
+            cmd.add_argument("--metric", required=True)
+            cmd.add_argument("--group-by", default="")
+            cmd.add_argument("--filter", default="")
     return parser.parse_args(sys.argv[2:])
 
 
@@ -60,6 +111,22 @@ def dispatch(root, limit, args):
         if not release.current_releases(data):
             raise ValueError("Deploy a pipeline before starting the project scheduler")
         return str(data)
+    if command == "semantic":
+        if args.action in ("compile", "measure"):
+            from watermark_project.bundle import execute as run_bundle
+
+            return run_bundle(root, data, args)
+        if args.action == "profile":
+            from adapters.duckdb_snapshot import profile
+
+            return profile(workspace_file(root, args.database))
+        if args.action == "adopt":
+            from watermark_project.adoption import adopt
+
+            return adopt(root, args.name, args.database, args.table, args.key, args.owner, args.synthetic)
+        from watermark_project.semantic import execute
+
+        return execute(root, data, args, limit)
     name = identifier(args.name)
     if command == "create":
         template = args.template or ("store_returns" if name == "store_returns" else "equipment")
@@ -81,7 +148,15 @@ def dispatch(root, limit, args):
         if args.env == "local" and not operations.active(data, name)[0]:
             package = operations.candidate(project.compile_plan(root, name), limit)
             operations.deploy(data, name, package, limit)
-        return operations.run(data, name, run_id=args.run_id, interval=args.interval_end)
+        result = operations.run(data, name, run_id=args.run_id, interval=args.interval_end)
+        if args.env == "local" and (root / ".watermark/semantic/registry.json").exists():
+            from watermark_project.semantic import refresh
+
+            try:
+                result["semantic"] = refresh(root, data, name)
+            except (ValueError, OSError, duckdb.Error) as exc:
+                raise ValueError(f"Physical run committed, semantic refresh held: {exc}") from exc
+        return result
     if command == "backfill":
         from watermark_project.replay import backfill
 
@@ -155,11 +230,29 @@ def main():
         root, limit = project.discover(Path(sys.argv[1]), args.command)
         gate = workspace_file(root, ".watermark/project.lock")
         gate.parent.mkdir(exist_ok=True)
+        if getattr(args, "action", None) == "watch":
+            if args.seconds < 1 or args.cycles < 0:
+                raise ValueError("Use positive seconds and nonnegative cycles")
+            args.action = "refresh"
+            count = 0
+            while True:
+                try:
+                    with lock(gate):
+                        tick = dispatch(root, limit, args)
+                except (ValueError, OSError, sqlite3.Error, duckdb.Error) as exc:
+                    if args.cycles:
+                        raise
+                    tick = {"held": str(exc)}
+                print(json.dumps(tick), flush=True)
+                count += 1
+                if count == args.cycles:
+                    return
+                time.sleep(args.seconds)
         with lock(gate):
             result = dispatch(root, limit, args)
         if args.command == "serve":
             print(result)
-        elif sys.stdout.isatty() and not getattr(args, "json", False):
+        elif args.command != "semantic" and sys.stdout.isatty() and not getattr(args, "json", False):
             print(summary(args.command, result))
         else:
             print(json.dumps(result, indent=2))

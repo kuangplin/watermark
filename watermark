@@ -30,7 +30,7 @@ case "$command_name" in
         project_data=$(project_command "$@")
         : "${WATERMARK_PORT:=58176}" "${WATERMARK_AIRFLOW_PORT:=8081}"
         ;;
-    init | create | build | run | deploy | rollback | backfill) project_command "$@" ;;
+    semantic | init | create | build | run | deploy | rollback | backfill) project_command "$@" ;;
     status | logs) if [ "$#" -gt 1 ]; then project_command "$@"; fi ;;
     verify)
         if [ "$#" -gt 1 ]; then
@@ -53,7 +53,7 @@ airflow_port=${WATERMARK_AIRFLOW_PORT:-8080}
 case "$command_name" in
     help | --help | -h)
         echo "Usage: ./watermark [up|upgrade|status|verify|logs|password|stop|sleep]. See docs/setup.md."
-        echo "Project: watermark init, create NAME, build NAME, verify NAME, run NAME, deploy NAME, status NAME, logs NAME, rollback NAME, backfill NAME, serve. See docs/projects.md."
+        echo "Project: watermark semantic --help, init, create NAME, build NAME, verify NAME, run NAME, deploy NAME, status NAME, logs NAME, rollback NAME, backfill NAME, serve. See docs/projects.md."
         exit 0
         ;;
 esac

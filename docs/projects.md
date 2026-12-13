@@ -1,5 +1,7 @@
 # Work with a Watermark project
 
+For governed metric queries over a local publication, follow the [semantic product tutorial](semantic.md).
+
 A pipeline is one folder. Describe the report, give examples with known answers and write two queries. Watermark generates the repetitive files, checks the answers and pins each delivery to a release.
 
 ## Get a report on your machine
@@ -44,7 +46,8 @@ pipelines/sensors/
 
 The declaration uses [version 2 contract fields](contracts.md). Put the `cases` and `rejections` lists directly in the two test files. Use `[]` for no named rejections. The compiler reads the files by convention. An empty list of approved examples fails verification.
 
-- `input` names a file relative to this folder, `outbox` for a live SQLite source or `watched` for a scheduled file. Use `source.kind` to choose CSV, TSV, SQLite or simulated Pub/Sub. [Source rules](sources.md) define identity and encoding.
+- For a synthetic DuckDB table, [profile and adopt an existing report](semantic.md#adopt-an-existing-warehouse). The input map `{duckdb: old.duckdb, table: feed}` resolves from the project root. It uses the CSV release encoding internally.
+- A scalar `input` names a file relative to this folder, `outbox` for a live SQLite source or `watched` for a scheduled file. Use `source.kind` to choose CSV, TSV, SQLite or simulated Pub/Sub. [Source rules](sources.md) define identity and encoding.
 - `stages` can set `schema`, `retry` and `sla` for each layer. Only raw can declare [outbox settings](sources.md#scheduled-incremental-sqlite-sources), `source_control` or `file_watch`. Each SQL filename under a layer's `checks/` supplies its rule name. The query returns violating rows. Zero rows pass.
 - `watermark.yaml` accepts project version 1, `warehouse: duckdb` and a positive `max_input_bytes` (default 64 MiB). The limit covers fixed snapshots and the captured history read for replay. Live outbox and watched-file volume require separate operational limits.
 

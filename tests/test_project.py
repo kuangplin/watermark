@@ -28,6 +28,80 @@ def example(label):
 class ProjectTests(unittest.TestCase):
     """Every test owns a separate project and never touches a running service."""
 
+    def test_semantic_product(self):
+        """Pin checked output, reject invalid dimensions and detect changed author definitions."""
+        self.cli("create", "store_returns")
+        base = ("semantic",)
+        name = "returns_analytics"
+        self.cli(*base, "create", name, "--from", "store_returns")
+        self.cli(*base, "build", name)
+        self.cli(*base, "verify", name)
+        query = (*base, "query", name, "--metric", "returned_units", "--group-by", "store")
+        self.cli(*query, fails=True)
+        self.cli("run", "store_returns")
+        self.cli(*base, "deploy", name)
+        result = self.cli(*query)
+        self.assertEqual(result["rows"], [["Downtown", 3], ["Uptown", 1]])
+        self.assertEqual(self.cli(*query, "--filter", "product=kettle")["rows"], [["Downtown", 2], ["Uptown", 1]])
+        self.assertEqual(self.cli(*query, "--filter", "product=' OR 1=1 --")["rows"], [])
+        self.assertEqual(result["run"], self.cli("status", "store_returns")["report"]["run"])
+        self.assertIn("dimension", self.cli(*query[:-1], "customer", fails=True))
+        self.assertIn("snapshot", self.cli(*query[:-1], "snapshot_time", fails=True))
+        self.assertTrue(self.cli(*base, "discover", name)["metrics"])
+        path = self.root / "semantic" / name / "product.yaml"
+        path.write_text(path.read_text().replace("total_units", "missing_units"))
+        self.cli(*base, "verify", name, fails=True)
+        self.assertEqual(self.cli(*query), result)
+        self.cli("run", "store_returns")
+        self.assertIn("snapshot changed", self.cli(*query, fails=True))
+
+    def test_shared_catalog(self):
+        """Follow confirmed runs, keep revisions and recover an earlier interpretation."""
+        self.cli("create", "store_returns")
+        self.cli("run", "store_returns")
+        name = "returns_analytics"
+        self.cli("semantic", "create", name, "--from", "store_returns")
+        self.cli("semantic", "deploy", name, "--follow")
+        before = self.cli("semantic", "catalog")
+        self.assertTrue(before["triples"])
+        self.cli("run", "store_returns")
+        after = self.cli("semantic", "catalog")
+        self.assertNotEqual(before["revision"], after["revision"])
+        self.assertEqual(
+            self.cli("semantic", "explain", name)["run"], self.cli("status", "store_returns")["report"]["run"]
+        )
+        self.assertEqual(len(self.cli("semantic", "history", name)["events"]), 2)
+        self.cli("semantic", "rollback", name, "--revision", before["revision"])
+        self.assertEqual(len(self.cli("semantic", "history", name)["events"]), 3)
+
+        self.assertEqual(self.cli("semantic", "impact", "store_returns")["affected"], [name])
+        self.assertIn("wm:impacts", str(after["triples"]))
+        path = self.root / "semantic" / name / "product.yaml"
+        path.write_text(path.read_text().replace("unit: units", "unit: dollars"))
+        self.assertIn("Breaking", self.cli("semantic", "deploy", name, fails=True))
+        self.assertEqual(self.cli("semantic", "explain", name)["definition"]["unit"], "units")
+        self.cli("semantic", "deploy", name, "--follow", "--accept-breaking")
+        self.cli("semantic", "rollback", name, "--revision", before["revision"])
+        self.assertEqual(self.cli("semantic", "explain", name)["definition"]["unit"], "units")
+
+    def test_semantic_watcher(self):
+        """Expire an old snapshot, recover on a verified run and poll without republishing."""
+        name = "returns_analytics"
+        self.cli("create", "store_returns")
+        self.cli("run", "store_returns")
+        self.cli("semantic", "create", name, "--from", "store_returns")
+        self.cli("semantic", "deploy", name, "--follow", "--max-age", "1")
+        import time
+
+        time.sleep(1.1)
+        self.assertIn("Expired", self.cli("semantic", "query", name, "--metric", "returned_units", fails=True))
+        self.cli("run", "store_returns")
+        self.cli("semantic", "deploy", name, "--follow", "--max-age", "600")
+        state = self.cli("semantic", "watch", "--cycles", "1")
+        self.assertEqual(state["updated"], [])
+        self.assertEqual(state["revision"], self.cli("semantic", "catalog")["revision"])
+        self.assertEqual(self.cli("semantic", "impact", "store", "--concept")["affected"], [])
+
     def setUp(self):
         """Start with an empty directory, as a new author would."""
         temp = TemporaryDirectory()

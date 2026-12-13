@@ -112,3 +112,14 @@ After each change, walk the affected user workflow against its current guide. Co
 The [reference generator](../harness/documentation_impact.py) reads the selected `cli.py` from source and calls `parser()` without dispatching a command. This picks up even a single-digit change to a default made immediately after the last check.
 
 For `DOC_INTERFACE_DRIFT`, run `.venv/bin/python -m harness.documentation_impact --write`, inspect the resulting tables, edit any affected instructions, then stage the guide alongside its source and rerun the gate. Refreshing changes only the marked sections. Reviewers assess business meaning, examples, UI behavior, conditional runtime configuration and operational consequences that these declarations cannot express.
+
+## Staged semantic contracts
+
+Changes to project commands, the launcher, DuckDB or Ontop adapters, requirements, the gate or the associated tests run three suites from the exported index. [Semantic fixtures](../tests/test_semantic.py) cover registry behavior. [Bundle tests](../tests/test_bundle.py) check source discovery, grain, filters, dependencies, R2RML and RDF. [Adoption](../tests/test_adoption.py) runs the CLI in a disposable DuckDB project. No JVM or existing warehouse is required. A missing, empty, skipped or failing suite blocks the commit with SEMANTIC_TESTS. Stage the fix and retry. To exercise each suite in your working copy run the following commands.
+
+```sh
+for suite in semantic bundle adoption
+do
+    .venv/bin/python -m unittest discover -s tests -p "test_${suite}.py" || exit 1
+done
+```

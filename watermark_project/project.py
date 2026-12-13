@@ -109,6 +109,7 @@ class Plan:
     workspace: Path
     contract: dict
     source: Path | None
+    duckdb_table: str | None = None
 
     def verified(self):
         """Reject unreadable, stale or mismatched local proof, even if a file exists."""
@@ -140,6 +141,17 @@ def compile_plan(root, name):
     layers = definition.pop("stages", {})
     mapping(layers, [], "stages", STAGES)
     connection = definition.pop("input", None)
+    duckdb_table = None
+    if isinstance(connection, dict):
+        mapping(connection, ("duckdb", "table"), "DuckDB input")
+        duckdb_table = identifier(connection["table"])
+        connection = connection["duckdb"]
+        if (
+            not isinstance(connection, str)
+            or not connection.endswith(".duckdb")
+            or definition.get("source", {}).get("kind") != "csv"
+        ):
+            raise ValueError("A DuckDB snapshot needs a project .duckdb file and CSV release encoding")
     if not isinstance(connection, str) or not connection:
         raise ValueError("Specify input as a relative file, outbox or watched")
     if "cases" in definition or "rejections" in definition:
@@ -155,7 +167,9 @@ def compile_plan(root, name):
         raise ValueError("An outbox requires a SQLite source")
     if connection != "outbox" and {"outbox", "source_control"}.intersection(layers.get("raw", {})):
         raise ValueError("Raw outbox settings and source_control require input: outbox")
-    source = None if connection in ("outbox", "watched") else workspace_file(folder, connection)
+    source = (
+        None if connection in ("outbox", "watched") else workspace_file(root if duckdb_table else folder, connection)
+    )
     files = generated_files(contract, {s: opts["schema"] for s, opts in layers.items() if "schema" in opts})
     for stage in STAGES:
         target = f"pipelines/{stage}/{name}"
@@ -193,7 +207,7 @@ def compile_plan(root, name):
                 )
         # Compare the cached contract by meaning and field order, preserving the original release bytes.
         read_files(workspace, contract)
-    return Plan(name, workspace, contract, source)
+    return Plan(name, workspace, contract, source, duckdb_table)
 
 
 def build(plan):

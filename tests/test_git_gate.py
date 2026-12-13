@@ -79,6 +79,32 @@ def product_check(root, name):
         out = self.command("./scripts/check-staged", ok=ok, cwd=cwd).stdout
         return json.JSONDecoder().raw_decode(out)[0]
 
+    def test_staged_semantic_regression(self) -> None:
+        """Reject a staged semantic failure even when the worktree has a passing fix."""
+        test = "tests/test_semantic.py"
+        self.write(
+            test,
+            "import unittest\nclass Check(unittest.TestCase):\n    def test_metric(self): self.fail('bad total')\n",
+        )
+        self.command("git", "add", test)
+        self.write(test, "import unittest\nclass Check(unittest.TestCase):\n    def test_metric(self): pass\n")
+        self.assertIn("bad total", str(self.report(ok=False)))
+        self.command("git", "add", test)
+        self.assertEqual(self.report()["diagnostics"], [])
+
+    def test_staged_bundle_regression(self) -> None:
+        """A failing staged semantic compiler test must block even a clean worktree."""
+        self.write(
+            "tests/test_semantic.py", "import unittest\nclass Test(unittest.TestCase):\n    def test_ok(self): pass\n"
+        )
+        self.write(
+            "tests/test_bundle.py",
+            "import unittest\nclass Test(unittest.TestCase):\n    def test_join(self): self.fail('duplicated revenue')\n",
+        )
+        self.command("git", "add", "tests")
+        self.write("tests/test_bundle.py", "")
+        self.assertIn("duplicated revenue", str(self.report(ok=False)))
+
     def test_readme_hook_uses_staged_map(self) -> None:
         """Keep rejecting a new source file until its purpose is also staged."""
         shutil.copy(APP / "harness/readme_maps.py", self.root / "harness/readme_maps.py")
@@ -117,6 +143,10 @@ def product_check(root, name):
         from harness.documentation_impact import update_references
 
         self.write("watermark", "port=${WATERMARK_PORT:-8000}\n")
+        self.write(
+            "tests/test_semantic.py",
+            "import unittest\nclass Check(unittest.TestCase):\n    def test_metric(self): pass\n",
+        )
         self.write("docs/setup.md", "# Setup\n")
         update_references(self.root, write=True)
         self.command("git", "add", ".")

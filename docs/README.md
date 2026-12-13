@@ -19,3 +19,4 @@ Begin with the [hands-on onboarding guide](../ONBOARDING.md). The [project refer
 | [walkthrough.md](walkthrough.md) | Trace a reading through ingestion, rejection and publication. |
 | [watermark-console.png](watermark-console.png) | Four-pane console screenshot used in the onboarding guide. |
 | [worker.md](worker.md) | Coding worker protocol, version 1. |
+| [semantic.md](semantic.md) | Publish local semantic metrics and try Ontop. |

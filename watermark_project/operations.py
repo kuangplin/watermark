@@ -20,6 +20,11 @@ from watermark_project.project import compile_plan
 
 def candidate(plan, limit):
     """Bind a fixed input to the release and bound the size before loading it."""
+    if plan.duckdb_table:
+        from adapters.duckdb_snapshot import Snapshot
+
+        reader = Snapshot(plan.source, plan.duckdb_table, plan.contract["columns"], plan.contract["key"], limit)
+        return release.capture(plan.declaration, plan.workspace, reader)
     if plan.source and plan.source.stat().st_size > limit:
         raise ValueError("Snapshot exceeds max_input_bytes")
     return release.capture(plan.declaration, plan.workspace, plan.source)
@@ -153,3 +158,20 @@ def status(root, data, name, limit):
     except (ValueError, OSError) as exc:
         state.update(changed=True, author_error=str(exc))
     return state
+
+
+def compatible_release(data, name, previous_key):
+    """Permit a changed input digest only when all verified model bytes match."""
+    key, current = active(data, name)
+    if not key:
+        raise ValueError("No active physical release")
+    if key == previous_key:
+        return key
+    with closing(sqlite3.connect((data / release.CATALOG).as_uri() + "?mode=ro", uri=True)) as db:
+        body, _ = release.package(db, name + "_raw", previous_key)
+    old = json.loads(body)
+    old.pop("input_sha256")
+    current.pop("input_sha256")
+    if old != current:
+        raise ValueError("Physical model changed. Review and redeploy semantic product")
+    return key

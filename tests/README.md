@@ -35,6 +35,7 @@ Run the [regression suite](../docs/verification.md#run-the-regression-suite) wit
 | [test_product_layout.py](test_product_layout.py) | Validate the generated layer definitions, approved bundle, and editable boundary. |
 | [test_product_runtime.py](test_product_runtime.py) | Cross-process layer handoffs, immutable batches and transactional visibility. |
 | [test_product_schedule.py](test_product_schedule.py) | Verified Airflow packages pin each downstream attempt to its original raw delivery. |
+| [test_semantic.py](test_semantic.py) | Check semantic contracts, graph integrity and publication guards before committing. |
 | [test_project.py](test_project.py) | Run the onboarding commands, rejection rule and release recovery through the CLI. |
 | [test_project_authoring.py](test_project_authoring.py) | Protect edits, generated files and retries of worker builds. |
 | [test_project_scheduler.py](test_project_scheduler.py) | Restore deployed project schedules from retained releases. |
@@ -57,3 +58,5 @@ Run the [regression suite](../docs/verification.md#run-the-regression-suite) wit
 | [test_store_returns_product.py](test_store_returns_product.py) | Exercise the real store writer and the analyst-facing SQL together. |
 | [test_viewer.py](test_viewer.py) | Check console inspection APIs against a minimal workspace and warehouse. |
 | [test_workspace_cli.py](test_workspace_cli.py) | Check lower-level workspace command behavior. |
+| [test_adoption.py](test_adoption.py) | Verify DuckDB discovery, adoption and snapshot isolation. |
+| [test_bundle.py](test_bundle.py) | Check adoption refusals, model grain, metric dependencies, R2RML and inferred lineage. |

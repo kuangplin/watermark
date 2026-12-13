@@ -15,3 +15,5 @@ Source readers, warehouse access and coding-worker integrations.
 | [pubsub.py](pubsub.py) | Read locally captured, newline-delimited Pub/Sub envelopes. |
 | [records.py](records.py) | Expose the historical adapter API for the shared input validation rules. |
 | [sqlite_snapshot.py](sqlite_snapshot.py) | Retain a logical snapshot of one ordinary local SQLite table. |
+| [ontop.py](ontop.py) | Run a bounded virtual RDF query using DuckDB JDBC. |
+| [duckdb_snapshot.py](duckdb_snapshot.py) | Profile and freeze a local DuckDB table without changing the source. |
