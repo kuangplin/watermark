@@ -1,0 +1,1054 @@
+{
+  "tables": {
+    "allocations": {
+      "rows": 8,
+      "columns": {
+        "allocation_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 8
+        },
+        "line_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 6
+        },
+        "campaign_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "weight_pct": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 4
+        }
+      },
+      "keys": [
+        "allocation_id"
+      ]
+    },
+    "assortment": {
+      "rows": 4,
+      "columns": {
+        "assignment_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "product_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "brand_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "department_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "valid_from": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "valid_to": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "assignment_id"
+      ]
+    },
+    "brands": {
+      "rows": 3,
+      "columns": {
+        "brand_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "brand_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "brand_id",
+        "brand_name"
+      ]
+    },
+    "budgets": {
+      "rows": 3,
+      "columns": {
+        "event_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "media_spend": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "event_id",
+        "media_spend"
+      ]
+    },
+    "campaigns": {
+      "rows": 4,
+      "columns": {
+        "campaign_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "promo_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "event_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "campaign_id"
+      ]
+    },
+    "carts": {
+      "rows": 5,
+      "columns": {
+        "cart_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 5
+        },
+        "visit_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 5
+        },
+        "items_added": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "cart_id",
+        "visit_id"
+      ]
+    },
+    "costs": {
+      "rows": 4,
+      "columns": {
+        "cost_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "product_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "unit_cost": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "valid_from": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "valid_to": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "cost_id",
+        "unit_cost"
+      ]
+    },
+    "customers": {
+      "rows": 3,
+      "columns": {
+        "customer_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "tier": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "customer_id",
+        "tier"
+      ]
+    },
+    "departments": {
+      "rows": 3,
+      "columns": {
+        "department_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "department_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "department_id",
+        "department_name"
+      ]
+    },
+    "events": {
+      "rows": 3,
+      "columns": {
+        "event_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "event_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "starts": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "ends": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "event_id",
+        "event_name",
+        "starts"
+      ]
+    },
+    "fiscal_days": {
+      "rows": 14,
+      "columns": {
+        "day_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 14
+        },
+        "week_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "is_closed": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 1
+        }
+      },
+      "keys": [
+        "day_id"
+      ]
+    },
+    "fulfillment": {
+      "rows": 4,
+      "columns": {
+        "receipt_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "channel": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "delivery_method": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "receipt_id"
+      ]
+    },
+    "identities": {
+      "rows": 4,
+      "columns": {
+        "visitor_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "customer_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "visitor_id"
+      ]
+    },
+    "membership": {
+      "rows": 4,
+      "columns": {
+        "membership_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "customer_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "tier_at_sale": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "valid_from": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "valid_to": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "membership_id"
+      ]
+    },
+    "movements": {
+      "rows": 4,
+      "columns": {
+        "movement_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "product_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "store_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "moved": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "quantity": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "movement_id"
+      ]
+    },
+    "payments": {
+      "rows": 5,
+      "columns": {
+        "payment_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 5
+        },
+        "receipt_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "tender": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "paid": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 5
+        }
+      },
+      "keys": [
+        "payment_id",
+        "paid"
+      ]
+    },
+    "products": {
+      "rows": 3,
+      "columns": {
+        "product_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "category": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "product_id",
+        "category"
+      ]
+    },
+    "promotions": {
+      "rows": 3,
+      "columns": {
+        "promo_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "promo_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "promo_id",
+        "promo_name"
+      ]
+    },
+    "purchases": {
+      "rows": 6,
+      "columns": {
+        "line_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 6
+        },
+        "receipt_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "product_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "campaign_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "units": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "gross": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 6
+        },
+        "discount": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "line_id",
+        "gross"
+      ]
+    },
+    "receipts": {
+      "rows": 4,
+      "columns": {
+        "receipt_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "customer_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "store_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "sold": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        }
+      },
+      "keys": [
+        "receipt_id",
+        "sold"
+      ]
+    },
+    "refunds": {
+      "rows": 3,
+      "columns": {
+        "refund_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "line_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "posted": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "amount": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "refund_id",
+        "posted",
+        "amount"
+      ]
+    },
+    "regions": {
+      "rows": 2,
+      "columns": {
+        "region_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "region_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "region_id",
+        "region_name"
+      ]
+    },
+    "return_desks": {
+      "rows": 3,
+      "columns": {
+        "refund_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "store_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "return_channel": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "refund_id"
+      ]
+    },
+    "segments": {
+      "rows": 3,
+      "columns": {
+        "customer_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "segment_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "first_order": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        }
+      },
+      "keys": [
+        "customer_id",
+        "first_order"
+      ]
+    },
+    "stock": {
+      "rows": 8,
+      "columns": {
+        "snapshot_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 8
+        },
+        "product_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 3
+        },
+        "store_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "snapshot_day": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "on_hand": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 7
+        }
+      },
+      "keys": [
+        "snapshot_id"
+      ]
+    },
+    "stores": {
+      "rows": 2,
+      "columns": {
+        "store_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "store_name": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "store_id",
+        "store_name"
+      ]
+    },
+    "territories": {
+      "rows": 2,
+      "columns": {
+        "territory_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "store_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "region_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "valid_from": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 1
+        },
+        "valid_to": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 1
+        }
+      },
+      "keys": [
+        "territory_id",
+        "store_id",
+        "region_id"
+      ]
+    },
+    "visits": {
+      "rows": 7,
+      "columns": {
+        "visit_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 7
+        },
+        "visitor_id": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 4
+        },
+        "visited": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 7
+        },
+        "device": {
+          "type": "VARCHAR",
+          "nulls": 0,
+          "distinct": 2
+        },
+        "converted": {
+          "type": "BIGINT",
+          "nulls": 0,
+          "distinct": 2
+        }
+      },
+      "keys": [
+        "visit_id",
+        "visited"
+      ]
+    }
+  },
+  "views": {
+    "marketing_dashboard": {
+      "sql": "CREATE VIEW marketing_dashboard AS SELECT r.sold, p.line_id, p.gross, p.discount, COALESCE(f.amount, 0) AS refund, ((p.gross - p.discount) - COALESCE(f.amount, 0)) AS reported FROM purchases AS p INNER JOIN receipts AS r USING (receipt_id) LEFT JOIN refunds AS f USING (line_id);",
+      "sources": [
+        "purchases",
+        "receipts",
+        "refunds"
+      ],
+      "aggregates": []
+    },
+    "merchandising_dashboard": {
+      "sql": "CREATE VIEW merchandising_dashboard AS SELECT sold, line_id, gross, discount, refund, (gross - discount) AS reported FROM sales_dashboard;",
+      "sources": [
+        "sales_dashboard"
+      ],
+      "aggregates": []
+    },
+    "sales_dashboard": {
+      "sql": "CREATE VIEW sales_dashboard AS SELECT r.sold, p.line_id, p.gross, p.discount, 0 AS refund, p.gross AS reported FROM purchases AS p INNER JOIN receipts AS r USING (receipt_id);",
+      "sources": [
+        "purchases",
+        "receipts"
+      ],
+      "aggregates": []
+    }
+  },
+  "proposals": [
+    {
+      "source": "allocations",
+      "field": "line_id",
+      "target": "purchases",
+      "unmatched": 0
+    },
+    {
+      "source": "allocations",
+      "field": "campaign_id",
+      "target": "campaigns",
+      "unmatched": 0
+    },
+    {
+      "source": "assortment",
+      "field": "product_id",
+      "target": "products",
+      "unmatched": 0
+    },
+    {
+      "source": "assortment",
+      "field": "brand_id",
+      "target": "brands",
+      "unmatched": 0
+    },
+    {
+      "source": "assortment",
+      "field": "department_id",
+      "target": "departments",
+      "unmatched": 0
+    },
+    {
+      "source": "budgets",
+      "field": "event_id",
+      "target": "events",
+      "unmatched": 0
+    },
+    {
+      "source": "campaigns",
+      "field": "promo_id",
+      "target": "promotions",
+      "unmatched": 0
+    },
+    {
+      "source": "campaigns",
+      "field": "event_id",
+      "target": "budgets",
+      "unmatched": 0
+    },
+    {
+      "source": "campaigns",
+      "field": "event_id",
+      "target": "events",
+      "unmatched": 0
+    },
+    {
+      "source": "carts",
+      "field": "visit_id",
+      "target": "visits",
+      "unmatched": 0
+    },
+    {
+      "source": "costs",
+      "field": "product_id",
+      "target": "products",
+      "unmatched": 0
+    },
+    {
+      "source": "customers",
+      "field": "customer_id",
+      "target": "segments",
+      "unmatched": 0
+    },
+    {
+      "source": "events",
+      "field": "event_id",
+      "target": "budgets",
+      "unmatched": 0
+    },
+    {
+      "source": "fulfillment",
+      "field": "receipt_id",
+      "target": "receipts",
+      "unmatched": 0
+    },
+    {
+      "source": "identities",
+      "field": "customer_id",
+      "target": "customers",
+      "unmatched": 0
+    },
+    {
+      "source": "identities",
+      "field": "customer_id",
+      "target": "segments",
+      "unmatched": 0
+    },
+    {
+      "source": "membership",
+      "field": "customer_id",
+      "target": "customers",
+      "unmatched": 0
+    },
+    {
+      "source": "membership",
+      "field": "customer_id",
+      "target": "segments",
+      "unmatched": 0
+    },
+    {
+      "source": "movements",
+      "field": "product_id",
+      "target": "products",
+      "unmatched": 0
+    },
+    {
+      "source": "movements",
+      "field": "store_id",
+      "target": "stores",
+      "unmatched": 0
+    },
+    {
+      "source": "movements",
+      "field": "store_id",
+      "target": "territories",
+      "unmatched": 0
+    },
+    {
+      "source": "payments",
+      "field": "receipt_id",
+      "target": "fulfillment",
+      "unmatched": 0
+    },
+    {
+      "source": "payments",
+      "field": "receipt_id",
+      "target": "receipts",
+      "unmatched": 0
+    },
+    {
+      "source": "purchases",
+      "field": "receipt_id",
+      "target": "fulfillment",
+      "unmatched": 0
+    },
+    {
+      "source": "purchases",
+      "field": "receipt_id",
+      "target": "receipts",
+      "unmatched": 0
+    },
+    {
+      "source": "purchases",
+      "field": "product_id",
+      "target": "products",
+      "unmatched": 0
+    },
+    {
+      "source": "purchases",
+      "field": "campaign_id",
+      "target": "campaigns",
+      "unmatched": 0
+    },
+    {
+      "source": "receipts",
+      "field": "receipt_id",
+      "target": "fulfillment",
+      "unmatched": 0
+    },
+    {
+      "source": "receipts",
+      "field": "customer_id",
+      "target": "customers",
+      "unmatched": 0
+    },
+    {
+      "source": "receipts",
+      "field": "customer_id",
+      "target": "segments",
+      "unmatched": 0
+    },
+    {
+      "source": "receipts",
+      "field": "store_id",
+      "target": "stores",
+      "unmatched": 0
+    },
+    {
+      "source": "receipts",
+      "field": "store_id",
+      "target": "territories",
+      "unmatched": 0
+    },
+    {
+      "source": "refunds",
+      "field": "refund_id",
+      "target": "return_desks",
+      "unmatched": 0
+    },
+    {
+      "source": "refunds",
+      "field": "line_id",
+      "target": "purchases",
+      "unmatched": 0
+    },
+    {
+      "source": "regions",
+      "field": "region_id",
+      "target": "territories",
+      "unmatched": 0
+    },
+    {
+      "source": "return_desks",
+      "field": "refund_id",
+      "target": "refunds",
+      "unmatched": 0
+    },
+    {
+      "source": "return_desks",
+      "field": "store_id",
+      "target": "stores",
+      "unmatched": 0
+    },
+    {
+      "source": "return_desks",
+      "field": "store_id",
+      "target": "territories",
+      "unmatched": 0
+    },
+    {
+      "source": "segments",
+      "field": "customer_id",
+      "target": "customers",
+      "unmatched": 0
+    },
+    {
+      "source": "stock",
+      "field": "product_id",
+      "target": "products",
+      "unmatched": 0
+    },
+    {
+      "source": "stock",
+      "field": "store_id",
+      "target": "stores",
+      "unmatched": 0
+    },
+    {
+      "source": "stock",
+      "field": "store_id",
+      "target": "territories",
+      "unmatched": 0
+    },
+    {
+      "source": "stores",
+      "field": "store_id",
+      "target": "territories",
+      "unmatched": 0
+    },
+    {
+      "source": "territories",
+      "field": "store_id",
+      "target": "stores",
+      "unmatched": 0
+    },
+    {
+      "source": "territories",
+      "field": "region_id",
+      "target": "regions",
+      "unmatched": 0
+    },
+    {
+      "source": "visits",
+      "field": "visit_id",
+      "target": "carts",
+      "unmatched": 2
+    },
+    {
+      "source": "visits",
+      "field": "visitor_id",
+      "target": "identities",
+      "unmatched": 0
+    }
+  ]
+}

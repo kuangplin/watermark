@@ -1,0 +1,10 @@
+source: fact_sales
+grain: line_id
+filter: "status = 'COMPLETED'"
+dimensions: [category, channel, region, shipping, weekday]
+metrics:
+  NetSales: sum(gross) - sum(discount) - sum(refunded)
+  GrossSales: sum(gross)
+  Discounts: sum(discount)
+  Returns: sum(refunded)
+  Lines: count(*)

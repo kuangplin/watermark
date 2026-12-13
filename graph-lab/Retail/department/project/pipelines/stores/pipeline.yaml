@@ -1,0 +1,38 @@
+version: 2
+id: stores
+intent: Keep distinct immutable stores by store_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  store_id: VARCHAR
+  store_name: VARCHAR
+key:
+- store_id
+output:
+  columns:
+    store_id: VARCHAR
+    store_name: VARCHAR
+  key:
+  - store_id
+  column_metadata:
+    store_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic store_id
+    store_name:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic store_name
+input: input.csv
+stages: {}
+governance:
+  owner: stores-data
+  criticality: P3
+column_metadata:
+  store_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic store_id
+  store_name:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic store_name

@@ -23,7 +23,10 @@ def type_check(root: Path, paths: Iterable[Path]) -> list[dict[str, str]]:
     sources = sorted(
         str(path)
         for path in paths
-        if path.suffix == ".py" and (root / path).is_file() and not (root / path).is_symlink()
+        if not path.is_relative_to("graph-lab")
+        and path.suffix == ".py"
+        and (root / path).is_file()
+        and not (root / path).is_symlink()
     )
     if not sources:
         return []
@@ -52,7 +55,9 @@ def check_files(root, paths, *, write=False, tool_root=None):
     files = [
         p
         for p in paths
-        if not (root / p).is_symlink()
+        # Graph Lab has a separate Python environment and signed SQL fixtures.
+        if not p.is_relative_to("graph-lab")
+        and not (root / p).is_symlink()
         and (root / p).is_file()
         and root.resolve() in (root / p).resolve().parents
         and not (

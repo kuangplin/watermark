@@ -1,0 +1,11 @@
+@prefix wm: <https://watermark.example/> .
+
+<https://watermark.example/returns_analytics/returned_units> a wm:Metric ;
+    wm:aggregation "sum" ;
+    wm:column "total_units" ;
+    wm:dimension "product",
+        "store" ;
+    wm:owner "retail-operations" ;
+    wm:source <https://watermark.example/product/store_returns> ;
+    wm:time "current_snapshot" ;
+    wm:unit "units" .

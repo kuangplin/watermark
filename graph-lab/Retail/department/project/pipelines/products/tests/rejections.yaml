@@ -1,0 +1,7 @@
+- name: invalid
+  baseline: repeat
+  delivery:
+  - - INVALID
+    - Shoes
+  stage: trusted
+  check: invalid_key

@@ -1,0 +1,9 @@
+- name: negative units
+  baseline: repeat
+  delivery:
+  - - e
+    - East
+    - cup
+    - -1
+  stage: trusted
+  check: negative_quantity

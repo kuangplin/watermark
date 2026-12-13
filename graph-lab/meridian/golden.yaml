@@ -1,0 +1,83 @@
+# Hand-specified expectations. Each metric has at least one independently supplied example.
+# Ratios use fractions so a display percentage can round without changing the test.
+totals:
+  gross sales: 810
+  discounts: 80
+  refunds: 65
+  net sales: 665
+  orders: 4
+  units: 8
+  customers: 3
+  new customers: 2
+  average order value: 166.25
+  units per order: 2
+  unit price: 101.25
+  cost of goods: 364
+  gross profit: 301
+  gross margin: 0.4526315789473684
+  discount rate: 0.09876543209876543
+  refund rate: 0.08024691358024691
+  attributed sales: 665
+  attributed discounts: 80
+  promoted orders: 4
+  media spend: 85
+  event sales: 665
+  return on ad spend: 7.823529411764706
+  refund count: 3
+  credit amount: 65
+  delayed refunds: 3
+  charges: 730
+  posted refunds: 65
+  posted sales: 665
+  sessions: 7
+  visitors: 3
+  conversions: 2
+  conversion rate: 0.2857142857142857
+  carts: 5
+  cart rate: 0.7142857142857143
+  stock on hand: 28
+  stockouts: 1
+  net movement: 1
+  paid amount: 730
+  payment count: 5
+
+queries:
+  Net revenue by week: [[W1, 360], [W2, 305]]
+  Realized sales by category: [[Beauty, 185], [Home, 240], [Shoes, 240]]
+  Net sales by tier: [[Gold, 100], [Guest, 205], [Silver, 360]]
+  Net sales by region: [[Northeast, 310], [West, 355]]
+  Net sales by department: [[Cosmetics, 185], [Fashion, 390], [Living, 90]]
+  Posted sales by fiscal week: [[W1, 400], [W2, 265]]
+  Refunds by week: [[W1, 40], [W2, 25]]
+  Posted refunds by week: [[W1, 0], [W2, 65]]
+  Net sales by event last week: [[Friends and Family, 212.5], [Winter Edit, 92.5]]
+  Which promotional events generated the highest net sales among loyalty customers last week?: [[Friends and Family, 65], [Winter Edit, 35]]
+  Why did online net sales decline last week?: [[W1, 210], [W2, 100]]
+  AOV by week: [[W1, 180], [W2, 152.5]]
+  How many customers last week?: [[2]]
+  How many new customers previous week?: [[1]]
+  Orders by category: [[Beauty, 2], [Home, 2], [Shoes, 2]]
+  Conversion rate by device: [[Desktop, 0.3333333333333333], [Phone, 0.25]]
+  Conversion rate last week: [[0.25]]
+  Closing stock by category: [[Beauty, 4], [Home, 8], [Shoes, 16]]
+  Net sales online last week: [[100]]
+  Net sales in store last week: [[205]]
+  Paid amount by tender: [[Card, 530], [Cash, 150], [Gift card, 50]]
+  Credit amount by return channel: [[Mail, 15], [Store, 50]]
+  Stockouts by store: [[Herald Square, 0], [Union Square, 1]]
+
+refusals:
+  Revenue recently: Ambiguous
+  How much revenue lately?: Ambiguous
+  Sales last week: Ambiguous
+  Net sales online in store: Ambiguous
+  Profitability by individual customer: Unsupported
+  Show customer email: Unsupported
+  Stock on hand by week: Unsupported
+  Net sales by device: Unsupported
+  Net sales in France: Unsupported
+  Net sales this week: Unsupported
+  Gross sales last year: Unsupported
+  Conversion rate by store: Unsupported
+  What caused the decline?: Unsupported
+  Average household income: Unsupported

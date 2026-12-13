@@ -1,0 +1,27 @@
+@prefix : <https://lab.example/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+:Customer a owl:Class .
+:Order a owl:Class .
+:OnlineOrder rdfs:subClassOf :Order ; owl:disjointWith :StoreOrder .
+:places owl:inverseOf :placedBy .
+:customer101 :places :order5001 .
+:order5001 a :OnlineOrder .
+:NetSales a :Metric ; :alias "net sales", "net revenue" ; :formula :NetSales ;
+    :component :GrossSales, :Discounts, :Returns .
+:GrossSales a :Metric ; :alias "gross sales", "gross revenue" ; :formula :GrossSales .
+:Discounts a :Metric ; :alias "discounts" ; :formula :Discounts .
+:Returns a :Metric ; :alias "returns", "refunds" ; :formula :Returns .
+:Lines a :Metric ; :alias "line count", "sales lines" ; :formula :Lines .
+:SalesModel :owner :Finance ; :version 1 ; :status "certified" ;
+    :dimension :category, :channel, :region, :shipping, :weekday ;
+    prov:wasDerivedFrom :fact_sales .
+:fact_sales :owner :RetailEngineering ; :grain :line_id ; :joins :calendar ;
+    :key :fiscal_date ; :cardinality "many-to-one" .
+:NetSales :model :SalesModel .
+:GrossSales :model :SalesModel .
+:Discounts :model :SalesModel .
+:Returns :model :SalesModel .
+:Lines :model :SalesModel .

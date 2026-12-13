@@ -1,0 +1,20 @@
+- name: repeat
+  deliveries:
+  - - - P1
+      - Shoes
+    - - P2
+      - Beauty
+  - - - P1
+      - Shoes
+  expected:
+  - - P1
+    - Shoes
+  - - P2
+    - Beauty
+- name: single
+  deliveries:
+  - - - P2
+      - Beauty
+  expected:
+  - - P2
+    - Beauty

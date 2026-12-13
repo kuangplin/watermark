@@ -1,0 +1,27 @@
+name: Graph Lab validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: graph-lab
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-dev.txt
+          npm ci --ignore-scripts
+      - name: Verify the lab resolves the parent Watermark CLI
+        run: |
+          .venv/bin/python -c 'from pathlib import Path; from meridian.build import framework; assert framework() == Path.cwd().parent / "watermark"'
+      - name: Run the same checks as the local hook
+        run: bash Retail/department/check.sh fast

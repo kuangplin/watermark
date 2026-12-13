@@ -1,0 +1,6 @@
+@prefix : <https://lab.example/> .
+@prefix rr: <http://www.w3.org/ns/r2rml#> .
+:Customers a rr:TriplesMap ;
+  rr:logicalTable [ rr:tableName "customers" ] ;
+  rr:subjectMap [ rr:template "https://lab.example/customer{customer_id}" ; rr:class :Customer ] ;
+  rr:predicateObjectMap [ rr:predicate :name ; rr:objectMap [ rr:column "full_name" ] ] .

@@ -1,0 +1,89 @@
+# Names are part of the public contract. Relations use refined_NAME or a preceding model_NAME.
+version: 1
+models:
+  sales:
+    key: line_id
+    anchor: purchases
+    sources: [purchases, receipts, refunds, fiscal_days, products, stores, fulfillment, segments, membership, costs, territories, regions, assortment, departments, brands]
+    dimensions: [week_id, channel, category, audience, tier_at_sale, department_name, brand_name, region_name, store_name, delivery_method, segment_name, sold, line_id]
+  attribution:
+    key: allocation_id
+    anchor: allocations
+    sources: [allocations, sales, campaigns, events, promotions]
+    dimensions: [event_name, promo_name, week_id, audience, channel, category, tier_at_sale, line_id]
+  spend:
+    key: event_id
+    anchor: budgets
+    sources: [budgets, attribution]
+    dimensions: [event_name]
+  returns:
+    key: refund_id
+    anchor: refunds
+    sources: [refunds, sales, fiscal_days, return_desks, stores]
+    dimensions: [week_id, posted, channel, return_channel, store_name, category]
+  posting:
+    key: day_id
+    anchor: fiscal_days
+    sources: [sales, refunds, fiscal_days]
+    dimensions: [week_id, day_id]
+  web:
+    key: visit_id
+    anchor: visits
+    sources: [visits, identities, fiscal_days, carts]
+    dimensions: [week_id, device, visited]
+  balance:
+    key: snapshot_id
+    anchor: stock
+    latest: snapshot_day
+    sources: [stock, products, stores]
+    dimensions: [snapshot_day, category, store_name]
+  flow:
+    key: movement_id
+    anchor: movements
+    sources: [movements, products, stores, fiscal_days]
+    dimensions: [week_id, category, store_name]
+  tenders:
+    key: payment_id
+    anchor: payments
+    sources: [payments, receipts, fiscal_days, fulfillment]
+    dimensions: [week_id, channel, tender]
+metrics:
+  gross_sales: {model: sales, owner: finance, unit: USD, sum: gross, description: Ticket value before discounts and refunds}
+  discounts: {model: sales, owner: finance, unit: USD, sum: discount, description: Reductions already included in payment amounts}
+  refunds: {model: sales, owner: finance, unit: USD, sum: credit, description: All observed credits assigned to the original sale date}
+  net_sales: {model: sales, owner: finance, unit: USD, difference: [gross_sales, discounts, refunds], description: Revenue after discounts and refunds by original sale date, aliases: [net revenue, realized sales]}
+  orders: {model: sales, owner: sales, unit: orders, distinct: receipt_id, description: Different receipts containing a selected line}
+  units: {model: sales, owner: sales, unit: units, sum: units, description: Units sold before refunds}
+  customers: {model: sales, owner: loyalty, unit: people, distinct: customer_id, description: Different known shoppers including guests}
+  new_customers: {model: sales, owner: loyalty, unit: people, distinct: new_buyer, description: Shoppers whose first purchase day is in the selection}
+  average_order_value: {model: sales, owner: sales, unit: USD, ratio: [net_sales, orders], description: Net sales per distinct qualifying receipt, aliases: [aov]}
+  units_per_order: {model: sales, owner: sales, unit: units, ratio: [units, orders], description: Sold units per distinct receipt}
+  unit_price: {model: sales, owner: sales, unit: USD, ratio: [gross_sales, units], description: Average ticket value per unit before deductions}
+  cost_of_goods: {model: sales, owner: finance, unit: USD, sum: cost_of_goods, description: Sale date cost for all sold units without a recovery credit}
+  gross_profit: {model: sales, owner: finance, unit: USD, difference: [net_sales, cost_of_goods], description: Net sales less unrecovered merchandise cost}
+  gross_margin: {model: sales, owner: finance, unit: percent, ratio: [gross_profit, net_sales], description: Gross profit as a fraction of net sales}
+  discount_rate: {model: sales, owner: finance, unit: percent, ratio: [discounts, gross_sales], description: Discounts divided by ticket value}
+  refund_rate: {model: sales, owner: finance, unit: percent, ratio: [refunds, gross_sales], description: Credit dollars divided by ticket value}
+  attributed_sales: {model: attribution, owner: marketing, unit: USD, sum: allocated, description: Net sales shared by allocation weights, aliases: [promotional net sales, event revenue]}
+  attributed_discounts: {model: attribution, owner: marketing, unit: USD, sum: offer_discount, description: Discounts shared by allocation weights}
+  promoted_orders: {model: attribution, owner: marketing, unit: orders, distinct: receipt_id, description: Distinct orders touching a selected event}
+  media_spend: {model: spend, owner: marketing, unit: USD, sum: media_spend, description: Budgeted media expense per event}
+  event_sales: {model: spend, owner: marketing, unit: USD, sum: response, description: Allocated sales at whole event grain}
+  return_on_ad_spend: {model: spend, owner: marketing, unit: multiple, ratio: [event_sales, media_spend], description: Attributed sales divided by event spend without a causal claim, aliases: [roas]}
+  refund_count: {model: returns, owner: operations, unit: refunds, distinct: refund_id, description: Individual credits by posting date}
+  credit_amount: {model: returns, owner: operations, unit: USD, sum: amount, description: Credits settled by the selected return desk}
+  delayed_refunds: {model: returns, owner: operations, unit: refunds, sum: after_sale, description: Credits posted after the sale day}
+  charges: {model: posting, owner: finance, unit: USD, sum: charged, description: Daily posted charges before credits}
+  posted_refunds: {model: posting, owner: finance, unit: USD, sum: refunded, description: Credits on the day Finance processed them}
+  posted_sales: {model: posting, owner: finance, unit: USD, difference: [charges, posted_refunds], description: Candidate reporting policy using posting days for credits}
+  sessions: {model: web, owner: digital, unit: visits, distinct: visit_id, description: Browsing visits including visits without a cart}
+  visitors: {model: web, owner: digital, unit: people, distinct: customer_id, description: Distinct shoppers after matching devices to customers}
+  conversions: {model: web, owner: digital, unit: visits, sum: converted, description: Sessions marked converted}
+  conversion_rate: {model: web, owner: digital, unit: percent, ratio: [conversions, sessions], description: Converted sessions divided by all sessions}
+  carts: {model: web, owner: digital, unit: visits, sum: has_cart, description: Sessions containing at least one added item}
+  cart_rate: {model: web, owner: digital, unit: percent, ratio: [carts, sessions], description: Share of sessions with a cart}
+  stock_on_hand: {model: balance, owner: inventory, unit: units, sum: on_hand, description: Units at the latest common close, aliases: [closing stock]}
+  stockouts: {model: balance, owner: inventory, unit: locations, sum: empty_location, description: Empty product and store pairs at close}
+  net_movement: {model: flow, owner: inventory, unit: units, sum: quantity, description: Signed stock movement since the first close}
+  paid_amount: {model: tenders, owner: finance, unit: USD, sum: paid, description: Amount captured before refunds including split tender}
+  payment_count: {model: tenders, owner: finance, unit: payments, distinct: payment_id, description: Tender records including split payments}

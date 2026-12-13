@@ -11,6 +11,6 @@ export COVERAGE_FILE="$PWD/.coverage"
 "$python" -m coverage combine
 
 # Include files that were never imported, including the Airflow entry points.
-git ls-files -z --cached --others --exclude-standard -- '*.py' ':!tests' ':!demo' |
+git ls-files -z --cached --others --exclude-standard -- '*.py' ':!tests' ':!demo' ':!graph-lab' |
     xargs -0 "$python" -m coverage report --fail-under=88
 "$python" -m coverage report --fail-under=95 watermark_project/*.py

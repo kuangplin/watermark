@@ -1,0 +1,384 @@
+.studio {
+  --blue: #0062e9;
+  --edge: #c6d1e3;
+  height: 100dvh;
+  background: white;
+  color: #07183d;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.studio button {
+  justify-content: center;
+  border-radius: 7px;
+  padding: 7px;
+  color: inherit;
+  background: transparent;
+}
+.studio button:hover,
+.studio button.on {
+  background: #dbf8f7;
+  color: #045d86;
+}
+.topbar,
+.ask,
+.player,
+.insHead,
+.contract > div,
+.switch,
+.work {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.topbar {
+  padding: 6px 22px;
+  font-size: 22px;
+  font-weight: 750;
+  height: 52px;
+}
+.popup,
+.inspect,
+.tools,
+.zoom,
+.mini,
+.player,
+.ask,
+.editor,
+.contract,
+.detail {
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  background: white;
+  box-shadow: 0 2px 6px #17396a0c;
+}
+.popup {
+  position: absolute;
+  z-index: 5;
+  right: 16px;
+  top: 48px;
+  padding: 14px;
+  max-width: 92vw;
+  max-height: 75vh;
+  overflow: auto;
+}
+.popup button {
+  margin-top: 5px;
+  text-align: left;
+}
+.work {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  gap: 8px;
+  padding-right: 10px;
+}
+.left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #f8faff;
+}
+.ask {
+  margin: 6px 10px;
+  padding: 6px;
+  gap: 9px;
+}
+.ask input {
+  font-size: clamp(14px, 1.28vw, 21px);
+  font-weight: 500;
+}
+.ask button:first-child {
+  color: #6325df;
+}
+.studio .runBtn,
+.player button:first-child {
+  background: var(--blue);
+  color: white;
+  font-weight: 600;
+  padding: 9px 20px;
+  gap: 8px;
+}
+.studio .runBtn:hover,
+.player button:first-child:hover {
+  background: #004fbd;
+  color: white;
+}
+.ask .summary,
+.player select {
+  border: 1px solid #b2c2d9;
+  background: #f6f9fe;
+  padding: 7px 13px;
+  font-weight: 600;
+}
+.canvas {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.dots {
+  background: radial-gradient(#b9cff3 0.8px, transparent 1px) 0 0/18px 18px;
+}
+.canvas > svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  fill: #061942;
+  font-weight: 650;
+}
+.block {
+  filter: drop-shadow(0 4px 3px #1c468218);
+}
+.canvas g[role]:hover .block {
+  stroke: #005fe8;
+  stroke-width: 3;
+}
+.tools,
+.zoom,
+.studio .mini {
+  position: absolute;
+  padding: 4px;
+  background: white;
+}
+.tools {
+  left: 9px;
+  top: 12px;
+}
+.zoom {
+  right: 8px;
+  bottom: 12px;
+}
+.zoom button,
+.tools button {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+}
+.studio .mini {
+  width: 15%;
+  right: 72px;
+  bottom: 12px;
+}
+.mini svg {
+  width: 100%;
+}
+.inspect {
+  width: clamp(340px, 27vw, 490px);
+  padding: 14px;
+  overflow: auto;
+}
+.insHead {
+  font-size: 21px;
+  font-weight: 700;
+  align-items: flex-start;
+}
+.insHead > svg {
+  color: #009686;
+}
+.insHead button {
+  margin-left: auto;
+}
+.insHead span {
+  display: block;
+  font-size: 14px;
+  font-weight: 450;
+  margin-top: 4px;
+}
+.switch {
+  border-bottom: 1px solid var(--edge);
+  margin: 10px 0 14px;
+}
+.switch button {
+  padding: 12px;
+  border-radius: 0;
+}
+.switch .chosen {
+  border-bottom: 3px solid var(--blue);
+  color: var(--blue);
+  font-weight: 700;
+}
+.editor {
+  position: relative;
+  background: #f8faff;
+  padding: 32px 10px 13px;
+  font:
+    clamp(11px, 0.87vw, 16px)/1.75 ui-monospace,
+    monospace;
+  letter-spacing: -0.04em;
+  overflow: auto;
+  white-space: pre;
+}
+.editor button {
+  position: absolute;
+  right: 5px;
+  top: 0;
+}
+.editor div > span:first-child {
+  display: inline-block;
+  width: 24px;
+  color: #5c6a88;
+}
+.inspect .runBtn {
+  margin: 10px 0 16px auto;
+}
+.contract {
+  padding: 5px 12px;
+}
+.contract > div {
+  padding: 8px 0;
+  font-size: 14px;
+}
+.contract > div:first-child {
+  font-weight: 700;
+  font-size: 16px;
+}
+.contract > div + div {
+  border-top: 1px solid var(--edge);
+}
+.contract span {
+  width: 30%;
+  flex: none;
+}
+.contract code {
+  display: block;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: #006953;
+  line-height: 1.4;
+  font-size: 13px;
+}
+.player {
+  padding: 8px 14px;
+  margin: 8px 10px 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.player input {
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.player button:first-child {
+  border-radius: 22px;
+  padding: 6px 16px;
+}
+.player select {
+  border-radius: 7px;
+}
+.detail,
+.empty {
+  padding: 14px;
+  line-height: 1.6;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.detail button,
+.empty button,
+.inspect > button:not(.runBtn) {
+  color: var(--blue);
+}
+.empty {
+  margin: auto;
+}
+@media (max-width: 1150px) {
+  .ask .summary {
+    display: none;
+  }
+  .studio .mini {
+    width: 12%;
+  }
+}
+@media (max-width: 940px) {
+  .studio {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .work {
+    flex-direction: column;
+    padding: 0 8px;
+  }
+  .inspect {
+    width: 100%;
+    overflow: visible;
+  }
+  .canvas {
+    min-height: 65vw;
+  }
+  .player {
+    position: sticky;
+    bottom: 4px;
+    gap: 6px;
+    padding: 6px;
+  }
+  .player select {
+    padding: 4px;
+  }
+  .tools,
+  .zoom {
+    display: flex;
+    top: auto;
+    bottom: 3px;
+  }
+  .mini {
+    display: none;
+  }
+  .canvas > svg {
+    height: calc(100% - 44px);
+  }
+  .ask {
+    margin: 4px;
+  }
+  .studio .runBtn {
+    padding: 8px 12px;
+  }
+  .topbar {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+  .editor {
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .canvas {
+    min-height: 80vw;
+  }
+  .canvas > svg {
+    width: 150%;
+    left: -25%;
+  }
+  .canvas {
+    overflow: hidden;
+  }
+  .player {
+    font-size: 12px;
+  }
+  .player button:first-child {
+    padding: 6px;
+  }
+  .player button:last-child {
+    display: none;
+  }
+  .studio .ask {
+    flex-wrap: nowrap;
+  }
+  .ask input {
+    font-size: 14px;
+  }
+  .inspect {
+    padding: 10px;
+  }
+  .studio .tools button,
+  .studio .zoom button {
+    padding: 4px;
+  }
+}
+.player select{position:static;opacity:1;width:auto}
+@media(min-width:941px) and (max-height:800px){
+.inspect{padding:10px 13px}.insHead{font-size:18px}.switch{margin:4px 0 8px}.switch button{padding:8px}.editor{line-height:1.45;padding:23px 8px 7px}.inspect .runBtn{margin:6px 0 8px auto;padding:6px 16px}.contract>div{padding:5px 0;font-size:13px}.contract code{font-size:12px;line-height:1.2}
+}
+@media(max-width:600px){.canvas>svg{width:100%;left:0}.studio .ask .runBtn{width:auto}}
+.canvas:has(g[aria-label="Mon"]) .mini{display:none}

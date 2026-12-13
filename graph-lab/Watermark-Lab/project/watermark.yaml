@@ -1,0 +1,3 @@
+version: 1
+warehouse: duckdb
+max_input_bytes: 67108864

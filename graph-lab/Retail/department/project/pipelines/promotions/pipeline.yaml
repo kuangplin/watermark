@@ -1,0 +1,38 @@
+version: 2
+id: promotions
+intent: Keep distinct immutable promotions by promo_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  promo_id: VARCHAR
+  promo_name: VARCHAR
+key:
+- promo_id
+output:
+  columns:
+    promo_id: VARCHAR
+    promo_name: VARCHAR
+  key:
+  - promo_id
+  column_metadata:
+    promo_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic promo_id
+    promo_name:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic promo_name
+input: input.csv
+stages: {}
+governance:
+  owner: promotions-data
+  criticality: P3
+column_metadata:
+  promo_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic promo_id
+  promo_name:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic promo_name

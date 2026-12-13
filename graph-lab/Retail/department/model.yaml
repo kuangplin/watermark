@@ -1,0 +1,31 @@
+owner: retail-finance
+as_of: '2026-12-06'
+week_start: '2026-11-23'
+entities:
+  purchases: SaleLine
+  receipts: Transaction
+  customers: Customer
+  products: Product
+  stores: Store
+  campaigns: PromotionalEvent
+  promotions: Promotion
+  events: Event
+  refunds: Refund
+dimensions:
+  Store: stores.store_name
+  Department: products.category
+  Tier: customers.tier
+  Event: events.event_name
+  Promotion: promotions.promo_name
+  Campaign: campaigns.campaign_id
+  Week: receipts.sold
+metrics:
+  Gross sales: [sum, gross, USD]
+  Discounts: [sum, discount, USD]
+  Returns: [sum, refunded, USD]
+  Net sales: [subtract, 'Gross sales,Discounts,Returns', USD]
+  Units sold: [sum, units, units]
+  Transactions: [distinct, receipt_id, orders]
+  Shoppers: [distinct, customer_id, people]
+  Average order value: [ratio, 'Net sales,Transactions', USD]
+  Refund rate: [ratio, 'Returns,Gross sales', fraction]

@@ -1,0 +1,52 @@
+version: 2
+id: sales
+intent: Sum immutable sold_units facts once per event_id and group by store and product.
+  Reject negative quantities.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  event_id: VARCHAR
+  store: VARCHAR
+  product: VARCHAR
+  quantity: BIGINT
+key:
+- event_id
+output:
+  columns:
+    store: VARCHAR
+    product: VARCHAR
+    total_units: BIGINT
+  key:
+  - store
+  - product
+  column_metadata:
+    store:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic retail store
+    product:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic retail product
+    total_units:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic retail total_units
+input: input.csv
+stages: {}
+governance:
+  owner: sales-data
+  criticality: P3
+column_metadata:
+  event_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic retail event_id
+  store:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic retail store
+  product:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic retail product
+  quantity:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic retail quantity

@@ -1,0 +1,54 @@
+version: 2
+id: receipts
+intent: Keep distinct immutable receipts by receipt_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  receipt_id: VARCHAR
+  customer_id: VARCHAR
+  store_id: VARCHAR
+  sold: VARCHAR
+key:
+- receipt_id
+output:
+  columns:
+    receipt_id: VARCHAR
+    customer_id: VARCHAR
+    store_id: VARCHAR
+    sold: VARCHAR
+  key:
+  - receipt_id
+  column_metadata:
+    receipt_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic receipt_id
+    customer_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic customer_id
+    store_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic store_id
+    sold:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic sold
+input: input.csv
+stages: {}
+governance:
+  owner: receipts-data
+  criticality: P3
+column_metadata:
+  receipt_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic receipt_id
+  customer_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic customer_id
+  store_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic store_id
+  sold:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic sold

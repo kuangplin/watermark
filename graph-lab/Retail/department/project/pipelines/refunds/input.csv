@@ -1,0 +1,4 @@
+refund_id,line_id,posted,amount
+R1,L1,2026-12-02,40
+R2,L5,2026-12-05,10
+R3,L5,2026-12-06,15

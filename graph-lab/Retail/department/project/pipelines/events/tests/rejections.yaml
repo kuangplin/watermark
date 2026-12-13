@@ -1,0 +1,9 @@
+- name: invalid
+  baseline: repeat
+  delivery:
+  - - INVALID
+    - Holiday Preview
+    - '2026-11-23'
+    - '2026-11-29'
+  stage: trusted
+  check: invalid_key

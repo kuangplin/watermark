@@ -1,0 +1,8 @@
+- name: invalid
+  baseline: repeat
+  delivery:
+  - - INVALID
+    - A
+    - E1
+  stage: trusted
+  check: invalid_key

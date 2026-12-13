@@ -1,0 +1,9 @@
+[report]
+precision = 2
+fail_under = 95
+
+[run]
+branch = true
+patch = subprocess
+source = .
+omit = test*.py,project/*

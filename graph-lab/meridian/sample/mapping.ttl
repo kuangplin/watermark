@@ -1,0 +1,248 @@
+@prefix rr: <http://www.w3.org/ns/r2rml#> .
+@prefix ex: <https://watermark.example/meridian/> .
+
+ex:map_customers a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_customers" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Customer/{customer_id}" ; rr:class ex:Customer ] ;
+    rr:predicateObjectMap [ rr:predicate ex:customers_customer_id ; rr:objectMap [ rr:column "customer_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:customers_tier ; rr:objectMap [ rr:column "tier" ] ] .
+
+ex:map_products a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_products" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Product/{product_id}" ; rr:class ex:Product ] ;
+    rr:predicateObjectMap [ rr:predicate ex:products_product_id ; rr:objectMap [ rr:column "product_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:products_category ; rr:objectMap [ rr:column "category" ] ] .
+
+ex:map_stores a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_stores" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Store/{store_id}" ; rr:class ex:Store ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stores_store_id ; rr:objectMap [ rr:column "store_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stores_store_name ; rr:objectMap [ rr:column "store_name" ] ] .
+
+ex:map_events a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_events" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Event/{event_id}" ; rr:class ex:Event ] ;
+    rr:predicateObjectMap [ rr:predicate ex:events_event_id ; rr:objectMap [ rr:column "event_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:events_event_name ; rr:objectMap [ rr:column "event_name" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:events_starts ; rr:objectMap [ rr:column "starts" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:events_ends ; rr:objectMap [ rr:column "ends" ] ] .
+
+ex:map_promotions a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_promotions" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Promotion/{promo_id}" ; rr:class ex:Promotion ] ;
+    rr:predicateObjectMap [ rr:predicate ex:promotions_promo_id ; rr:objectMap [ rr:column "promo_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:promotions_promo_name ; rr:objectMap [ rr:column "promo_name" ] ] .
+
+ex:map_campaigns a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_campaigns" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Campaign/{campaign_id}" ; rr:class ex:Campaign ] ;
+    rr:predicateObjectMap [ rr:predicate ex:campaigns_campaign_id ; rr:objectMap [ rr:column "campaign_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:campaigns_promo_id ; rr:objectMap [ rr:column "promo_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:campaigns_event_id ; rr:objectMap [ rr:column "event_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:campaigns_to_promo_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Promotion/{promo_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:campaigns_to_event_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Event/{event_id}" ] ] .
+
+ex:map_receipts a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_receipts" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Receipt/{receipt_id}" ; rr:class ex:Receipt ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_receipt_id ; rr:objectMap [ rr:column "receipt_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_customer_id ; rr:objectMap [ rr:column "customer_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_store_id ; rr:objectMap [ rr:column "store_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_sold ; rr:objectMap [ rr:column "sold" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_to_customer_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Customer/{customer_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_to_store_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Store/{store_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:receipts_to_sold ; rr:objectMap [ rr:template "https://watermark.example/meridian/FiscalDay/{sold}" ] ] .
+
+ex:map_purchases a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_purchases" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/SaleLine/{line_id}" ; rr:class ex:SaleLine ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_line_id ; rr:objectMap [ rr:column "line_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_receipt_id ; rr:objectMap [ rr:column "receipt_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_product_id ; rr:objectMap [ rr:column "product_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_campaign_id ; rr:objectMap [ rr:column "campaign_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_units ; rr:objectMap [ rr:column "units" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_gross ; rr:objectMap [ rr:column "gross" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_discount ; rr:objectMap [ rr:column "discount" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_to_receipt_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Receipt/{receipt_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_to_product_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Product/{product_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:purchases_to_campaign_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Campaign/{campaign_id}" ] ] .
+
+ex:map_refunds a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_refunds" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Refund/{refund_id}" ; rr:class ex:Refund ] ;
+    rr:predicateObjectMap [ rr:predicate ex:refunds_refund_id ; rr:objectMap [ rr:column "refund_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:refunds_line_id ; rr:objectMap [ rr:column "line_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:refunds_posted ; rr:objectMap [ rr:column "posted" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:refunds_amount ; rr:objectMap [ rr:column "amount" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:refunds_to_line_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/SaleLine/{line_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:refunds_to_posted ; rr:objectMap [ rr:template "https://watermark.example/meridian/FiscalDay/{posted}" ] ] .
+
+ex:map_fiscal_days a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_fiscal_days" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/FiscalDay/{day_id}" ; rr:class ex:FiscalDay ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fiscal_days_day_id ; rr:objectMap [ rr:column "day_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fiscal_days_week_id ; rr:objectMap [ rr:column "week_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fiscal_days_is_closed ; rr:objectMap [ rr:column "is_closed" ] ] .
+
+ex:map_regions a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_regions" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Region/{region_id}" ; rr:class ex:Region ] ;
+    rr:predicateObjectMap [ rr:predicate ex:regions_region_id ; rr:objectMap [ rr:column "region_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:regions_region_name ; rr:objectMap [ rr:column "region_name" ] ] .
+
+ex:map_territories a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_territories" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Territory/{territory_id}" ; rr:class ex:Territory ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_territory_id ; rr:objectMap [ rr:column "territory_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_store_id ; rr:objectMap [ rr:column "store_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_region_id ; rr:objectMap [ rr:column "region_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_valid_from ; rr:objectMap [ rr:column "valid_from" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_valid_to ; rr:objectMap [ rr:column "valid_to" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_to_store_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Store/{store_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:territories_to_region_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Region/{region_id}" ] ] .
+
+ex:map_departments a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_departments" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Department/{department_id}" ; rr:class ex:Department ] ;
+    rr:predicateObjectMap [ rr:predicate ex:departments_department_id ; rr:objectMap [ rr:column "department_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:departments_department_name ; rr:objectMap [ rr:column "department_name" ] ] .
+
+ex:map_brands a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_brands" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Brand/{brand_id}" ; rr:class ex:Brand ] ;
+    rr:predicateObjectMap [ rr:predicate ex:brands_brand_id ; rr:objectMap [ rr:column "brand_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:brands_brand_name ; rr:objectMap [ rr:column "brand_name" ] ] .
+
+ex:map_assortment a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_assortment" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Assignment/{assignment_id}" ; rr:class ex:Assignment ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_assignment_id ; rr:objectMap [ rr:column "assignment_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_product_id ; rr:objectMap [ rr:column "product_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_brand_id ; rr:objectMap [ rr:column "brand_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_department_id ; rr:objectMap [ rr:column "department_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_valid_from ; rr:objectMap [ rr:column "valid_from" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_valid_to ; rr:objectMap [ rr:column "valid_to" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_to_product_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Product/{product_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_to_brand_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Brand/{brand_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:assortment_to_department_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Department/{department_id}" ] ] .
+
+ex:map_costs a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_costs" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Cost/{cost_id}" ; rr:class ex:Cost ] ;
+    rr:predicateObjectMap [ rr:predicate ex:costs_cost_id ; rr:objectMap [ rr:column "cost_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:costs_product_id ; rr:objectMap [ rr:column "product_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:costs_unit_cost ; rr:objectMap [ rr:column "unit_cost" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:costs_valid_from ; rr:objectMap [ rr:column "valid_from" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:costs_valid_to ; rr:objectMap [ rr:column "valid_to" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:costs_to_product_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Product/{product_id}" ] ] .
+
+ex:map_membership a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_membership" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Membership/{membership_id}" ; rr:class ex:Membership ] ;
+    rr:predicateObjectMap [ rr:predicate ex:membership_membership_id ; rr:objectMap [ rr:column "membership_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:membership_customer_id ; rr:objectMap [ rr:column "customer_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:membership_tier_at_sale ; rr:objectMap [ rr:column "tier_at_sale" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:membership_valid_from ; rr:objectMap [ rr:column "valid_from" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:membership_valid_to ; rr:objectMap [ rr:column "valid_to" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:membership_to_customer_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Customer/{customer_id}" ] ] .
+
+ex:map_identities a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_identities" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Visitor/{visitor_id}" ; rr:class ex:Visitor ] ;
+    rr:predicateObjectMap [ rr:predicate ex:identities_visitor_id ; rr:objectMap [ rr:column "visitor_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:identities_customer_id ; rr:objectMap [ rr:column "customer_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:identities_to_customer_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Customer/{customer_id}" ] ] .
+
+ex:map_segments a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_segments" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Segment/{customer_id}" ; rr:class ex:Segment ] ;
+    rr:predicateObjectMap [ rr:predicate ex:segments_customer_id ; rr:objectMap [ rr:column "customer_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:segments_segment_name ; rr:objectMap [ rr:column "segment_name" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:segments_first_order ; rr:objectMap [ rr:column "first_order" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:segments_to_customer_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Customer/{customer_id}" ] ] .
+
+ex:map_fulfillment a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_fulfillment" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Fulfillment/{receipt_id}" ; rr:class ex:Fulfillment ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fulfillment_receipt_id ; rr:objectMap [ rr:column "receipt_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fulfillment_channel ; rr:objectMap [ rr:column "channel" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fulfillment_delivery_method ; rr:objectMap [ rr:column "delivery_method" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:fulfillment_to_receipt_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Receipt/{receipt_id}" ] ] .
+
+ex:map_payments a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_payments" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Payment/{payment_id}" ; rr:class ex:Payment ] ;
+    rr:predicateObjectMap [ rr:predicate ex:payments_payment_id ; rr:objectMap [ rr:column "payment_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:payments_receipt_id ; rr:objectMap [ rr:column "receipt_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:payments_tender ; rr:objectMap [ rr:column "tender" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:payments_paid ; rr:objectMap [ rr:column "paid" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:payments_to_receipt_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Receipt/{receipt_id}" ] ] .
+
+ex:map_return_desks a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_return_desks" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/ReturnDesk/{refund_id}" ; rr:class ex:ReturnDesk ] ;
+    rr:predicateObjectMap [ rr:predicate ex:return_desks_refund_id ; rr:objectMap [ rr:column "refund_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:return_desks_store_id ; rr:objectMap [ rr:column "store_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:return_desks_return_channel ; rr:objectMap [ rr:column "return_channel" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:return_desks_to_refund_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Refund/{refund_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:return_desks_to_store_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Store/{store_id}" ] ] .
+
+ex:map_allocations a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_allocations" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Allocation/{allocation_id}" ; rr:class ex:Allocation ] ;
+    rr:predicateObjectMap [ rr:predicate ex:allocations_allocation_id ; rr:objectMap [ rr:column "allocation_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:allocations_line_id ; rr:objectMap [ rr:column "line_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:allocations_campaign_id ; rr:objectMap [ rr:column "campaign_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:allocations_weight_pct ; rr:objectMap [ rr:column "weight_pct" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:allocations_to_line_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/SaleLine/{line_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:allocations_to_campaign_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Campaign/{campaign_id}" ] ] .
+
+ex:map_budgets a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_budgets" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Budget/{event_id}" ; rr:class ex:Budget ] ;
+    rr:predicateObjectMap [ rr:predicate ex:budgets_event_id ; rr:objectMap [ rr:column "event_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:budgets_media_spend ; rr:objectMap [ rr:column "media_spend" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:budgets_to_event_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Event/{event_id}" ] ] .
+
+ex:map_visits a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_visits" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Visit/{visit_id}" ; rr:class ex:Visit ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_visit_id ; rr:objectMap [ rr:column "visit_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_visitor_id ; rr:objectMap [ rr:column "visitor_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_visited ; rr:objectMap [ rr:column "visited" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_device ; rr:objectMap [ rr:column "device" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_converted ; rr:objectMap [ rr:column "converted" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_to_visitor_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Visitor/{visitor_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:visits_to_visited ; rr:objectMap [ rr:template "https://watermark.example/meridian/FiscalDay/{visited}" ] ] .
+
+ex:map_carts a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_carts" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/Cart/{cart_id}" ; rr:class ex:Cart ] ;
+    rr:predicateObjectMap [ rr:predicate ex:carts_cart_id ; rr:objectMap [ rr:column "cart_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:carts_visit_id ; rr:objectMap [ rr:column "visit_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:carts_items_added ; rr:objectMap [ rr:column "items_added" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:carts_to_visit_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Visit/{visit_id}" ] ] .
+
+ex:map_stock a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_stock" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/StockSnapshot/{snapshot_id}" ; rr:class ex:StockSnapshot ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_snapshot_id ; rr:objectMap [ rr:column "snapshot_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_product_id ; rr:objectMap [ rr:column "product_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_store_id ; rr:objectMap [ rr:column "store_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_snapshot_day ; rr:objectMap [ rr:column "snapshot_day" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_on_hand ; rr:objectMap [ rr:column "on_hand" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_to_product_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Product/{product_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_to_store_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Store/{store_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:stock_to_snapshot_day ; rr:objectMap [ rr:template "https://watermark.example/meridian/FiscalDay/{snapshot_day}" ] ] .
+
+ex:map_movements a rr:TriplesMap ;
+    rr:logicalTable [ rr:tableName "refined_movements" ] ;
+    rr:subjectMap [ rr:template "https://watermark.example/meridian/StockMovement/{movement_id}" ; rr:class ex:StockMovement ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_movement_id ; rr:objectMap [ rr:column "movement_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_product_id ; rr:objectMap [ rr:column "product_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_store_id ; rr:objectMap [ rr:column "store_id" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_moved ; rr:objectMap [ rr:column "moved" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_quantity ; rr:objectMap [ rr:column "quantity" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_to_product_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Product/{product_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_to_store_id ; rr:objectMap [ rr:template "https://watermark.example/meridian/Store/{store_id}" ] ] ;
+    rr:predicateObjectMap [ rr:predicate ex:movements_to_moved ; rr:objectMap [ rr:template "https://watermark.example/meridian/FiscalDay/{moved}" ] ] .

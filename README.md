@@ -1,5 +1,7 @@
 # Watermark
 
+**[Graph Lab retail workshop](graph-lab/README.md)** teaches migration from legacy reports to 28 Watermark products, 39 metrics and an Ontop virtual graph. [Run the sample](graph-lab/README.md#start-from-a-terminal) without Java, then [build live releases](graph-lab/meridian/README.md#build-the-complete-live-project) from this checkout.
+
 Explore [semantic products and Ontop](docs/semantic.md) with the local store returns example or [adopt an existing DuckDB source](docs/semantic.md#adopt-an-existing-warehouse) and compile several metrics together.
 
 Start with the [hands-on onboarding guide](ONBOARDING.md) or the [project command reference](docs/projects.md). Describe the report, give examples with known answers, then write the two queries that turn raw observations into trusted facts and a refined report. Watermark generates the plumbing and checks the results before a release can run.
@@ -49,6 +51,7 @@ The checkout contains the **factory**. The **workspace** selected with `./pipe -
 | [.githooks/](.githooks/) | Git entry points for staged verification. |
 | [adapters/](adapters/) | Source readers, warehouse access and coding-worker integrations. |
 | [controller/](controller/) | Build jobs, candidate verification, repair and installation. |
+| [graph-lab/](graph-lab/) | Self-contained retail lessons, app, fixtures and validation suite. |
 | [demo/](demo/) | Runnable data products, input fixtures and scheduled delivery proofs. |
 | [docs/](docs/) | Guides for authoring, operating and verifying Watermark. |
 | [environment/](environment/) | Local runtime installation, container startup and Airflow configuration. |

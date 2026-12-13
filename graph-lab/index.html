@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/meridian.svg" />
+    <title>Graph Lab · Retail analytics</title>
+  </head>
+  <body style="margin: 0">
+    <div id="root"></div>
+    <script type="module">
+      // Load each workspace's stylesheet only when it is the active experience.
+      if (location.hash.startsWith("#meridian")) import("./meridian/web/App.tsx")
+      else import("./app.jsx")
+    </script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+@prefix : <https://lab.example/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+:OrderShape a sh:NodeShape ; sh:targetClass :Order ;
+  sh:property [ sh:path :placedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:class :Customer ] .
+:MetricShape a sh:NodeShape ; sh:targetClass :Metric ;
+  sh:property [ sh:path :model ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path :formula ; sh:minCount 1 ; sh:maxCount 1 ] .

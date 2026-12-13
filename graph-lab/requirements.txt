@@ -1,0 +1,6 @@
+duckdb==1.3.2
+pyshacl==0.30.1
+rdflib==7.1.4
+owlrl==7.1.4
+PyYAML==6.0.2
+pydantic==2.13.5

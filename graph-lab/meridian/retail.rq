@@ -1,0 +1,30 @@
+PREFIX ex: <https://watermark.example/meridian/>
+SELECT ?line ?sold ?category ?tier ?event ?allocation ?weight ?gross ?discount ?refund ?amount
+WHERE {
+  ?sale ex:purchases_line_id ?line ;
+        ex:purchases_gross ?gross ;
+        ex:purchases_discount ?discount ;
+        ex:purchases_to_product_id ?item ;
+        ex:purchases_to_receipt_id ?receipt .
+  ?item ex:products_category ?category .
+  ?receipt ex:receipts_sold ?sold ;
+           ex:receipts_to_customer_id ?customer .
+  ?enrollment ex:membership_to_customer_id ?customer ;
+              ex:membership_tier_at_sale ?tier ;
+              ex:membership_valid_from ?start ;
+              ex:membership_valid_to ?end .
+  FILTER(STR(?sold) >= STR(?start) && STR(?sold) < STR(?end))
+  ?share ex:allocations_to_line_id ?sale ;
+         ex:allocations_allocation_id ?allocation ;
+         ex:allocations_weight_pct ?weight ;
+         ex:allocations_to_campaign_id ?campaign .
+  ?campaign ex:campaigns_to_event_id ?occasion .
+  ?occasion ex:events_event_name ?event .
+  OPTIONAL {
+    ?credit ex:refunds_to_line_id ?sale ;
+            ex:refunds_refund_id ?refund ;
+            ex:refunds_amount ?amount .
+  }
+}
+ORDER BY ?line ?allocation ?refund
+LIMIT 100

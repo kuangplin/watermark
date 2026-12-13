@@ -1,0 +1,1210 @@
+{
+  "metrics": {
+    "attributed_discounts": {
+      "description": "Discounts shared by allocation weights",
+      "expression": "SUM(\"offer_discount\")",
+      "inputs": [],
+      "model": "attribution",
+      "operator": "sum",
+      "owner": "marketing",
+      "sum": "offer_discount",
+      "unit": "USD"
+    },
+    "attributed_sales": {
+      "aliases": [
+        "promotional net sales",
+        "event revenue"
+      ],
+      "description": "Net sales shared by allocation weights",
+      "expression": "SUM(\"allocated\")",
+      "inputs": [],
+      "model": "attribution",
+      "operator": "sum",
+      "owner": "marketing",
+      "sum": "allocated",
+      "unit": "USD"
+    },
+    "average_order_value": {
+      "aliases": [
+        "aov"
+      ],
+      "description": "Net sales per distinct qualifying receipt",
+      "expression": "((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")) / NULLIF(COUNT(DISTINCT \"receipt_id\"), 0))",
+      "inputs": [
+        "net_sales",
+        "orders"
+      ],
+      "model": "sales",
+      "operator": "ratio",
+      "owner": "sales",
+      "ratio": [
+        "net_sales",
+        "orders"
+      ],
+      "unit": "USD"
+    },
+    "cart_rate": {
+      "description": "Share of sessions with a cart",
+      "expression": "(SUM(\"has_cart\") / NULLIF(COUNT(DISTINCT \"visit_id\"), 0))",
+      "inputs": [
+        "carts",
+        "sessions"
+      ],
+      "model": "web",
+      "operator": "ratio",
+      "owner": "digital",
+      "ratio": [
+        "carts",
+        "sessions"
+      ],
+      "unit": "percent"
+    },
+    "carts": {
+      "description": "Sessions containing at least one added item",
+      "expression": "SUM(\"has_cart\")",
+      "inputs": [],
+      "model": "web",
+      "operator": "sum",
+      "owner": "digital",
+      "sum": "has_cart",
+      "unit": "visits"
+    },
+    "charges": {
+      "description": "Daily posted charges before credits",
+      "expression": "SUM(\"charged\")",
+      "inputs": [],
+      "model": "posting",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "charged",
+      "unit": "USD"
+    },
+    "conversion_rate": {
+      "description": "Converted sessions divided by all sessions",
+      "expression": "(SUM(\"converted\") / NULLIF(COUNT(DISTINCT \"visit_id\"), 0))",
+      "inputs": [
+        "conversions",
+        "sessions"
+      ],
+      "model": "web",
+      "operator": "ratio",
+      "owner": "digital",
+      "ratio": [
+        "conversions",
+        "sessions"
+      ],
+      "unit": "percent"
+    },
+    "conversions": {
+      "description": "Sessions marked converted",
+      "expression": "SUM(\"converted\")",
+      "inputs": [],
+      "model": "web",
+      "operator": "sum",
+      "owner": "digital",
+      "sum": "converted",
+      "unit": "visits"
+    },
+    "cost_of_goods": {
+      "description": "Sale date cost for all sold units without a recovery credit",
+      "expression": "SUM(\"cost_of_goods\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "cost_of_goods",
+      "unit": "USD"
+    },
+    "credit_amount": {
+      "description": "Credits settled by the selected return desk",
+      "expression": "SUM(\"amount\")",
+      "inputs": [],
+      "model": "returns",
+      "operator": "sum",
+      "owner": "operations",
+      "sum": "amount",
+      "unit": "USD"
+    },
+    "customers": {
+      "description": "Different known shoppers including guests",
+      "distinct": "customer_id",
+      "expression": "COUNT(DISTINCT \"customer_id\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "distinct",
+      "owner": "loyalty",
+      "unit": "people"
+    },
+    "delayed_refunds": {
+      "description": "Credits posted after the sale day",
+      "expression": "SUM(\"after_sale\")",
+      "inputs": [],
+      "model": "returns",
+      "operator": "sum",
+      "owner": "operations",
+      "sum": "after_sale",
+      "unit": "refunds"
+    },
+    "discount_rate": {
+      "description": "Discounts divided by ticket value",
+      "expression": "(SUM(\"discount\") / NULLIF(SUM(\"gross\"), 0))",
+      "inputs": [
+        "discounts",
+        "gross_sales"
+      ],
+      "model": "sales",
+      "operator": "ratio",
+      "owner": "finance",
+      "ratio": [
+        "discounts",
+        "gross_sales"
+      ],
+      "unit": "percent"
+    },
+    "discounts": {
+      "description": "Reductions already included in payment amounts",
+      "expression": "SUM(\"discount\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "discount",
+      "unit": "USD"
+    },
+    "event_sales": {
+      "description": "Allocated sales at whole event grain",
+      "expression": "SUM(\"response\")",
+      "inputs": [],
+      "model": "spend",
+      "operator": "sum",
+      "owner": "marketing",
+      "sum": "response",
+      "unit": "USD"
+    },
+    "gross_margin": {
+      "description": "Gross profit as a fraction of net sales",
+      "expression": "(((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")) - SUM(\"cost_of_goods\")) / NULLIF((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")), 0))",
+      "inputs": [
+        "gross_profit",
+        "net_sales"
+      ],
+      "model": "sales",
+      "operator": "ratio",
+      "owner": "finance",
+      "ratio": [
+        "gross_profit",
+        "net_sales"
+      ],
+      "unit": "percent"
+    },
+    "gross_profit": {
+      "description": "Net sales less unrecovered merchandise cost",
+      "difference": [
+        "net_sales",
+        "cost_of_goods"
+      ],
+      "expression": "((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")) - SUM(\"cost_of_goods\"))",
+      "inputs": [
+        "net_sales",
+        "cost_of_goods"
+      ],
+      "model": "sales",
+      "operator": "difference",
+      "owner": "finance",
+      "unit": "USD"
+    },
+    "gross_sales": {
+      "description": "Ticket value before discounts and refunds",
+      "expression": "SUM(\"gross\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "gross",
+      "unit": "USD"
+    },
+    "media_spend": {
+      "description": "Budgeted media expense per event",
+      "expression": "SUM(\"media_spend\")",
+      "inputs": [],
+      "model": "spend",
+      "operator": "sum",
+      "owner": "marketing",
+      "sum": "media_spend",
+      "unit": "USD"
+    },
+    "net_movement": {
+      "description": "Signed stock movement since the first close",
+      "expression": "SUM(\"quantity\")",
+      "inputs": [],
+      "model": "flow",
+      "operator": "sum",
+      "owner": "inventory",
+      "sum": "quantity",
+      "unit": "units"
+    },
+    "net_sales": {
+      "aliases": [
+        "net revenue",
+        "realized sales"
+      ],
+      "description": "Revenue after discounts and refunds by original sale date",
+      "difference": [
+        "gross_sales",
+        "discounts",
+        "refunds"
+      ],
+      "expression": "(SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\"))",
+      "inputs": [
+        "gross_sales",
+        "discounts",
+        "refunds"
+      ],
+      "model": "sales",
+      "operator": "difference",
+      "owner": "finance",
+      "unit": "USD"
+    },
+    "new_customers": {
+      "description": "Shoppers whose first purchase day is in the selection",
+      "distinct": "new_buyer",
+      "expression": "COUNT(DISTINCT \"new_buyer\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "distinct",
+      "owner": "loyalty",
+      "unit": "people"
+    },
+    "orders": {
+      "description": "Different receipts containing a selected line",
+      "distinct": "receipt_id",
+      "expression": "COUNT(DISTINCT \"receipt_id\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "distinct",
+      "owner": "sales",
+      "unit": "orders"
+    },
+    "paid_amount": {
+      "description": "Amount captured before refunds including split tender",
+      "expression": "SUM(\"paid\")",
+      "inputs": [],
+      "model": "tenders",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "paid",
+      "unit": "USD"
+    },
+    "payment_count": {
+      "description": "Tender records including split payments",
+      "distinct": "payment_id",
+      "expression": "COUNT(DISTINCT \"payment_id\")",
+      "inputs": [],
+      "model": "tenders",
+      "operator": "distinct",
+      "owner": "finance",
+      "unit": "payments"
+    },
+    "posted_refunds": {
+      "description": "Credits on the day Finance processed them",
+      "expression": "SUM(\"refunded\")",
+      "inputs": [],
+      "model": "posting",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "refunded",
+      "unit": "USD"
+    },
+    "posted_sales": {
+      "description": "Candidate reporting policy using posting days for credits",
+      "difference": [
+        "charges",
+        "posted_refunds"
+      ],
+      "expression": "(SUM(\"charged\") - SUM(\"refunded\"))",
+      "inputs": [
+        "charges",
+        "posted_refunds"
+      ],
+      "model": "posting",
+      "operator": "difference",
+      "owner": "finance",
+      "unit": "USD"
+    },
+    "promoted_orders": {
+      "description": "Distinct orders touching a selected event",
+      "distinct": "receipt_id",
+      "expression": "COUNT(DISTINCT \"receipt_id\")",
+      "inputs": [],
+      "model": "attribution",
+      "operator": "distinct",
+      "owner": "marketing",
+      "unit": "orders"
+    },
+    "refund_count": {
+      "description": "Individual credits by posting date",
+      "distinct": "refund_id",
+      "expression": "COUNT(DISTINCT \"refund_id\")",
+      "inputs": [],
+      "model": "returns",
+      "operator": "distinct",
+      "owner": "operations",
+      "unit": "refunds"
+    },
+    "refund_rate": {
+      "description": "Credit dollars divided by ticket value",
+      "expression": "(SUM(\"credit\") / NULLIF(SUM(\"gross\"), 0))",
+      "inputs": [
+        "refunds",
+        "gross_sales"
+      ],
+      "model": "sales",
+      "operator": "ratio",
+      "owner": "finance",
+      "ratio": [
+        "refunds",
+        "gross_sales"
+      ],
+      "unit": "percent"
+    },
+    "refunds": {
+      "description": "All observed credits assigned to the original sale date",
+      "expression": "SUM(\"credit\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "sum",
+      "owner": "finance",
+      "sum": "credit",
+      "unit": "USD"
+    },
+    "return_on_ad_spend": {
+      "aliases": [
+        "roas"
+      ],
+      "description": "Attributed sales divided by event spend without a causal claim",
+      "expression": "(SUM(\"response\") / NULLIF(SUM(\"media_spend\"), 0))",
+      "inputs": [
+        "event_sales",
+        "media_spend"
+      ],
+      "model": "spend",
+      "operator": "ratio",
+      "owner": "marketing",
+      "ratio": [
+        "event_sales",
+        "media_spend"
+      ],
+      "unit": "multiple"
+    },
+    "sessions": {
+      "description": "Browsing visits including visits without a cart",
+      "distinct": "visit_id",
+      "expression": "COUNT(DISTINCT \"visit_id\")",
+      "inputs": [],
+      "model": "web",
+      "operator": "distinct",
+      "owner": "digital",
+      "unit": "visits"
+    },
+    "stock_on_hand": {
+      "aliases": [
+        "closing stock"
+      ],
+      "description": "Units at the latest common close",
+      "expression": "SUM(\"on_hand\")",
+      "inputs": [],
+      "model": "balance",
+      "operator": "sum",
+      "owner": "inventory",
+      "sum": "on_hand",
+      "unit": "units"
+    },
+    "stockouts": {
+      "description": "Empty product and store pairs at close",
+      "expression": "SUM(\"empty_location\")",
+      "inputs": [],
+      "model": "balance",
+      "operator": "sum",
+      "owner": "inventory",
+      "sum": "empty_location",
+      "unit": "locations"
+    },
+    "unit_price": {
+      "description": "Average ticket value per unit before deductions",
+      "expression": "(SUM(\"gross\") / NULLIF(SUM(\"units\"), 0))",
+      "inputs": [
+        "gross_sales",
+        "units"
+      ],
+      "model": "sales",
+      "operator": "ratio",
+      "owner": "sales",
+      "ratio": [
+        "gross_sales",
+        "units"
+      ],
+      "unit": "USD"
+    },
+    "units": {
+      "description": "Units sold before refunds",
+      "expression": "SUM(\"units\")",
+      "inputs": [],
+      "model": "sales",
+      "operator": "sum",
+      "owner": "sales",
+      "sum": "units",
+      "unit": "units"
+    },
+    "units_per_order": {
+      "description": "Sold units per distinct receipt",
+      "expression": "(SUM(\"units\") / NULLIF(COUNT(DISTINCT \"receipt_id\"), 0))",
+      "inputs": [
+        "units",
+        "orders"
+      ],
+      "model": "sales",
+      "operator": "ratio",
+      "owner": "sales",
+      "ratio": [
+        "units",
+        "orders"
+      ],
+      "unit": "units"
+    },
+    "visitors": {
+      "description": "Distinct shoppers after matching devices to customers",
+      "distinct": "customer_id",
+      "expression": "COUNT(DISTINCT \"customer_id\")",
+      "inputs": [],
+      "model": "web",
+      "operator": "distinct",
+      "owner": "digital",
+      "unit": "people"
+    }
+  },
+  "models": {
+    "attribution": {
+      "anchor": "allocations",
+      "columns": {
+        "allocated": "DECIMAL(38,2)",
+        "allocation_id": "VARCHAR",
+        "audience": "VARCHAR",
+        "category": "VARCHAR",
+        "channel": "VARCHAR",
+        "event_id": "VARCHAR",
+        "event_name": "VARCHAR",
+        "line_id": "VARCHAR",
+        "offer_discount": "DECIMAL(22,2)",
+        "promo_name": "VARCHAR",
+        "receipt_id": "VARCHAR",
+        "sold": "VARCHAR",
+        "tier_at_sale": "VARCHAR",
+        "week_id": "VARCHAR",
+        "weight_pct": "BIGINT"
+      },
+      "dimensions": [
+        "event_name",
+        "promo_name",
+        "week_id",
+        "audience",
+        "channel",
+        "category",
+        "tier_at_sale",
+        "line_id"
+      ],
+      "key": "allocation_id",
+      "sources": [
+        "allocations",
+        "sales",
+        "campaigns",
+        "events",
+        "promotions"
+      ],
+      "sql": "WITH model_sales AS (WITH credits AS (SELECT line_id, SUM(amount) AS refunded FROM refined_refunds GROUP BY line_id) SELECT p.line_id, r.receipt_id, r.customer_id, p.product_id, r.sold, f.week_id, ch.channel, ch.delivery_method, s.store_name, g.region_name, pr.category, d.department_name, b.brand_name, m.tier_at_sale, seg.segment_name, CASE WHEN m.tier_at_sale = 'Guest' THEN 'Guest' ELSE 'Member' END AS audience, p.gross, p.discount, p.units, COALESCE(c.refunded, 0) AS credit, p.units * k.unit_cost AS cost_of_goods, CASE WHEN r.sold = seg.first_order THEN r.customer_id END AS new_buyer FROM refined_purchases AS p JOIN refined_receipts AS r ON p.receipt_id = r.receipt_id JOIN refined_fiscal_days AS f ON r.sold = f.day_id AND f.is_closed = 1 JOIN refined_products AS pr ON p.product_id = pr.product_id JOIN refined_stores AS s ON r.store_id = s.store_id JOIN refined_fulfillment AS ch ON r.receipt_id = ch.receipt_id JOIN refined_segments AS seg ON r.customer_id = seg.customer_id JOIN refined_membership AS m ON r.customer_id = m.customer_id AND r.sold >= m.valid_from AND r.sold < m.valid_to JOIN refined_costs AS k ON p.product_id = k.product_id AND r.sold >= k.valid_from AND r.sold < k.valid_to JOIN refined_territories AS t ON r.store_id = t.store_id AND r.sold >= t.valid_from AND r.sold < t.valid_to JOIN refined_regions AS g ON t.region_id = g.region_id JOIN refined_assortment AS a ON p.product_id = a.product_id AND r.sold >= a.valid_from AND r.sold < a.valid_to JOIN refined_departments AS d ON a.department_id = d.department_id JOIN refined_brands AS b ON a.brand_id = b.brand_id LEFT JOIN credits AS c ON p.line_id = c.line_id) SELECT * FROM (SELECT a.allocation_id, s.line_id, s.receipt_id, s.sold, s.week_id, s.channel, s.category, s.tier_at_sale, s.audience, e.event_id, e.event_name, p.promo_name, a.weight_pct, (s.gross - s.discount - s.credit) * a.weight_pct * 0.01 AS allocated, s.discount * a.weight_pct * 0.01 AS offer_discount FROM refined_allocations AS a JOIN model_sales AS s ON a.line_id = s.line_id JOIN refined_campaigns AS c ON a.campaign_id = c.campaign_id JOIN refined_events AS e ON c.event_id = e.event_id AND s.sold BETWEEN e.starts AND e.ends JOIN refined_promotions AS p ON c.promo_id = p.promo_id) AS current_model"
+    },
+    "balance": {
+      "anchor": "stock",
+      "columns": {
+        "category": "VARCHAR",
+        "empty_location": "INTEGER",
+        "on_hand": "BIGINT",
+        "snapshot_day": "VARCHAR",
+        "snapshot_id": "VARCHAR",
+        "store_name": "VARCHAR"
+      },
+      "dimensions": [
+        "snapshot_day",
+        "category",
+        "store_name"
+      ],
+      "key": "snapshot_id",
+      "latest": "snapshot_day",
+      "sources": [
+        "stock",
+        "products",
+        "stores"
+      ],
+      "sql": "SELECT n.snapshot_id, n.snapshot_day, p.category, s.store_name, n.on_hand, CASE WHEN n.on_hand = 0 THEN 1 ELSE 0 END AS empty_location FROM refined_stock AS n JOIN refined_products AS p ON n.product_id = p.product_id JOIN refined_stores AS s ON n.store_id = s.store_id WHERE n.snapshot_day = (SELECT MAX(snapshot_day) FROM refined_stock)"
+    },
+    "flow": {
+      "anchor": "movements",
+      "columns": {
+        "category": "VARCHAR",
+        "movement_id": "VARCHAR",
+        "quantity": "BIGINT",
+        "store_name": "VARCHAR",
+        "week_id": "VARCHAR"
+      },
+      "dimensions": [
+        "week_id",
+        "category",
+        "store_name"
+      ],
+      "key": "movement_id",
+      "sources": [
+        "movements",
+        "products",
+        "stores",
+        "fiscal_days"
+      ],
+      "sql": "SELECT m.movement_id, p.category, s.store_name, d.week_id, m.quantity FROM refined_movements AS m JOIN refined_products AS p ON m.product_id = p.product_id JOIN refined_stores AS s ON m.store_id = s.store_id JOIN refined_fiscal_days AS d ON m.moved = d.day_id"
+    },
+    "posting": {
+      "anchor": "fiscal_days",
+      "columns": {
+        "charged": "HUGEINT",
+        "day_id": "VARCHAR",
+        "refunded": "HUGEINT",
+        "week_id": "VARCHAR"
+      },
+      "dimensions": [
+        "week_id",
+        "day_id"
+      ],
+      "key": "day_id",
+      "sources": [
+        "sales",
+        "refunds",
+        "fiscal_days"
+      ],
+      "sql": "WITH model_sales AS (WITH credits AS (SELECT line_id, SUM(amount) AS refunded FROM refined_refunds GROUP BY line_id) SELECT p.line_id, r.receipt_id, r.customer_id, p.product_id, r.sold, f.week_id, ch.channel, ch.delivery_method, s.store_name, g.region_name, pr.category, d.department_name, b.brand_name, m.tier_at_sale, seg.segment_name, CASE WHEN m.tier_at_sale = 'Guest' THEN 'Guest' ELSE 'Member' END AS audience, p.gross, p.discount, p.units, COALESCE(c.refunded, 0) AS credit, p.units * k.unit_cost AS cost_of_goods, CASE WHEN r.sold = seg.first_order THEN r.customer_id END AS new_buyer FROM refined_purchases AS p JOIN refined_receipts AS r ON p.receipt_id = r.receipt_id JOIN refined_fiscal_days AS f ON r.sold = f.day_id AND f.is_closed = 1 JOIN refined_products AS pr ON p.product_id = pr.product_id JOIN refined_stores AS s ON r.store_id = s.store_id JOIN refined_fulfillment AS ch ON r.receipt_id = ch.receipt_id JOIN refined_segments AS seg ON r.customer_id = seg.customer_id JOIN refined_membership AS m ON r.customer_id = m.customer_id AND r.sold >= m.valid_from AND r.sold < m.valid_to JOIN refined_costs AS k ON p.product_id = k.product_id AND r.sold >= k.valid_from AND r.sold < k.valid_to JOIN refined_territories AS t ON r.store_id = t.store_id AND r.sold >= t.valid_from AND r.sold < t.valid_to JOIN refined_regions AS g ON t.region_id = g.region_id JOIN refined_assortment AS a ON p.product_id = a.product_id AND r.sold >= a.valid_from AND r.sold < a.valid_to JOIN refined_departments AS d ON a.department_id = d.department_id JOIN refined_brands AS b ON a.brand_id = b.brand_id LEFT JOIN credits AS c ON p.line_id = c.line_id) SELECT * FROM (WITH charges AS (SELECT sold, SUM(gross - discount) AS charged FROM model_sales GROUP BY sold), settlements AS (SELECT posted, SUM(amount) AS refunded FROM refined_refunds GROUP BY posted) SELECT d.day_id, d.week_id, COALESCE(c.charged, 0) AS charged, COALESCE(r.refunded, 0) AS refunded FROM refined_fiscal_days AS d LEFT JOIN charges AS c ON d.day_id = c.sold LEFT JOIN settlements AS r ON d.day_id = r.posted) AS current_model"
+    },
+    "returns": {
+      "anchor": "refunds",
+      "columns": {
+        "after_sale": "INTEGER",
+        "amount": "BIGINT",
+        "category": "VARCHAR",
+        "channel": "VARCHAR",
+        "line_id": "VARCHAR",
+        "posted": "VARCHAR",
+        "refund_id": "VARCHAR",
+        "return_channel": "VARCHAR",
+        "store_name": "VARCHAR",
+        "week_id": "VARCHAR"
+      },
+      "dimensions": [
+        "week_id",
+        "posted",
+        "channel",
+        "return_channel",
+        "store_name",
+        "category"
+      ],
+      "key": "refund_id",
+      "sources": [
+        "refunds",
+        "sales",
+        "fiscal_days",
+        "return_desks",
+        "stores"
+      ],
+      "sql": "WITH model_sales AS (WITH credits AS (SELECT line_id, SUM(amount) AS refunded FROM refined_refunds GROUP BY line_id) SELECT p.line_id, r.receipt_id, r.customer_id, p.product_id, r.sold, f.week_id, ch.channel, ch.delivery_method, s.store_name, g.region_name, pr.category, d.department_name, b.brand_name, m.tier_at_sale, seg.segment_name, CASE WHEN m.tier_at_sale = 'Guest' THEN 'Guest' ELSE 'Member' END AS audience, p.gross, p.discount, p.units, COALESCE(c.refunded, 0) AS credit, p.units * k.unit_cost AS cost_of_goods, CASE WHEN r.sold = seg.first_order THEN r.customer_id END AS new_buyer FROM refined_purchases AS p JOIN refined_receipts AS r ON p.receipt_id = r.receipt_id JOIN refined_fiscal_days AS f ON r.sold = f.day_id AND f.is_closed = 1 JOIN refined_products AS pr ON p.product_id = pr.product_id JOIN refined_stores AS s ON r.store_id = s.store_id JOIN refined_fulfillment AS ch ON r.receipt_id = ch.receipt_id JOIN refined_segments AS seg ON r.customer_id = seg.customer_id JOIN refined_membership AS m ON r.customer_id = m.customer_id AND r.sold >= m.valid_from AND r.sold < m.valid_to JOIN refined_costs AS k ON p.product_id = k.product_id AND r.sold >= k.valid_from AND r.sold < k.valid_to JOIN refined_territories AS t ON r.store_id = t.store_id AND r.sold >= t.valid_from AND r.sold < t.valid_to JOIN refined_regions AS g ON t.region_id = g.region_id JOIN refined_assortment AS a ON p.product_id = a.product_id AND r.sold >= a.valid_from AND r.sold < a.valid_to JOIN refined_departments AS d ON a.department_id = d.department_id JOIN refined_brands AS b ON a.brand_id = b.brand_id LEFT JOIN credits AS c ON p.line_id = c.line_id) SELECT * FROM (SELECT r.refund_id, r.line_id, r.posted, d.week_id, r.amount, s.channel, s.category, t.return_channel, st.store_name, CASE WHEN r.posted > s.sold THEN 1 ELSE 0 END AS after_sale FROM refined_refunds AS r JOIN model_sales AS s ON r.line_id = s.line_id JOIN refined_fiscal_days AS d ON r.posted = d.day_id JOIN refined_return_desks AS t ON r.refund_id = t.refund_id JOIN refined_stores AS st ON t.store_id = st.store_id) AS current_model"
+    },
+    "sales": {
+      "anchor": "purchases",
+      "columns": {
+        "audience": "VARCHAR",
+        "brand_name": "VARCHAR",
+        "category": "VARCHAR",
+        "channel": "VARCHAR",
+        "cost_of_goods": "BIGINT",
+        "credit": "HUGEINT",
+        "customer_id": "VARCHAR",
+        "delivery_method": "VARCHAR",
+        "department_name": "VARCHAR",
+        "discount": "BIGINT",
+        "gross": "BIGINT",
+        "line_id": "VARCHAR",
+        "new_buyer": "VARCHAR",
+        "product_id": "VARCHAR",
+        "receipt_id": "VARCHAR",
+        "region_name": "VARCHAR",
+        "segment_name": "VARCHAR",
+        "sold": "VARCHAR",
+        "store_name": "VARCHAR",
+        "tier_at_sale": "VARCHAR",
+        "units": "BIGINT",
+        "week_id": "VARCHAR"
+      },
+      "dimensions": [
+        "week_id",
+        "channel",
+        "category",
+        "audience",
+        "tier_at_sale",
+        "department_name",
+        "brand_name",
+        "region_name",
+        "store_name",
+        "delivery_method",
+        "segment_name",
+        "sold",
+        "line_id"
+      ],
+      "key": "line_id",
+      "sources": [
+        "purchases",
+        "receipts",
+        "refunds",
+        "fiscal_days",
+        "products",
+        "stores",
+        "fulfillment",
+        "segments",
+        "membership",
+        "costs",
+        "territories",
+        "regions",
+        "assortment",
+        "departments",
+        "brands"
+      ],
+      "sql": "WITH credits AS (SELECT line_id, SUM(amount) AS refunded FROM refined_refunds GROUP BY line_id) SELECT p.line_id, r.receipt_id, r.customer_id, p.product_id, r.sold, f.week_id, ch.channel, ch.delivery_method, s.store_name, g.region_name, pr.category, d.department_name, b.brand_name, m.tier_at_sale, seg.segment_name, CASE WHEN m.tier_at_sale = 'Guest' THEN 'Guest' ELSE 'Member' END AS audience, p.gross, p.discount, p.units, COALESCE(c.refunded, 0) AS credit, p.units * k.unit_cost AS cost_of_goods, CASE WHEN r.sold = seg.first_order THEN r.customer_id END AS new_buyer FROM refined_purchases AS p JOIN refined_receipts AS r ON p.receipt_id = r.receipt_id JOIN refined_fiscal_days AS f ON r.sold = f.day_id AND f.is_closed = 1 JOIN refined_products AS pr ON p.product_id = pr.product_id JOIN refined_stores AS s ON r.store_id = s.store_id JOIN refined_fulfillment AS ch ON r.receipt_id = ch.receipt_id JOIN refined_segments AS seg ON r.customer_id = seg.customer_id JOIN refined_membership AS m ON r.customer_id = m.customer_id AND r.sold >= m.valid_from AND r.sold < m.valid_to JOIN refined_costs AS k ON p.product_id = k.product_id AND r.sold >= k.valid_from AND r.sold < k.valid_to JOIN refined_territories AS t ON r.store_id = t.store_id AND r.sold >= t.valid_from AND r.sold < t.valid_to JOIN refined_regions AS g ON t.region_id = g.region_id JOIN refined_assortment AS a ON p.product_id = a.product_id AND r.sold >= a.valid_from AND r.sold < a.valid_to JOIN refined_departments AS d ON a.department_id = d.department_id JOIN refined_brands AS b ON a.brand_id = b.brand_id LEFT JOIN credits AS c ON p.line_id = c.line_id"
+    },
+    "spend": {
+      "anchor": "budgets",
+      "columns": {
+        "event_id": "VARCHAR",
+        "event_name": "VARCHAR",
+        "media_spend": "BIGINT",
+        "response": "DECIMAL(38,2)"
+      },
+      "dimensions": [
+        "event_name"
+      ],
+      "key": "event_id",
+      "sources": [
+        "budgets",
+        "attribution"
+      ],
+      "sql": "WITH model_attribution AS (WITH model_sales AS (WITH credits AS (SELECT line_id, SUM(amount) AS refunded FROM refined_refunds GROUP BY line_id) SELECT p.line_id, r.receipt_id, r.customer_id, p.product_id, r.sold, f.week_id, ch.channel, ch.delivery_method, s.store_name, g.region_name, pr.category, d.department_name, b.brand_name, m.tier_at_sale, seg.segment_name, CASE WHEN m.tier_at_sale = 'Guest' THEN 'Guest' ELSE 'Member' END AS audience, p.gross, p.discount, p.units, COALESCE(c.refunded, 0) AS credit, p.units * k.unit_cost AS cost_of_goods, CASE WHEN r.sold = seg.first_order THEN r.customer_id END AS new_buyer FROM refined_purchases AS p JOIN refined_receipts AS r ON p.receipt_id = r.receipt_id JOIN refined_fiscal_days AS f ON r.sold = f.day_id AND f.is_closed = 1 JOIN refined_products AS pr ON p.product_id = pr.product_id JOIN refined_stores AS s ON r.store_id = s.store_id JOIN refined_fulfillment AS ch ON r.receipt_id = ch.receipt_id JOIN refined_segments AS seg ON r.customer_id = seg.customer_id JOIN refined_membership AS m ON r.customer_id = m.customer_id AND r.sold >= m.valid_from AND r.sold < m.valid_to JOIN refined_costs AS k ON p.product_id = k.product_id AND r.sold >= k.valid_from AND r.sold < k.valid_to JOIN refined_territories AS t ON r.store_id = t.store_id AND r.sold >= t.valid_from AND r.sold < t.valid_to JOIN refined_regions AS g ON t.region_id = g.region_id JOIN refined_assortment AS a ON p.product_id = a.product_id AND r.sold >= a.valid_from AND r.sold < a.valid_to JOIN refined_departments AS d ON a.department_id = d.department_id JOIN refined_brands AS b ON a.brand_id = b.brand_id LEFT JOIN credits AS c ON p.line_id = c.line_id) SELECT * FROM (SELECT a.allocation_id, s.line_id, s.receipt_id, s.sold, s.week_id, s.channel, s.category, s.tier_at_sale, s.audience, e.event_id, e.event_name, p.promo_name, a.weight_pct, (s.gross - s.discount - s.credit) * a.weight_pct * 0.01 AS allocated, s.discount * a.weight_pct * 0.01 AS offer_discount FROM refined_allocations AS a JOIN model_sales AS s ON a.line_id = s.line_id JOIN refined_campaigns AS c ON a.campaign_id = c.campaign_id JOIN refined_events AS e ON c.event_id = e.event_id AND s.sold BETWEEN e.starts AND e.ends JOIN refined_promotions AS p ON c.promo_id = p.promo_id) AS current_model) SELECT * FROM (SELECT b.event_id, a.event_name, SUM(a.allocated) AS response, b.media_spend FROM refined_budgets AS b JOIN model_attribution AS a ON b.event_id = a.event_id GROUP BY b.event_id, a.event_name, b.media_spend) AS current_model"
+    },
+    "tenders": {
+      "anchor": "payments",
+      "columns": {
+        "channel": "VARCHAR",
+        "paid": "BIGINT",
+        "payment_id": "VARCHAR",
+        "receipt_id": "VARCHAR",
+        "tender": "VARCHAR",
+        "week_id": "VARCHAR"
+      },
+      "dimensions": [
+        "week_id",
+        "channel",
+        "tender"
+      ],
+      "key": "payment_id",
+      "sources": [
+        "payments",
+        "receipts",
+        "fiscal_days",
+        "fulfillment"
+      ],
+      "sql": "SELECT p.payment_id, p.receipt_id, p.tender, p.paid, d.week_id, f.channel FROM refined_payments AS p JOIN refined_receipts AS r ON p.receipt_id = r.receipt_id JOIN refined_fiscal_days AS d ON r.sold = d.day_id JOIN refined_fulfillment AS f ON p.receipt_id = f.receipt_id"
+    },
+    "web": {
+      "anchor": "visits",
+      "columns": {
+        "added": "HUGEINT",
+        "converted": "BIGINT",
+        "customer_id": "VARCHAR",
+        "device": "VARCHAR",
+        "has_cart": "INTEGER",
+        "visit_id": "VARCHAR",
+        "visited": "VARCHAR",
+        "week_id": "VARCHAR"
+      },
+      "dimensions": [
+        "week_id",
+        "device",
+        "visited"
+      ],
+      "key": "visit_id",
+      "sources": [
+        "visits",
+        "identities",
+        "fiscal_days",
+        "carts"
+      ],
+      "sql": "WITH basket AS (SELECT visit_id, SUM(items_added) AS added FROM refined_carts GROUP BY visit_id) SELECT v.visit_id, v.device, v.visited, d.week_id, i.customer_id, v.converted, COALESCE(b.added, 0) AS added, CASE WHEN b.added > 0 THEN 1 ELSE 0 END AS has_cart FROM refined_visits AS v JOIN refined_identities AS i ON v.visitor_id = i.visitor_id JOIN refined_fiscal_days AS d ON v.visited = d.day_id LEFT JOIN basket AS b ON v.visit_id = b.visit_id"
+    }
+  },
+  "name": "meridian",
+  "products": {
+    "allocations": {
+      "columns": {
+        "allocation_id": "VARCHAR",
+        "campaign_id": "VARCHAR",
+        "line_id": "VARCHAR",
+        "weight_pct": "BIGINT"
+      },
+      "entity": "Allocation",
+      "key": "allocation_id",
+      "links": {
+        "campaign_id": "campaigns",
+        "line_id": "purchases"
+      },
+      "owner": "marketing",
+      "release": "3d77953cd0e517843dd95d44b49daf86f93b457c5040d3b549e9aad4662a0faf",
+      "rows": 8,
+      "run": "f4017175-3b54-52c8-94ac-01b1520e7199"
+    },
+    "assortment": {
+      "columns": {
+        "assignment_id": "VARCHAR",
+        "brand_id": "VARCHAR",
+        "department_id": "VARCHAR",
+        "product_id": "VARCHAR",
+        "valid_from": "VARCHAR",
+        "valid_to": "VARCHAR"
+      },
+      "entity": "Assignment",
+      "key": "assignment_id",
+      "links": {
+        "brand_id": "brands",
+        "department_id": "departments",
+        "product_id": "products"
+      },
+      "owner": "merchandising",
+      "release": "598d6422b6e62ca391eeee90fd0d5baccad25be5ef3ea87dbad877f47ac99bca",
+      "rows": 4,
+      "run": "7f9f7acc-59bb-517a-8e33-235b107ac761"
+    },
+    "brands": {
+      "columns": {
+        "brand_id": "VARCHAR",
+        "brand_name": "VARCHAR"
+      },
+      "entity": "Brand",
+      "key": "brand_id",
+      "owner": "merchandising",
+      "release": "ae934aed907946ecdd5c560c85401e55f97081039cda84b82478d47c0b66fc4a",
+      "rows": 3,
+      "run": "2d7e4d4f-c7a2-5448-b26c-3820a276735f"
+    },
+    "budgets": {
+      "columns": {
+        "event_id": "VARCHAR",
+        "media_spend": "BIGINT"
+      },
+      "entity": "Budget",
+      "key": "event_id",
+      "links": {
+        "event_id": "events"
+      },
+      "owner": "marketing",
+      "release": "98a27a56292b62bdadc80a17cefa617613d56e0271fa27b3c5a35d926f0c2228",
+      "rows": 3,
+      "run": "b9b62882-59bd-5ff6-a1f4-35385d768aff"
+    },
+    "campaigns": {
+      "columns": {
+        "campaign_id": "VARCHAR",
+        "event_id": "VARCHAR",
+        "promo_id": "VARCHAR"
+      },
+      "entity": "Campaign",
+      "key": "campaign_id",
+      "links": {
+        "event_id": "events",
+        "promo_id": "promotions"
+      },
+      "owner": "marketing",
+      "release": "d5834776e950cc120a5e0b3f5bdf7570a43f386b93f3a8a26fdb426e38aa073c",
+      "rows": 4,
+      "run": "3e93d072-15bf-53e3-83c4-bd6550937705"
+    },
+    "carts": {
+      "columns": {
+        "cart_id": "VARCHAR",
+        "items_added": "BIGINT",
+        "visit_id": "VARCHAR"
+      },
+      "entity": "Cart",
+      "key": "cart_id",
+      "links": {
+        "visit_id": "visits"
+      },
+      "owner": "digital",
+      "release": "f99691edbc5b35bbe6911bc366ac6b9d108aabf155aa570f9bc337a851d11206",
+      "rows": 5,
+      "run": "ad07cb63-013a-5dd7-9dbe-a9f558b47820"
+    },
+    "costs": {
+      "columns": {
+        "cost_id": "VARCHAR",
+        "product_id": "VARCHAR",
+        "unit_cost": "BIGINT",
+        "valid_from": "VARCHAR",
+        "valid_to": "VARCHAR"
+      },
+      "entity": "Cost",
+      "key": "cost_id",
+      "links": {
+        "product_id": "products"
+      },
+      "owner": "finance",
+      "release": "aa995763b95385871d21523c3ca2a3274689d7288ac3ed81eef37e8513cad868",
+      "rows": 4,
+      "run": "11ab0390-eeae-57b3-b364-ec9191d68757"
+    },
+    "customers": {
+      "columns": {
+        "customer_id": "VARCHAR",
+        "tier": "VARCHAR"
+      },
+      "entity": "Customer",
+      "key": "customer_id",
+      "owner": "loyalty",
+      "release": "ddd022c28e083f5a35e51387cb77dca1c98b78eaf30c0e6dc299bb2cb008d7c6",
+      "rows": 3,
+      "run": "1f75526b-c30a-58bf-a5b0-61fe91c343b4"
+    },
+    "departments": {
+      "columns": {
+        "department_id": "VARCHAR",
+        "department_name": "VARCHAR"
+      },
+      "entity": "Department",
+      "key": "department_id",
+      "owner": "merchandising",
+      "release": "20b53c535bb4f9edbf2ec4772c26f38b0d9bbcb3e6c9cdfa197dde783f4dcca5",
+      "rows": 3,
+      "run": "7862a3ff-913f-56f9-b8ab-2c3afdffdb30"
+    },
+    "events": {
+      "columns": {
+        "ends": "VARCHAR",
+        "event_id": "VARCHAR",
+        "event_name": "VARCHAR",
+        "starts": "VARCHAR"
+      },
+      "entity": "Event",
+      "key": "event_id",
+      "owner": "marketing",
+      "release": "3feadd51edfc50cc915b77b094ead7d029d112ac0a6130c2dfdc038a6c2b5327",
+      "rows": 3,
+      "run": "9b6b4134-bd46-5a4f-af3d-18fd5b8d6c49"
+    },
+    "fiscal_days": {
+      "columns": {
+        "day_id": "VARCHAR",
+        "is_closed": "BIGINT",
+        "week_id": "VARCHAR"
+      },
+      "entity": "FiscalDay",
+      "key": "day_id",
+      "owner": "finance",
+      "release": "4e5972f4136e8ac3c5511cf3cfa1b82e4f3b0605a37ebda5ad87dbf5b3f1e021",
+      "rows": 14,
+      "run": "505237ee-5606-5100-becc-1b5119be64a3"
+    },
+    "fulfillment": {
+      "columns": {
+        "channel": "VARCHAR",
+        "delivery_method": "VARCHAR",
+        "receipt_id": "VARCHAR"
+      },
+      "entity": "Fulfillment",
+      "key": "receipt_id",
+      "links": {
+        "receipt_id": "receipts"
+      },
+      "owner": "operations",
+      "release": "0206cd5a66e269c1b7e37309b2aba9f0e55002af6108e97590fdd262339a7767",
+      "rows": 4,
+      "run": "f74718d9-3cbd-511b-aaf1-065ad1f35177"
+    },
+    "identities": {
+      "columns": {
+        "customer_id": "VARCHAR",
+        "visitor_id": "VARCHAR"
+      },
+      "entity": "Visitor",
+      "key": "visitor_id",
+      "links": {
+        "customer_id": "customers"
+      },
+      "owner": "loyalty",
+      "release": "16f9c97697684d54657e4047aa3992f985098612c87acff66ae5ba9288e98cb1",
+      "rows": 4,
+      "run": "dd511680-73d7-5213-bcf5-4a3979dd0aa3"
+    },
+    "membership": {
+      "columns": {
+        "customer_id": "VARCHAR",
+        "membership_id": "VARCHAR",
+        "tier_at_sale": "VARCHAR",
+        "valid_from": "VARCHAR",
+        "valid_to": "VARCHAR"
+      },
+      "entity": "Membership",
+      "key": "membership_id",
+      "links": {
+        "customer_id": "customers"
+      },
+      "owner": "loyalty",
+      "release": "d15e1dfddb97318dd079601773d6f9955a28ce8d8d9898a303b2278dffff55bf",
+      "rows": 4,
+      "run": "72a7a581-d12c-574e-a0f1-dd6ef63c990f"
+    },
+    "movements": {
+      "columns": {
+        "moved": "VARCHAR",
+        "movement_id": "VARCHAR",
+        "product_id": "VARCHAR",
+        "quantity": "BIGINT",
+        "store_id": "VARCHAR"
+      },
+      "entity": "StockMovement",
+      "key": "movement_id",
+      "links": {
+        "moved": "fiscal_days",
+        "product_id": "products",
+        "store_id": "stores"
+      },
+      "owner": "inventory",
+      "release": "cb7d1704acb407861744fae5bbe7c35552848f909840718743e9541be50842bb",
+      "rows": 4,
+      "run": "3c345232-a940-5c12-8780-399bcaaf7484"
+    },
+    "payments": {
+      "columns": {
+        "paid": "BIGINT",
+        "payment_id": "VARCHAR",
+        "receipt_id": "VARCHAR",
+        "tender": "VARCHAR"
+      },
+      "entity": "Payment",
+      "key": "payment_id",
+      "links": {
+        "receipt_id": "receipts"
+      },
+      "owner": "finance",
+      "release": "5c16db19f8c64e9f3b804caddd9bcea22d4ff089c6e0b5afb5df9196f7e5ce0e",
+      "rows": 5,
+      "run": "16d7e7f7-b258-5dbc-82d8-91ee16916f92"
+    },
+    "products": {
+      "columns": {
+        "category": "VARCHAR",
+        "product_id": "VARCHAR"
+      },
+      "entity": "Product",
+      "key": "product_id",
+      "owner": "merchandising",
+      "release": "b0ad50213fb398a4bd76def9f7e6899226dce57625f808d635231b0b71e3428f",
+      "rows": 3,
+      "run": "235e046f-9488-5f08-ab06-9624f7a742d5"
+    },
+    "promotions": {
+      "columns": {
+        "promo_id": "VARCHAR",
+        "promo_name": "VARCHAR"
+      },
+      "entity": "Promotion",
+      "key": "promo_id",
+      "owner": "marketing",
+      "release": "8adca82baafc480ea2b52f3b3f3a4d9bb11f2d0099a3be79e88d248973cb6e15",
+      "rows": 3,
+      "run": "7809cb15-0fc5-50fb-8a4d-cc428b4d056a"
+    },
+    "purchases": {
+      "columns": {
+        "campaign_id": "VARCHAR",
+        "discount": "BIGINT",
+        "gross": "BIGINT",
+        "line_id": "VARCHAR",
+        "product_id": "VARCHAR",
+        "receipt_id": "VARCHAR",
+        "units": "BIGINT"
+      },
+      "entity": "SaleLine",
+      "key": "line_id",
+      "links": {
+        "campaign_id": "campaigns",
+        "product_id": "products",
+        "receipt_id": "receipts"
+      },
+      "owner": "sales",
+      "release": "9df5ac90171e7df572a07f7afedf63d4bfd73b9b0d99f3325fabce309847bc3a",
+      "rows": 6,
+      "run": "fb6e1b0c-d2d9-5265-9344-641073a55ce2"
+    },
+    "receipts": {
+      "columns": {
+        "customer_id": "VARCHAR",
+        "receipt_id": "VARCHAR",
+        "sold": "VARCHAR",
+        "store_id": "VARCHAR"
+      },
+      "entity": "Receipt",
+      "key": "receipt_id",
+      "links": {
+        "customer_id": "customers",
+        "sold": "fiscal_days",
+        "store_id": "stores"
+      },
+      "owner": "sales",
+      "release": "d21508d8f4ce709a083c43c85856c0ba77950892c07ec7d4abe2db23654b40db",
+      "rows": 4,
+      "run": "dca7723d-ccf1-55da-b682-cdad7a168f13"
+    },
+    "refunds": {
+      "columns": {
+        "amount": "BIGINT",
+        "line_id": "VARCHAR",
+        "posted": "VARCHAR",
+        "refund_id": "VARCHAR"
+      },
+      "entity": "Refund",
+      "key": "refund_id",
+      "links": {
+        "line_id": "purchases",
+        "posted": "fiscal_days"
+      },
+      "owner": "finance",
+      "release": "ca27a609436bc2025dfac20313498e6c5a88a4853148d3c46a5dc008dd5fc86b",
+      "rows": 3,
+      "run": "d0fcc5d6-9327-5077-9f04-42ff0f92c4af"
+    },
+    "regions": {
+      "columns": {
+        "region_id": "VARCHAR",
+        "region_name": "VARCHAR"
+      },
+      "entity": "Region",
+      "key": "region_id",
+      "owner": "operations",
+      "release": "3f234c156177b8e4ed9e5e1784e70a1dd857686cb1220d14e7b1f1f726b6153c",
+      "rows": 2,
+      "run": "c201d2dd-eaa4-5e41-bcba-ff7b98a05520"
+    },
+    "return_desks": {
+      "columns": {
+        "refund_id": "VARCHAR",
+        "return_channel": "VARCHAR",
+        "store_id": "VARCHAR"
+      },
+      "entity": "ReturnDesk",
+      "key": "refund_id",
+      "links": {
+        "refund_id": "refunds",
+        "store_id": "stores"
+      },
+      "owner": "operations",
+      "release": "d2efafebb7f83d64b26a0436152f4575fec9d02c78c805e8cbad0f231a303d53",
+      "rows": 3,
+      "run": "93daf149-4f1f-5348-922b-2b95eba9acde"
+    },
+    "segments": {
+      "columns": {
+        "customer_id": "VARCHAR",
+        "first_order": "VARCHAR",
+        "segment_name": "VARCHAR"
+      },
+      "entity": "Segment",
+      "key": "customer_id",
+      "links": {
+        "customer_id": "customers"
+      },
+      "owner": "loyalty",
+      "release": "648b4b8cbb1f08f16e38ff37a0089e3c8c02c52293f61e75306a81e3827637a0",
+      "rows": 3,
+      "run": "21b401b5-6632-57c8-a60b-e872be8d4a36"
+    },
+    "stock": {
+      "columns": {
+        "on_hand": "BIGINT",
+        "product_id": "VARCHAR",
+        "snapshot_day": "VARCHAR",
+        "snapshot_id": "VARCHAR",
+        "store_id": "VARCHAR"
+      },
+      "entity": "StockSnapshot",
+      "key": "snapshot_id",
+      "links": {
+        "product_id": "products",
+        "snapshot_day": "fiscal_days",
+        "store_id": "stores"
+      },
+      "owner": "inventory",
+      "release": "8c4b41b877d23285f831af3ace7c04be3a8b4187351274a4f3708bee89516c92",
+      "rows": 8,
+      "run": "1bde8a93-417d-5ccf-b5da-d25214ad3c6e"
+    },
+    "stores": {
+      "columns": {
+        "store_id": "VARCHAR",
+        "store_name": "VARCHAR"
+      },
+      "entity": "Store",
+      "key": "store_id",
+      "owner": "operations",
+      "release": "007bf35db03bf84babf3868e51da13579f70fc93da51051f67aff28ee2258ecd",
+      "rows": 2,
+      "run": "1233b114-b2bd-5328-bfa9-b1bc5d33b342"
+    },
+    "territories": {
+      "columns": {
+        "region_id": "VARCHAR",
+        "store_id": "VARCHAR",
+        "territory_id": "VARCHAR",
+        "valid_from": "VARCHAR",
+        "valid_to": "VARCHAR"
+      },
+      "entity": "Territory",
+      "key": "territory_id",
+      "links": {
+        "region_id": "regions",
+        "store_id": "stores"
+      },
+      "owner": "operations",
+      "release": "87210669c4a85823a7c749daf10abc1b6ee4db283e7b9554d606bac98d370932",
+      "rows": 2,
+      "run": "341b8493-0926-5176-8364-751477d2c90d"
+    },
+    "visits": {
+      "columns": {
+        "converted": "BIGINT",
+        "device": "VARCHAR",
+        "visit_id": "VARCHAR",
+        "visited": "VARCHAR",
+        "visitor_id": "VARCHAR"
+      },
+      "entity": "Visit",
+      "key": "visit_id",
+      "links": {
+        "visited": "fiscal_days",
+        "visitor_id": "identities"
+      },
+      "owner": "digital",
+      "release": "175770ffd4296b97f9bad9799c37fbf082a6cf0fbf9d6061622a1731a807bd0b",
+      "rows": 7,
+      "run": "987b2056-3d98-57c7-8c69-87a0255676cb"
+    }
+  },
+  "version": 1
+}

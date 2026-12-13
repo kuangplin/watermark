@@ -1,0 +1,38 @@
+version: 2
+id: customers
+intent: Keep distinct immutable customers by customer_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  customer_id: VARCHAR
+  tier: VARCHAR
+key:
+- customer_id
+output:
+  columns:
+    customer_id: VARCHAR
+    tier: VARCHAR
+  key:
+  - customer_id
+  column_metadata:
+    customer_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic customer_id
+    tier:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic tier
+input: input.csv
+stages: {}
+governance:
+  owner: customers-data
+  criticality: P3
+column_metadata:
+  customer_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic customer_id
+  tier:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic tier

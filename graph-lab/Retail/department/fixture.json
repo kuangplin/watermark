@@ -1,0 +1,513 @@
+{
+  "sparql": "PREFIX : <https://retail.example/>\nSELECT ?line ?receipt ?customer ?tier ?store ?category ?campaign ?promotion ?event ?sold ?units ?gross ?discount ?refund ?posted ?amount\nWHERE {\n ?l a :SaleLine ; :line_id ?line ; :hasTransaction ?t ; :hasProduct ?p ;\n    :hasPromotionalEvent ?c ; :units ?units ; :gross ?gross ; :discount ?discount .\n ?t :receipt_id ?receipt ; :sold ?sold ; :hasCustomer ?u ; :hasStore ?s .\n ?u :customer_id ?customer ; :tier ?tier .\n ?s :store_name ?store .\n ?p :category ?category .\n ?c :campaign_id ?campaign ; :hasPromotion ?offer ; :hasEvent ?e .\n ?offer :promo_name ?promotion .\n ?e :event_name ?event .\n OPTIONAL { ?r :hasSaleLine ?l ; :refund_id ?refund ; :posted ?posted ; :amount ?amount }\n} ORDER BY ?line ?refund",
+  "queryId": "c643962e-f29a-470b-a901-1151ca63e018",
+  "native": "SELECT DISTINCT \"v19\".\"amount\" AS \"amount1m12\", \"v3\".\"campaign_id\" AS \"campaign_id1m5\", \"v12\".\"category\" AS \"category1m19\", \"v8\".\"customer_id\" AS \"customer_id1m2\", \"v6\".\"discount\" AS \"discount1m16\", \"v14\".\"event_id\" AS \"event_id1m1\", \"v16\".\"event_name\" AS \"event_name1m13\", \"v5\".\"gross\" AS \"gross1m17\", \"v1\".\"line_id\" AS \"line_id2m30\", \"v18\".\"posted\" AS \"posted1m14\", \"v2\".\"product_id\" AS \"product_id1m7\", \"v13\".\"promo_id\" AS \"promo_id1m8\", \"v15\".\"promo_name\" AS \"promo_name1m15\", \"v1\".\"receipt_id\" AS \"receipt_id1m6\", \"v17\".\"refund_id\" AS \"refund_id1m3\", \"v7\".\"sold\" AS \"sold1m29\", \"v9\".\"store_id\" AS \"store_id1m4\", \"v11\".\"store_name\" AS \"store_name1m11\", \"v10\".\"tier\" AS \"tier1m10\", \"v4\".\"units\" AS \"units1m23\"\nFROM \"refined_purchases\" \"v1\"\n JOIN \n\"refined_purchases\" \"v2\" ON 1 = 1 \n JOIN \n\"refined_purchases\" \"v3\" ON 1 = 1 \n JOIN \n\"refined_purchases\" \"v4\" ON 1 = 1 \n JOIN \n\"refined_purchases\" \"v5\" ON 1 = 1 \n JOIN \n\"refined_purchases\" \"v6\" ON 1 = 1 \n JOIN \n\"refined_receipts\" \"v7\" ON 1 = 1 \n JOIN \n\"refined_receipts\" \"v8\" ON 1 = 1 \n JOIN \n\"refined_receipts\" \"v9\" ON 1 = 1 \n JOIN \n\"refined_customers\" \"v10\" ON 1 = 1 \n JOIN \n\"refined_stores\" \"v11\" ON 1 = 1 \n JOIN \n\"refined_products\" \"v12\" ON 1 = 1 \n JOIN \n\"refined_campaigns\" \"v13\" ON 1 = 1 \n JOIN \n\"refined_campaigns\" \"v14\" ON 1 = 1 \n JOIN \n\"refined_promotions\" \"v15\" ON 1 = 1 \n JOIN \n\"refined_events\" \"v16\" ON (\"v1\".\"line_id\" = \"v2\".\"line_id\" AND \"v1\".\"line_id\" = \"v3\".\"line_id\" AND \"v1\".\"line_id\" = \"v4\".\"line_id\" AND \"v1\".\"line_id\" = \"v5\".\"line_id\" AND \"v1\".\"line_id\" = \"v6\".\"line_id\" AND \"v1\".\"receipt_id\" = \"v7\".\"receipt_id\" AND \"v1\".\"receipt_id\" = \"v8\".\"receipt_id\" AND \"v1\".\"receipt_id\" = \"v9\".\"receipt_id\" AND \"v8\".\"customer_id\" = \"v10\".\"customer_id\" AND \"v9\".\"store_id\" = \"v11\".\"store_id\" AND \"v2\".\"product_id\" = \"v12\".\"product_id\" AND \"v3\".\"campaign_id\" = \"v13\".\"campaign_id\" AND \"v3\".\"campaign_id\" = \"v14\".\"campaign_id\" AND \"v13\".\"promo_id\" = \"v15\".\"promo_id\" AND \"v14\".\"event_id\" = \"v16\".\"event_id\") \n LEFT OUTER JOIN \n\"refined_refunds\" \"v17\"\n JOIN \n\"refined_refunds\" \"v18\" ON 1 = 1 \n JOIN \n\"refined_refunds\" \"v19\" ON (\"v17\".\"refund_id\" = \"v18\".\"refund_id\" AND \"v17\".\"refund_id\" = \"v19\".\"refund_id\")  ON \"v1\".\"line_id\" = \"v17\".\"line_id\" \nORDER BY \"v1\".\"line_id\" NULLS FIRST, \"v17\".\"refund_id\" NULLS FIRST\n\n",
+  "bindings": [
+    {
+      "line": "L1",
+      "receipt": "T1",
+      "customer": "C1",
+      "tier": "Gold",
+      "store": "Herald Square",
+      "category": "Shoes",
+      "campaign": "F1",
+      "promotion": "Card offer",
+      "event": "Holiday Preview",
+      "sold": "2026-11-24",
+      "units": "2",
+      "gross": "200",
+      "discount": "20",
+      "refund": "R1",
+      "posted": "2026-12-02",
+      "amount": "40"
+    },
+    {
+      "line": "L2",
+      "receipt": "T1",
+      "customer": "C1",
+      "tier": "Gold",
+      "store": "Herald Square",
+      "category": "Beauty",
+      "campaign": "F1",
+      "promotion": "Card offer",
+      "event": "Holiday Preview",
+      "sold": "2026-11-24",
+      "units": "1",
+      "gross": "80",
+      "discount": "10",
+      "refund": "",
+      "posted": "",
+      "amount": ""
+    },
+    {
+      "line": "L3",
+      "receipt": "T2",
+      "customer": "C2",
+      "tier": "Silver",
+      "store": "Union Square",
+      "category": "Home",
+      "campaign": "F1",
+      "promotion": "Card offer",
+      "event": "Holiday Preview",
+      "sold": "2026-11-28",
+      "units": "1",
+      "gross": "150",
+      "discount": "0",
+      "refund": "",
+      "posted": "",
+      "amount": ""
+    },
+    {
+      "line": "L4",
+      "receipt": "T3",
+      "customer": "C1",
+      "tier": "Gold",
+      "store": "Herald Square",
+      "category": "Shoes",
+      "campaign": "F2",
+      "promotion": "Card offer",
+      "event": "Friends and Family",
+      "sold": "2026-12-01",
+      "units": "1",
+      "gross": "120",
+      "discount": "20",
+      "refund": "",
+      "posted": "",
+      "amount": ""
+    },
+    {
+      "line": "L5",
+      "receipt": "T4",
+      "customer": "C3",
+      "tier": "Guest",
+      "store": "Union Square",
+      "category": "Beauty",
+      "campaign": "F3",
+      "promotion": "Gift offer",
+      "event": "Friends and Family",
+      "sold": "2026-12-04",
+      "units": "2",
+      "gross": "160",
+      "discount": "20",
+      "refund": "R2",
+      "posted": "2026-12-05",
+      "amount": "10"
+    },
+    {
+      "line": "L5",
+      "receipt": "T4",
+      "customer": "C3",
+      "tier": "Guest",
+      "store": "Union Square",
+      "category": "Beauty",
+      "campaign": "F3",
+      "promotion": "Gift offer",
+      "event": "Friends and Family",
+      "sold": "2026-12-04",
+      "units": "2",
+      "gross": "160",
+      "discount": "20",
+      "refund": "R3",
+      "posted": "2026-12-06",
+      "amount": "15"
+    },
+    {
+      "line": "L6",
+      "receipt": "T4",
+      "customer": "C3",
+      "tier": "Guest",
+      "store": "Union Square",
+      "category": "Home",
+      "campaign": "F2",
+      "promotion": "Card offer",
+      "event": "Friends and Family",
+      "sold": "2026-12-04",
+      "units": "1",
+      "gross": "100",
+      "discount": "10",
+      "refund": "",
+      "posted": "",
+      "amount": ""
+    }
+  ],
+  "lines": 6,
+  "releases": {
+    "purchases": {
+      "run": "0c5ea5e3-3d2c-51dd-84f9-9944537a35ab",
+      "release": "fb40c82d24363c74b2ca786248a6efe31c736d56f20589f3b91f5d9455824f11",
+      "rows": 6
+    },
+    "receipts": {
+      "run": "3ae8496b-2b15-568e-ab90-516502d33666",
+      "release": "9abad8eca04bb78b84dba14602f3e208e2fa628042168e5adad1fd96fcf80daf",
+      "rows": 4
+    },
+    "customers": {
+      "run": "7cb6fccf-f2bf-57d5-abec-e87da9041a61",
+      "release": "5a196afd3ca577622c4ad16be7b35d14823e1ed77540fb9556507fa5e377ff3e",
+      "rows": 3
+    },
+    "products": {
+      "run": "97802612-7144-570c-a128-1ff477f5bbea",
+      "release": "9bfac5725e164e8f99f5d9540ba3c67eaa28eee82f5e4f6e465d7acba771ed73",
+      "rows": 3
+    },
+    "stores": {
+      "run": "3184b010-46db-58d3-867f-b56e5f36b906",
+      "release": "0a3e52f4c0476a6210f58f1dd96176ebb6ed851c439771d140f86582618963ce",
+      "rows": 2
+    },
+    "campaigns": {
+      "run": "d87130ad-73a4-5447-b5b9-1cb4da867d74",
+      "release": "1d8e54338e1879df28217c61ea8ed2c5b3ab29ba7f8786b34a27aa8a5ef4b464",
+      "rows": 3
+    },
+    "promotions": {
+      "run": "98d4874e-f88a-55af-924a-d8deea74bbcf",
+      "release": "a421c1117218a09268dbd86873d629a2322984b124f249a9e60f8e1de3ef83ef",
+      "rows": 2
+    },
+    "events": {
+      "run": "e94ffdc0-6c1f-5556-99fd-9d502eaeb370",
+      "release": "fbc40bbb3d6678b9b214f1ace1bf01d8b61f7bdfdfb4c926f07f0e788cfc0f82",
+      "rows": 2
+    },
+    "refunds": {
+      "run": "65481c4f-7fc0-54a6-8edf-39d6f35ae2d9",
+      "release": "a9a39b9efaecdc849b3e65963067faf18bee12094fde7a1d9341c9769f3ae1bf",
+      "rows": 3
+    }
+  },
+  "ontology": "@prefix : <https://retail.example/> .\n@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix prov: <http://www.w3.org/ns/prov#> .\n:Metric a owl:Class .\n:Dimension a owl:Class .\n:SaleLine a owl:Class ; prov:wasDerivedFrom :refined_purchases .\n:refined_purchases :run \"0c5ea5e3-3d2c-51dd-84f9-9944537a35ab\" .\n:line_id a owl:DatatypeProperty ; :column \"refined_purchases.line_id\" .\n:receipt_id a owl:DatatypeProperty ; :column \"refined_purchases.receipt_id\" .\n:hasTransaction a owl:ObjectProperty ; rdfs:domain :SaleLine ; rdfs:range :Transaction ; :cardinality \"many-to-one\" .\n:product_id a owl:DatatypeProperty ; :column \"refined_purchases.product_id\" .\n:hasProduct a owl:ObjectProperty ; rdfs:domain :SaleLine ; rdfs:range :Product ; :cardinality \"many-to-one\" .\n:campaign_id a owl:DatatypeProperty ; :column \"refined_purchases.campaign_id\" .\n:hasPromotionalEvent a owl:ObjectProperty ; rdfs:domain :SaleLine ; rdfs:range :PromotionalEvent ; :cardinality \"many-to-one\" .\n:units a owl:DatatypeProperty ; :column \"refined_purchases.units\" .\n:gross a owl:DatatypeProperty ; :column \"refined_purchases.gross\" .\n:discount a owl:DatatypeProperty ; :column \"refined_purchases.discount\" .\n:Transaction a owl:Class ; prov:wasDerivedFrom :refined_receipts .\n:refined_receipts :run \"3ae8496b-2b15-568e-ab90-516502d33666\" .\n:receipt_id a owl:DatatypeProperty ; :column \"refined_receipts.receipt_id\" .\n:customer_id a owl:DatatypeProperty ; :column \"refined_receipts.customer_id\" .\n:hasCustomer a owl:ObjectProperty ; rdfs:domain :Transaction ; rdfs:range :Customer ; :cardinality \"many-to-one\" .\n:store_id a owl:DatatypeProperty ; :column \"refined_receipts.store_id\" .\n:hasStore a owl:ObjectProperty ; rdfs:domain :Transaction ; rdfs:range :Store ; :cardinality \"many-to-one\" .\n:sold a owl:DatatypeProperty ; :column \"refined_receipts.sold\" .\n:Customer a owl:Class ; prov:wasDerivedFrom :refined_customers .\n:refined_customers :run \"7cb6fccf-f2bf-57d5-abec-e87da9041a61\" .\n:customer_id a owl:DatatypeProperty ; :column \"refined_customers.customer_id\" .\n:tier a owl:DatatypeProperty ; :column \"refined_customers.tier\" .\n:Product a owl:Class ; prov:wasDerivedFrom :refined_products .\n:refined_products :run \"97802612-7144-570c-a128-1ff477f5bbea\" .\n:product_id a owl:DatatypeProperty ; :column \"refined_products.product_id\" .\n:category a owl:DatatypeProperty ; :column \"refined_products.category\" .\n:Store a owl:Class ; prov:wasDerivedFrom :refined_stores .\n:refined_stores :run \"3184b010-46db-58d3-867f-b56e5f36b906\" .\n:store_id a owl:DatatypeProperty ; :column \"refined_stores.store_id\" .\n:store_name a owl:DatatypeProperty ; :column \"refined_stores.store_name\" .\n:PromotionalEvent a owl:Class ; prov:wasDerivedFrom :refined_campaigns .\n:refined_campaigns :run \"d87130ad-73a4-5447-b5b9-1cb4da867d74\" .\n:campaign_id a owl:DatatypeProperty ; :column \"refined_campaigns.campaign_id\" .\n:promo_id a owl:DatatypeProperty ; :column \"refined_campaigns.promo_id\" .\n:hasPromotion a owl:ObjectProperty ; rdfs:domain :PromotionalEvent ; rdfs:range :Promotion ; :cardinality \"many-to-one\" .\n:event_id a owl:DatatypeProperty ; :column \"refined_campaigns.event_id\" .\n:hasEvent a owl:ObjectProperty ; rdfs:domain :PromotionalEvent ; rdfs:range :Event ; :cardinality \"many-to-one\" .\n:Promotion a owl:Class ; prov:wasDerivedFrom :refined_promotions .\n:refined_promotions :run \"98d4874e-f88a-55af-924a-d8deea74bbcf\" .\n:promo_id a owl:DatatypeProperty ; :column \"refined_promotions.promo_id\" .\n:promo_name a owl:DatatypeProperty ; :column \"refined_promotions.promo_name\" .\n:Event a owl:Class ; prov:wasDerivedFrom :refined_events .\n:refined_events :run \"e94ffdc0-6c1f-5556-99fd-9d502eaeb370\" .\n:event_id a owl:DatatypeProperty ; :column \"refined_events.event_id\" .\n:event_name a owl:DatatypeProperty ; :column \"refined_events.event_name\" .\n:starts a owl:DatatypeProperty ; :column \"refined_events.starts\" .\n:ends a owl:DatatypeProperty ; :column \"refined_events.ends\" .\n:Refund a owl:Class ; prov:wasDerivedFrom :refined_refunds .\n:refined_refunds :run \"65481c4f-7fc0-54a6-8edf-39d6f35ae2d9\" .\n:refund_id a owl:DatatypeProperty ; :column \"refined_refunds.refund_id\" .\n:line_id a owl:DatatypeProperty ; :column \"refined_refunds.line_id\" .\n:hasSaleLine a owl:ObjectProperty ; rdfs:domain :Refund ; rdfs:range :SaleLine ; :cardinality \"many-to-one\" .\n:posted a owl:DatatypeProperty ; :column \"refined_refunds.posted\" .\n:amount a owl:DatatypeProperty ; :column \"refined_refunds.amount\" .\n:ByStore a :Dimension ; :field :store_name ; :entity :Store .\n:ByDepartment a :Dimension ; :field :category ; :entity :Product .\n:ByTier a :Dimension ; :field :tier ; :entity :Customer .\n:ByEvent a :Dimension ; :field :event_name ; :entity :Event .\n:ByPromotion a :Dimension ; :field :promo_name ; :entity :Promotion .\n:ByCampaign a :Dimension ; :field :campaign_id ; :entity :PromotionalEvent .\n:ByWeek a :Dimension ; :field :sold ; :entity :Transaction .\n:refunded :uses :amount ; :field :amount ; :entity :Refund ; :groupKey :line_id .\n:GrossSales a :Metric ; rdfs:label \"Gross sales\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"sum\" ; :unit \"USD\" ; :uses :gross ; :formula \"SUM(gross)\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:Discounts a :Metric ; rdfs:label \"Discounts\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"sum\" ; :unit \"USD\" ; :uses :discount ; :formula \"SUM(discount)\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:Returns a :Metric ; rdfs:label \"Returns\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"sum\" ; :unit \"USD\" ; :uses :refunded ; :formula \"SUM(refunded)\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:NetSales a :Metric ; rdfs:label \"Net sales\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"subtract\" ; :unit \"USD\" ; :uses :GrossSales, :Discounts, :Returns ; :formula \"(SUM(gross) - SUM(discount) - SUM(refunded))\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:UnitsSold a :Metric ; rdfs:label \"Units sold\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"sum\" ; :unit \"units\" ; :uses :units ; :formula \"SUM(units)\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:Transactions a :Metric ; rdfs:label \"Transactions\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"distinct\" ; :unit \"orders\" ; :uses :receipt_id ; :formula \"COUNT(DISTINCT receipt_id)\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:Shoppers a :Metric ; rdfs:label \"Shoppers\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"distinct\" ; :unit \"people\" ; :uses :customer_id ; :formula \"COUNT(DISTINCT customer_id)\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:AverageOrderValue a :Metric ; rdfs:label \"Average order value\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"ratio\" ; :unit \"USD\" ; :uses :NetSales, :Transactions ; :formula \"((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0))\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n:RefundRate a :Metric ; rdfs:label \"Refund rate\" ; :owner \"retail-finance\" ; :grain :SaleLine ; :operation \"ratio\" ; :unit \"fraction\" ; :uses :Returns, :GrossSales ; :formula \"(SUM(refunded) / NULLIF(SUM(gross), 0))\" ; :dimension :ByStore, :ByDepartment, :ByTier, :ByEvent, :ByPromotion, :ByCampaign, :ByWeek .\n",
+  "mapping": "@prefix : <https://retail.example/> .\n@prefix rr: <http://www.w3.org/ns/r2rml#> .\n:MapSaleLine rr:logicalTable [rr:tableName \"refined_purchases\"]; rr:subjectMap [rr:template \"https://retail.example/SaleLine/{line_id}\"; rr:class :SaleLine];\n rr:predicateObjectMap [rr:predicate :line_id; rr:objectMap [rr:column \"line_id\"]];\n rr:predicateObjectMap [rr:predicate :receipt_id; rr:objectMap [rr:column \"receipt_id\"]];\n rr:predicateObjectMap [rr:predicate :hasTransaction; rr:objectMap [rr:template \"https://retail.example/Transaction/{receipt_id}\"]];\n rr:predicateObjectMap [rr:predicate :product_id; rr:objectMap [rr:column \"product_id\"]];\n rr:predicateObjectMap [rr:predicate :hasProduct; rr:objectMap [rr:template \"https://retail.example/Product/{product_id}\"]];\n rr:predicateObjectMap [rr:predicate :campaign_id; rr:objectMap [rr:column \"campaign_id\"]];\n rr:predicateObjectMap [rr:predicate :hasPromotionalEvent; rr:objectMap [rr:template \"https://retail.example/PromotionalEvent/{campaign_id}\"]];\n rr:predicateObjectMap [rr:predicate :units; rr:objectMap [rr:column \"units\"]];\n rr:predicateObjectMap [rr:predicate :gross; rr:objectMap [rr:column \"gross\"]];\n rr:predicateObjectMap [rr:predicate :discount; rr:objectMap [rr:column \"discount\"]] .\n\n:MapTransaction rr:logicalTable [rr:tableName \"refined_receipts\"]; rr:subjectMap [rr:template \"https://retail.example/Transaction/{receipt_id}\"; rr:class :Transaction];\n rr:predicateObjectMap [rr:predicate :receipt_id; rr:objectMap [rr:column \"receipt_id\"]];\n rr:predicateObjectMap [rr:predicate :customer_id; rr:objectMap [rr:column \"customer_id\"]];\n rr:predicateObjectMap [rr:predicate :hasCustomer; rr:objectMap [rr:template \"https://retail.example/Customer/{customer_id}\"]];\n rr:predicateObjectMap [rr:predicate :store_id; rr:objectMap [rr:column \"store_id\"]];\n rr:predicateObjectMap [rr:predicate :hasStore; rr:objectMap [rr:template \"https://retail.example/Store/{store_id}\"]];\n rr:predicateObjectMap [rr:predicate :sold; rr:objectMap [rr:column \"sold\"]] .\n\n:MapCustomer rr:logicalTable [rr:tableName \"refined_customers\"]; rr:subjectMap [rr:template \"https://retail.example/Customer/{customer_id}\"; rr:class :Customer];\n rr:predicateObjectMap [rr:predicate :customer_id; rr:objectMap [rr:column \"customer_id\"]];\n rr:predicateObjectMap [rr:predicate :tier; rr:objectMap [rr:column \"tier\"]] .\n\n:MapProduct rr:logicalTable [rr:tableName \"refined_products\"]; rr:subjectMap [rr:template \"https://retail.example/Product/{product_id}\"; rr:class :Product];\n rr:predicateObjectMap [rr:predicate :product_id; rr:objectMap [rr:column \"product_id\"]];\n rr:predicateObjectMap [rr:predicate :category; rr:objectMap [rr:column \"category\"]] .\n\n:MapStore rr:logicalTable [rr:tableName \"refined_stores\"]; rr:subjectMap [rr:template \"https://retail.example/Store/{store_id}\"; rr:class :Store];\n rr:predicateObjectMap [rr:predicate :store_id; rr:objectMap [rr:column \"store_id\"]];\n rr:predicateObjectMap [rr:predicate :store_name; rr:objectMap [rr:column \"store_name\"]] .\n\n:MapPromotionalEvent rr:logicalTable [rr:tableName \"refined_campaigns\"]; rr:subjectMap [rr:template \"https://retail.example/PromotionalEvent/{campaign_id}\"; rr:class :PromotionalEvent];\n rr:predicateObjectMap [rr:predicate :campaign_id; rr:objectMap [rr:column \"campaign_id\"]];\n rr:predicateObjectMap [rr:predicate :promo_id; rr:objectMap [rr:column \"promo_id\"]];\n rr:predicateObjectMap [rr:predicate :hasPromotion; rr:objectMap [rr:template \"https://retail.example/Promotion/{promo_id}\"]];\n rr:predicateObjectMap [rr:predicate :event_id; rr:objectMap [rr:column \"event_id\"]];\n rr:predicateObjectMap [rr:predicate :hasEvent; rr:objectMap [rr:template \"https://retail.example/Event/{event_id}\"]] .\n\n:MapPromotion rr:logicalTable [rr:tableName \"refined_promotions\"]; rr:subjectMap [rr:template \"https://retail.example/Promotion/{promo_id}\"; rr:class :Promotion];\n rr:predicateObjectMap [rr:predicate :promo_id; rr:objectMap [rr:column \"promo_id\"]];\n rr:predicateObjectMap [rr:predicate :promo_name; rr:objectMap [rr:column \"promo_name\"]] .\n\n:MapEvent rr:logicalTable [rr:tableName \"refined_events\"]; rr:subjectMap [rr:template \"https://retail.example/Event/{event_id}\"; rr:class :Event];\n rr:predicateObjectMap [rr:predicate :event_id; rr:objectMap [rr:column \"event_id\"]];\n rr:predicateObjectMap [rr:predicate :event_name; rr:objectMap [rr:column \"event_name\"]];\n rr:predicateObjectMap [rr:predicate :starts; rr:objectMap [rr:column \"starts\"]];\n rr:predicateObjectMap [rr:predicate :ends; rr:objectMap [rr:column \"ends\"]] .\n\n:MapRefund rr:logicalTable [rr:tableName \"refined_refunds\"]; rr:subjectMap [rr:template \"https://retail.example/Refund/{refund_id}\"; rr:class :Refund];\n rr:predicateObjectMap [rr:predicate :refund_id; rr:objectMap [rr:column \"refund_id\"]];\n rr:predicateObjectMap [rr:predicate :line_id; rr:objectMap [rr:column \"line_id\"]];\n rr:predicateObjectMap [rr:predicate :hasSaleLine; rr:objectMap [rr:template \"https://retail.example/SaleLine/{line_id}\"]];\n rr:predicateObjectMap [rr:predicate :posted; rr:objectMap [rr:column \"posted\"]];\n rr:predicateObjectMap [rr:predicate :amount; rr:objectMap [rr:column \"amount\"]] .\n\n",
+  "model": {
+    "owner": "retail-finance",
+    "week_start": "2026-11-23",
+    "as_of": "2026-12-06",
+    "entities": {
+      "purchases": "SaleLine",
+      "receipts": "Transaction",
+      "customers": "Customer",
+      "products": "Product",
+      "stores": "Store",
+      "campaigns": "PromotionalEvent",
+      "promotions": "Promotion",
+      "events": "Event",
+      "refunds": "Refund"
+    },
+    "dimensions": {
+      "Store": "stores.store_name",
+      "Department": "products.category",
+      "Tier": "customers.tier",
+      "Event": "events.event_name",
+      "Promotion": "promotions.promo_name",
+      "Campaign": "campaigns.campaign_id",
+      "Week": "receipts.sold"
+    },
+    "metrics": {
+      "Gross sales": [
+        "sum",
+        "gross",
+        "USD"
+      ],
+      "Discounts": [
+        "sum",
+        "discount",
+        "USD"
+      ],
+      "Returns": [
+        "sum",
+        "refunded",
+        "USD"
+      ],
+      "Net sales": [
+        "subtract",
+        "Gross sales,Discounts,Returns",
+        "USD"
+      ],
+      "Units sold": [
+        "sum",
+        "units",
+        "units"
+      ],
+      "Transactions": [
+        "distinct",
+        "receipt_id",
+        "orders"
+      ],
+      "Shoppers": [
+        "distinct",
+        "customer_id",
+        "people"
+      ],
+      "Average order value": [
+        "ratio",
+        "Net sales,Transactions",
+        "USD"
+      ],
+      "Refund rate": [
+        "ratio",
+        "Returns,Gross sales",
+        "fraction"
+      ]
+    }
+  },
+  "results": {
+    "Total": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT 'Total' AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "Total",
+          810,
+          80,
+          65,
+          665,
+          8,
+          4,
+          3,
+          166.25,
+          0.08024691358024691
+        ]
+      ]
+    },
+    "Store": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT store_name AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "Herald Square",
+          400,
+          50,
+          40,
+          310,
+          4,
+          2,
+          1,
+          155.0,
+          0.1
+        ],
+        [
+          "Union Square",
+          410,
+          30,
+          25,
+          355,
+          4,
+          2,
+          2,
+          177.5,
+          0.06097560975609756
+        ]
+      ]
+    },
+    "Department": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT category AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "Beauty",
+          240,
+          30,
+          25,
+          185,
+          3,
+          2,
+          2,
+          92.5,
+          0.10416666666666667
+        ],
+        [
+          "Home",
+          250,
+          10,
+          0,
+          240,
+          2,
+          2,
+          2,
+          120.0,
+          0.0
+        ],
+        [
+          "Shoes",
+          320,
+          40,
+          40,
+          240,
+          3,
+          2,
+          1,
+          120.0,
+          0.125
+        ]
+      ]
+    },
+    "Tier": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT tier AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "Gold",
+          400,
+          50,
+          40,
+          310,
+          4,
+          2,
+          1,
+          155.0,
+          0.1
+        ],
+        [
+          "Guest",
+          260,
+          30,
+          25,
+          205,
+          3,
+          1,
+          1,
+          205.0,
+          0.09615384615384616
+        ],
+        [
+          "Silver",
+          150,
+          0,
+          0,
+          150,
+          1,
+          1,
+          1,
+          150.0,
+          0.0
+        ]
+      ]
+    },
+    "Event": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT event_name AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "Friends and Family",
+          380,
+          50,
+          25,
+          305,
+          4,
+          2,
+          2,
+          152.5,
+          0.06578947368421052
+        ],
+        [
+          "Holiday Preview",
+          430,
+          30,
+          40,
+          360,
+          4,
+          2,
+          2,
+          180.0,
+          0.09302325581395349
+        ]
+      ]
+    },
+    "Promotion": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT promo_name AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "Card offer",
+          650,
+          60,
+          40,
+          550,
+          6,
+          4,
+          3,
+          137.5,
+          0.06153846153846154
+        ],
+        [
+          "Gift offer",
+          160,
+          20,
+          25,
+          115,
+          2,
+          1,
+          1,
+          115.0,
+          0.15625
+        ]
+      ]
+    },
+    "Campaign": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT campaign_id AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "F1",
+          430,
+          30,
+          40,
+          360,
+          4,
+          2,
+          2,
+          180.0,
+          0.09302325581395349
+        ],
+        [
+          "F2",
+          220,
+          30,
+          0,
+          190,
+          2,
+          2,
+          2,
+          95.0,
+          0.0
+        ],
+        [
+          "F3",
+          160,
+          20,
+          25,
+          115,
+          2,
+          1,
+          1,
+          115.0,
+          0.15625
+        ]
+      ]
+    },
+    "Week": {
+      "sql": "WITH credits AS (\n  SELECT line_id, SUM(amount) AS credit\n  FROM refined_refunds WHERE posted::date <= DATE '2026-12-06'\n  GROUP BY line_id\n), cohort AS (\n  SELECT *, COALESCE(credit,0) AS refunded\n  FROM refined_purchases\n  JOIN refined_receipts USING (receipt_id)\nJOIN refined_products USING (product_id)\nJOIN refined_campaigns USING (campaign_id)\nJOIN refined_customers USING (customer_id)\nJOIN refined_stores USING (store_id)\nJOIN refined_promotions USING (promo_id)\nJOIN refined_events USING (event_id)\n  LEFT JOIN credits USING (line_id)\n  WHERE sold::date BETWEEN DATE '2026-11-23' AND DATE '2026-12-06'\n)\nSELECT strftime(date_trunc('week',sold::date),'%Y-%m-%d') AS segment,\n  SUM(gross) AS \"Gross sales\",\n  SUM(discount) AS \"Discounts\",\n  SUM(refunded) AS \"Returns\",\n  (SUM(gross) - SUM(discount) - SUM(refunded)) AS \"Net sales\",\n  SUM(units) AS \"Units sold\",\n  COUNT(DISTINCT receipt_id) AS \"Transactions\",\n  COUNT(DISTINCT customer_id) AS \"Shoppers\",\n  ((SUM(gross) - SUM(discount) - SUM(refunded)) / NULLIF(COUNT(DISTINCT receipt_id), 0)) AS \"Average order value\",\n  (SUM(refunded) / NULLIF(SUM(gross), 0)) AS \"Refund rate\"\nFROM cohort GROUP BY 1 ORDER BY 1",
+      "rows": [
+        [
+          "2026-11-23",
+          430,
+          30,
+          40,
+          360,
+          4,
+          2,
+          2,
+          180.0,
+          0.09302325581395349
+        ],
+        [
+          "2026-11-30",
+          380,
+          50,
+          25,
+          305,
+          4,
+          2,
+          2,
+          152.5,
+          0.06578947368421052
+        ]
+      ]
+    }
+  }
+}

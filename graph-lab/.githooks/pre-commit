@@ -1,0 +1,22 @@
+#!/bin/bash
+# Read the proposed commit, including partial staging, without stashing any edits.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if ! command -v node >/dev/null; then
+    for node in "$HOME"/.cache/codex-runtimes/*/dependencies/node/bin/node; do
+        if [[ -x "$node" ]]; then export PATH="$(dirname "$node"):$PATH"; break; fi
+    done
+fi
+git diff --cached --quiet -- graph-lab && exit 0
+git diff --cached --check
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+cd graph-lab
+for dep in .venv node_modules; do
+    test -d "$dep" || { echo "Missing $dep. See README.md." >&2; exit 1; }
+    ln -s "$PWD/$dep" "$snapshot/graph-lab/$dep"
+done
+cd "$snapshot/graph-lab"
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE PYTHONPATH
+bash Retail/department/check.sh fast

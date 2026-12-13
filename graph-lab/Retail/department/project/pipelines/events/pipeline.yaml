@@ -1,0 +1,54 @@
+version: 2
+id: events
+intent: Keep distinct immutable events by event_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  event_id: VARCHAR
+  event_name: VARCHAR
+  starts: VARCHAR
+  ends: VARCHAR
+key:
+- event_id
+output:
+  columns:
+    event_id: VARCHAR
+    event_name: VARCHAR
+    starts: VARCHAR
+    ends: VARCHAR
+  key:
+  - event_id
+  column_metadata:
+    event_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic event_id
+    event_name:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic event_name
+    starts:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic starts
+    ends:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic ends
+input: input.csv
+stages: {}
+governance:
+  owner: events-data
+  criticality: P3
+column_metadata:
+  event_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic event_id
+  event_name:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic event_name
+  starts:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic starts
+  ends:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic ends

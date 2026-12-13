@@ -1,0 +1,27 @@
+- name: repeat
+  deliveries:
+  - - - F1
+      - A
+      - E1
+    - - F2
+      - A
+      - E2
+  - - - F1
+      - A
+      - E1
+  expected:
+  - - F1
+    - A
+    - E1
+  - - F2
+    - A
+    - E2
+- name: single
+  deliveries:
+  - - - F2
+      - A
+      - E2
+  expected:
+  - - F2
+    - A
+    - E2

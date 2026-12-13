@@ -1,0 +1,20 @@
+- name: repeat
+  deliveries:
+  - - - A
+      - Card offer
+    - - B
+      - Gift offer
+  - - - A
+      - Card offer
+  expected:
+  - - A
+    - Card offer
+  - - B
+    - Gift offer
+- name: single
+  deliveries:
+  - - - B
+      - Gift offer
+  expected:
+  - - B
+    - Gift offer

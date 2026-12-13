@@ -1,0 +1,54 @@
+version: 2
+id: refunds
+intent: Keep distinct immutable refunds by refund_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  refund_id: VARCHAR
+  line_id: VARCHAR
+  posted: VARCHAR
+  amount: BIGINT
+key:
+- refund_id
+output:
+  columns:
+    refund_id: VARCHAR
+    line_id: VARCHAR
+    posted: VARCHAR
+    amount: BIGINT
+  key:
+  - refund_id
+  column_metadata:
+    refund_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic refund_id
+    line_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic line_id
+    posted:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic posted
+    amount:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic amount
+input: input.csv
+stages: {}
+governance:
+  owner: refunds-data
+  criticality: P3
+column_metadata:
+  refund_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic refund_id
+  line_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic line_id
+  posted:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic posted
+  amount:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic amount

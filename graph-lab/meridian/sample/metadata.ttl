@@ -1,0 +1,2500 @@
+@prefix ex: <https://watermark.example/meridian/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wm: <https://watermark.example/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+wm:dependsOn a owl:TransitiveProperty .
+
+ex:allocations_allocation_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Allocation ;
+    wm:column "refined_allocations.allocation_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:allocations_campaign_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Allocation ;
+    wm:column "refined_allocations.campaign_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:allocations_line_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Allocation ;
+    wm:column "refined_allocations.line_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:allocations_to_campaign_id a owl:ObjectProperty ;
+    rdfs:domain ex:Allocation ;
+    rdfs:range ex:Campaign ;
+    owl:inverseOf ex:allocations_from_campaign_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_allocations.campaign_id" .
+
+ex:allocations_to_line_id a owl:ObjectProperty ;
+    rdfs:domain ex:Allocation ;
+    rdfs:range ex:SaleLine ;
+    owl:inverseOf ex:allocations_from_line_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_allocations.line_id" .
+
+ex:allocations_weight_pct a owl:DatatypeProperty ;
+    rdfs:domain ex:Allocation ;
+    wm:column "refined_allocations.weight_pct" ;
+    wm:datatype "BIGINT" .
+
+ex:assortment_assignment_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Assignment ;
+    wm:column "refined_assortment.assignment_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:assortment_brand_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Assignment ;
+    wm:column "refined_assortment.brand_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:assortment_department_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Assignment ;
+    wm:column "refined_assortment.department_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:assortment_product_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Assignment ;
+    wm:column "refined_assortment.product_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:assortment_to_brand_id a owl:ObjectProperty ;
+    rdfs:domain ex:Assignment ;
+    rdfs:range ex:Brand ;
+    owl:inverseOf ex:assortment_from_brand_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_assortment.brand_id" .
+
+ex:assortment_to_department_id a owl:ObjectProperty ;
+    rdfs:domain ex:Assignment ;
+    rdfs:range ex:Department ;
+    owl:inverseOf ex:assortment_from_department_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_assortment.department_id" .
+
+ex:assortment_to_product_id a owl:ObjectProperty ;
+    rdfs:domain ex:Assignment ;
+    rdfs:range ex:Product ;
+    owl:inverseOf ex:assortment_from_product_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_assortment.product_id" .
+
+ex:assortment_valid_from a owl:DatatypeProperty ;
+    rdfs:domain ex:Assignment ;
+    wm:column "refined_assortment.valid_from" ;
+    wm:datatype "VARCHAR" .
+
+ex:assortment_valid_to a owl:DatatypeProperty ;
+    rdfs:domain ex:Assignment ;
+    wm:column "refined_assortment.valid_to" ;
+    wm:datatype "VARCHAR" .
+
+ex:brands_brand_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Brand ;
+    wm:column "refined_brands.brand_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:brands_brand_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Brand ;
+    wm:column "refined_brands.brand_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:budgets_event_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Budget ;
+    wm:column "refined_budgets.event_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:budgets_media_spend a owl:DatatypeProperty ;
+    rdfs:domain ex:Budget ;
+    wm:column "refined_budgets.media_spend" ;
+    wm:datatype "BIGINT" .
+
+ex:budgets_to_event_id a owl:ObjectProperty ;
+    rdfs:domain ex:Budget ;
+    rdfs:range ex:Event ;
+    owl:inverseOf ex:budgets_from_event_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_budgets.event_id" .
+
+ex:campaigns_campaign_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Campaign ;
+    wm:column "refined_campaigns.campaign_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:campaigns_event_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Campaign ;
+    wm:column "refined_campaigns.event_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:campaigns_promo_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Campaign ;
+    wm:column "refined_campaigns.promo_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:campaigns_to_event_id a owl:ObjectProperty ;
+    rdfs:domain ex:Campaign ;
+    rdfs:range ex:Event ;
+    owl:inverseOf ex:campaigns_from_event_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_campaigns.event_id" .
+
+ex:campaigns_to_promo_id a owl:ObjectProperty ;
+    rdfs:domain ex:Campaign ;
+    rdfs:range ex:Promotion ;
+    owl:inverseOf ex:campaigns_from_promo_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_campaigns.promo_id" .
+
+ex:carts_cart_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Cart ;
+    wm:column "refined_carts.cart_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:carts_items_added a owl:DatatypeProperty ;
+    rdfs:domain ex:Cart ;
+    wm:column "refined_carts.items_added" ;
+    wm:datatype "BIGINT" .
+
+ex:carts_to_visit_id a owl:ObjectProperty ;
+    rdfs:domain ex:Cart ;
+    rdfs:range ex:Visit ;
+    owl:inverseOf ex:carts_from_visit_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_carts.visit_id" .
+
+ex:carts_visit_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Cart ;
+    wm:column "refined_carts.visit_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:costs_cost_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Cost ;
+    wm:column "refined_costs.cost_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:costs_product_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Cost ;
+    wm:column "refined_costs.product_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:costs_to_product_id a owl:ObjectProperty ;
+    rdfs:domain ex:Cost ;
+    rdfs:range ex:Product ;
+    owl:inverseOf ex:costs_from_product_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_costs.product_id" .
+
+ex:costs_unit_cost a owl:DatatypeProperty ;
+    rdfs:domain ex:Cost ;
+    wm:column "refined_costs.unit_cost" ;
+    wm:datatype "BIGINT" .
+
+ex:costs_valid_from a owl:DatatypeProperty ;
+    rdfs:domain ex:Cost ;
+    wm:column "refined_costs.valid_from" ;
+    wm:datatype "VARCHAR" .
+
+ex:costs_valid_to a owl:DatatypeProperty ;
+    rdfs:domain ex:Cost ;
+    wm:column "refined_costs.valid_to" ;
+    wm:datatype "VARCHAR" .
+
+ex:customers_customer_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Customer ;
+    wm:column "refined_customers.customer_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:customers_tier a owl:DatatypeProperty ;
+    rdfs:domain ex:Customer ;
+    wm:column "refined_customers.tier" ;
+    wm:datatype "VARCHAR" .
+
+ex:departments_department_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Department ;
+    wm:column "refined_departments.department_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:departments_department_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Department ;
+    wm:column "refined_departments.department_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:events_ends a owl:DatatypeProperty ;
+    rdfs:domain ex:Event ;
+    wm:column "refined_events.ends" ;
+    wm:datatype "VARCHAR" .
+
+ex:events_event_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Event ;
+    wm:column "refined_events.event_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:events_event_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Event ;
+    wm:column "refined_events.event_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:events_starts a owl:DatatypeProperty ;
+    rdfs:domain ex:Event ;
+    wm:column "refined_events.starts" ;
+    wm:datatype "VARCHAR" .
+
+ex:fiscal_days_day_id a owl:DatatypeProperty ;
+    rdfs:domain ex:FiscalDay ;
+    wm:column "refined_fiscal_days.day_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:fiscal_days_is_closed a owl:DatatypeProperty ;
+    rdfs:domain ex:FiscalDay ;
+    wm:column "refined_fiscal_days.is_closed" ;
+    wm:datatype "BIGINT" .
+
+ex:fiscal_days_week_id a owl:DatatypeProperty ;
+    rdfs:domain ex:FiscalDay ;
+    wm:column "refined_fiscal_days.week_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:fulfillment_channel a owl:DatatypeProperty ;
+    rdfs:domain ex:Fulfillment ;
+    wm:column "refined_fulfillment.channel" ;
+    wm:datatype "VARCHAR" .
+
+ex:fulfillment_delivery_method a owl:DatatypeProperty ;
+    rdfs:domain ex:Fulfillment ;
+    wm:column "refined_fulfillment.delivery_method" ;
+    wm:datatype "VARCHAR" .
+
+ex:fulfillment_receipt_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Fulfillment ;
+    wm:column "refined_fulfillment.receipt_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:fulfillment_to_receipt_id a owl:ObjectProperty ;
+    rdfs:domain ex:Fulfillment ;
+    rdfs:range ex:Receipt ;
+    owl:inverseOf ex:fulfillment_from_receipt_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_fulfillment.receipt_id" .
+
+ex:identities_customer_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Visitor ;
+    wm:column "refined_identities.customer_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:identities_to_customer_id a owl:ObjectProperty ;
+    rdfs:domain ex:Visitor ;
+    rdfs:range ex:Customer ;
+    owl:inverseOf ex:identities_from_customer_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_identities.customer_id" .
+
+ex:identities_visitor_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Visitor ;
+    wm:column "refined_identities.visitor_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:membership_customer_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Membership ;
+    wm:column "refined_membership.customer_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:membership_membership_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Membership ;
+    wm:column "refined_membership.membership_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:membership_tier_at_sale a owl:DatatypeProperty ;
+    rdfs:domain ex:Membership ;
+    wm:column "refined_membership.tier_at_sale" ;
+    wm:datatype "VARCHAR" .
+
+ex:membership_to_customer_id a owl:ObjectProperty ;
+    rdfs:domain ex:Membership ;
+    rdfs:range ex:Customer ;
+    owl:inverseOf ex:membership_from_customer_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_membership.customer_id" .
+
+ex:membership_valid_from a owl:DatatypeProperty ;
+    rdfs:domain ex:Membership ;
+    wm:column "refined_membership.valid_from" ;
+    wm:datatype "VARCHAR" .
+
+ex:membership_valid_to a owl:DatatypeProperty ;
+    rdfs:domain ex:Membership ;
+    wm:column "refined_membership.valid_to" ;
+    wm:datatype "VARCHAR" .
+
+<https://watermark.example/meridian/metric/attributed_discounts> a wm:Metric ;
+    rdfs:label "attributed discounts" ;
+    rdfs:comment "Discounts shared by allocation weights" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/attribution> ;
+    wm:dependsOn <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/event_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/promo_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"offer_discount\")" ;
+    wm:owner "marketing" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/attribution> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/attributed_sales> a wm:Metric ;
+    rdfs:label "attributed sales" ;
+    rdfs:comment "Net sales shared by allocation weights" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/attribution> ;
+    wm:alias "event revenue",
+        "promotional net sales" ;
+    wm:dependsOn <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/event_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/promo_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"allocated\")" ;
+    wm:owner "marketing" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/attribution> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/average_order_value> a wm:Metric ;
+    rdfs:label "average order value" ;
+    rdfs:comment "Net sales per distinct qualifying receipt" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/net_sales>,
+        <https://watermark.example/meridian/metric/orders>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:alias "aov" ;
+    wm:dependsOn <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/net_sales>,
+        <https://watermark.example/meridian/metric/orders>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")) / NULLIF(COUNT(DISTINCT \"receipt_id\"), 0))" ;
+    wm:owner "sales" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/cart_rate> a wm:Metric ;
+    rdfs:label "cart rate" ;
+    rdfs:comment "Share of sessions with a cart" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/carts>,
+        <https://watermark.example/meridian/metric/sessions>,
+        <https://watermark.example/meridian/model/web> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/carts>,
+        <https://watermark.example/meridian/metric/sessions>,
+        <https://watermark.example/meridian/model/web>,
+        <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dimension <https://watermark.example/meridian/dimension/device>,
+        <https://watermark.example/meridian/dimension/visited>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"has_cart\") / NULLIF(COUNT(DISTINCT \"visit_id\"), 0))" ;
+    wm:owner "digital" ;
+    wm:unit "percent" ;
+    wm:usesModel <https://watermark.example/meridian/model/web> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/conversion_rate> a wm:Metric ;
+    rdfs:label "conversion rate" ;
+    rdfs:comment "Converted sessions divided by all sessions" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/conversions>,
+        <https://watermark.example/meridian/metric/sessions>,
+        <https://watermark.example/meridian/model/web> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/conversions>,
+        <https://watermark.example/meridian/metric/sessions>,
+        <https://watermark.example/meridian/model/web>,
+        <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dimension <https://watermark.example/meridian/dimension/device>,
+        <https://watermark.example/meridian/dimension/visited>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"converted\") / NULLIF(COUNT(DISTINCT \"visit_id\"), 0))" ;
+    wm:owner "digital" ;
+    wm:unit "percent" ;
+    wm:usesModel <https://watermark.example/meridian/model/web> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/credit_amount> a wm:Metric ;
+    rdfs:label "credit amount" ;
+    rdfs:comment "Credits settled by the selected return desk" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/returns> ;
+    wm:dependsOn <https://watermark.example/meridian/model/returns>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/return_desks>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/posted>,
+        <https://watermark.example/meridian/dimension/return_channel>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"amount\")" ;
+    wm:owner "operations" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/returns> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/customers> a wm:Metric ;
+    rdfs:label "customers" ;
+    rdfs:comment "Different known shoppers including guests" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"customer_id\")" ;
+    wm:owner "loyalty" ;
+    wm:unit "people" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/delayed_refunds> a wm:Metric ;
+    rdfs:label "delayed refunds" ;
+    rdfs:comment "Credits posted after the sale day" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/returns> ;
+    wm:dependsOn <https://watermark.example/meridian/model/returns>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/return_desks>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/posted>,
+        <https://watermark.example/meridian/dimension/return_channel>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"after_sale\")" ;
+    wm:owner "operations" ;
+    wm:unit "refunds" ;
+    wm:usesModel <https://watermark.example/meridian/model/returns> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/discount_rate> a wm:Metric ;
+    rdfs:label "discount rate" ;
+    rdfs:comment "Discounts divided by ticket value" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"discount\") / NULLIF(SUM(\"gross\"), 0))" ;
+    wm:owner "finance" ;
+    wm:unit "percent" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/gross_margin> a wm:Metric ;
+    rdfs:label "gross margin" ;
+    rdfs:comment "Gross profit as a fraction of net sales" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/gross_profit>,
+        <https://watermark.example/meridian/metric/net_sales>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/cost_of_goods>,
+        <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_profit>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/net_sales>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")) - SUM(\"cost_of_goods\")) / NULLIF((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")), 0))" ;
+    wm:owner "finance" ;
+    wm:unit "percent" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/net_movement> a wm:Metric ;
+    rdfs:label "net movement" ;
+    rdfs:comment "Signed stock movement since the first close" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/flow> ;
+    wm:dependsOn <https://watermark.example/meridian/model/flow>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/movements>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:dimension <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"quantity\")" ;
+    wm:owner "inventory" ;
+    wm:unit "units" ;
+    wm:usesModel <https://watermark.example/meridian/model/flow> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/new_customers> a wm:Metric ;
+    rdfs:label "new customers" ;
+    rdfs:comment "Shoppers whose first purchase day is in the selection" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"new_buyer\")" ;
+    wm:owner "loyalty" ;
+    wm:unit "people" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/paid_amount> a wm:Metric ;
+    rdfs:label "paid amount" ;
+    rdfs:comment "Amount captured before refunds including split tender" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/tenders> ;
+    wm:dependsOn <https://watermark.example/meridian/model/tenders>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/payments>,
+        <https://watermark.example/meridian/product/receipts> ;
+    wm:dimension <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/tender>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"paid\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/tenders> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/payment_count> a wm:Metric ;
+    rdfs:label "payment count" ;
+    rdfs:comment "Tender records including split payments" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/tenders> ;
+    wm:dependsOn <https://watermark.example/meridian/model/tenders>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/payments>,
+        <https://watermark.example/meridian/product/receipts> ;
+    wm:dimension <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/tender>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"payment_id\")" ;
+    wm:owner "finance" ;
+    wm:unit "payments" ;
+    wm:usesModel <https://watermark.example/meridian/model/tenders> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/posted_sales> a wm:Metric ;
+    rdfs:label "posted sales" ;
+    rdfs:comment "Candidate reporting policy using posting days for credits" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/charges>,
+        <https://watermark.example/meridian/metric/posted_refunds>,
+        <https://watermark.example/meridian/model/posting> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/charges>,
+        <https://watermark.example/meridian/metric/posted_refunds>,
+        <https://watermark.example/meridian/model/posting>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/day_id>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"charged\") - SUM(\"refunded\"))" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/posting> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/promoted_orders> a wm:Metric ;
+    rdfs:label "promoted orders" ;
+    rdfs:comment "Distinct orders touching a selected event" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/attribution> ;
+    wm:dependsOn <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/event_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/promo_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"receipt_id\")" ;
+    wm:owner "marketing" ;
+    wm:unit "orders" ;
+    wm:usesModel <https://watermark.example/meridian/model/attribution> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/refund_count> a wm:Metric ;
+    rdfs:label "refund count" ;
+    rdfs:comment "Individual credits by posting date" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/returns> ;
+    wm:dependsOn <https://watermark.example/meridian/model/returns>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/return_desks>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/posted>,
+        <https://watermark.example/meridian/dimension/return_channel>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"refund_id\")" ;
+    wm:owner "operations" ;
+    wm:unit "refunds" ;
+    wm:usesModel <https://watermark.example/meridian/model/returns> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/refund_rate> a wm:Metric ;
+    rdfs:label "refund rate" ;
+    rdfs:comment "Credit dollars divided by ticket value" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"credit\") / NULLIF(SUM(\"gross\"), 0))" ;
+    wm:owner "finance" ;
+    wm:unit "percent" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/return_on_ad_spend> a wm:Metric ;
+    rdfs:label "return on ad spend" ;
+    rdfs:comment "Attributed sales divided by event spend without a causal claim" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/event_sales>,
+        <https://watermark.example/meridian/metric/media_spend>,
+        <https://watermark.example/meridian/model/spend> ;
+    wm:alias "roas" ;
+    wm:dependsOn <https://watermark.example/meridian/metric/event_sales>,
+        <https://watermark.example/meridian/metric/media_spend>,
+        <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/model/spend>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/budgets>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/event_name> ;
+    wm:expression "(SUM(\"response\") / NULLIF(SUM(\"media_spend\"), 0))" ;
+    wm:owner "marketing" ;
+    wm:unit "multiple" ;
+    wm:usesModel <https://watermark.example/meridian/model/spend> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/stock_on_hand> a wm:Metric ;
+    rdfs:label "stock on hand" ;
+    rdfs:comment "Units at the latest common close" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/balance> ;
+    wm:alias "closing stock" ;
+    wm:dependsOn <https://watermark.example/meridian/model/balance>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stock>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:dimension <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/snapshot_day>,
+        <https://watermark.example/meridian/dimension/store_name> ;
+    wm:expression "SUM(\"on_hand\")" ;
+    wm:owner "inventory" ;
+    wm:unit "units" ;
+    wm:usesModel <https://watermark.example/meridian/model/balance> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/stockouts> a wm:Metric ;
+    rdfs:label "stockouts" ;
+    rdfs:comment "Empty product and store pairs at close" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/balance> ;
+    wm:dependsOn <https://watermark.example/meridian/model/balance>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stock>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:dimension <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/snapshot_day>,
+        <https://watermark.example/meridian/dimension/store_name> ;
+    wm:expression "SUM(\"empty_location\")" ;
+    wm:owner "inventory" ;
+    wm:unit "locations" ;
+    wm:usesModel <https://watermark.example/meridian/model/balance> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/unit_price> a wm:Metric ;
+    rdfs:label "unit price" ;
+    rdfs:comment "Average ticket value per unit before deductions" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/units>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/units>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"gross\") / NULLIF(SUM(\"units\"), 0))" ;
+    wm:owner "sales" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/units_per_order> a wm:Metric ;
+    rdfs:label "units per order" ;
+    rdfs:comment "Sold units per distinct receipt" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/orders>,
+        <https://watermark.example/meridian/metric/units>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/orders>,
+        <https://watermark.example/meridian/metric/units>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"units\") / NULLIF(COUNT(DISTINCT \"receipt_id\"), 0))" ;
+    wm:owner "sales" ;
+    wm:unit "units" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/visitors> a wm:Metric ;
+    rdfs:label "visitors" ;
+    rdfs:comment "Distinct shoppers after matching devices to customers" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/web> ;
+    wm:dependsOn <https://watermark.example/meridian/model/web>,
+        <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dimension <https://watermark.example/meridian/dimension/device>,
+        <https://watermark.example/meridian/dimension/visited>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"customer_id\")" ;
+    wm:owner "digital" ;
+    wm:unit "people" ;
+    wm:usesModel <https://watermark.example/meridian/model/web> ;
+    wm:version 1 .
+
+ex:movements_moved a owl:DatatypeProperty ;
+    rdfs:domain ex:StockMovement ;
+    wm:column "refined_movements.moved" ;
+    wm:datatype "VARCHAR" .
+
+ex:movements_movement_id a owl:DatatypeProperty ;
+    rdfs:domain ex:StockMovement ;
+    wm:column "refined_movements.movement_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:movements_product_id a owl:DatatypeProperty ;
+    rdfs:domain ex:StockMovement ;
+    wm:column "refined_movements.product_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:movements_quantity a owl:DatatypeProperty ;
+    rdfs:domain ex:StockMovement ;
+    wm:column "refined_movements.quantity" ;
+    wm:datatype "BIGINT" .
+
+ex:movements_store_id a owl:DatatypeProperty ;
+    rdfs:domain ex:StockMovement ;
+    wm:column "refined_movements.store_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:movements_to_moved a owl:ObjectProperty ;
+    rdfs:domain ex:StockMovement ;
+    rdfs:range ex:FiscalDay ;
+    owl:inverseOf ex:movements_from_moved ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_movements.moved" .
+
+ex:movements_to_product_id a owl:ObjectProperty ;
+    rdfs:domain ex:StockMovement ;
+    rdfs:range ex:Product ;
+    owl:inverseOf ex:movements_from_product_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_movements.product_id" .
+
+ex:movements_to_store_id a owl:ObjectProperty ;
+    rdfs:domain ex:StockMovement ;
+    rdfs:range ex:Store ;
+    owl:inverseOf ex:movements_from_store_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_movements.store_id" .
+
+ex:payments_paid a owl:DatatypeProperty ;
+    rdfs:domain ex:Payment ;
+    wm:column "refined_payments.paid" ;
+    wm:datatype "BIGINT" .
+
+ex:payments_payment_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Payment ;
+    wm:column "refined_payments.payment_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:payments_receipt_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Payment ;
+    wm:column "refined_payments.receipt_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:payments_tender a owl:DatatypeProperty ;
+    rdfs:domain ex:Payment ;
+    wm:column "refined_payments.tender" ;
+    wm:datatype "VARCHAR" .
+
+ex:payments_to_receipt_id a owl:ObjectProperty ;
+    rdfs:domain ex:Payment ;
+    rdfs:range ex:Receipt ;
+    owl:inverseOf ex:payments_from_receipt_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_payments.receipt_id" .
+
+<https://watermark.example/meridian/product/customers> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/1f75526b-c30a-58bf-a5b0-61fe91c343b4> ;
+    wm:describes ex:Customer ;
+    wm:key "customer_id" ;
+    wm:owner "loyalty" ;
+    wm:release "ddd022c28e083f5a35e51387cb77dca1c98b78eaf30c0e6dc299bb2cb008d7c6" .
+
+ex:products_category a owl:DatatypeProperty ;
+    rdfs:domain ex:Product ;
+    wm:column "refined_products.category" ;
+    wm:datatype "VARCHAR" .
+
+ex:products_product_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Product ;
+    wm:column "refined_products.product_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:promotions_promo_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Promotion ;
+    wm:column "refined_promotions.promo_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:promotions_promo_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Promotion ;
+    wm:column "refined_promotions.promo_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:purchases_campaign_id a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.campaign_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:purchases_discount a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.discount" ;
+    wm:datatype "BIGINT" .
+
+ex:purchases_gross a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.gross" ;
+    wm:datatype "BIGINT" .
+
+ex:purchases_line_id a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.line_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:purchases_product_id a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.product_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:purchases_receipt_id a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.receipt_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:purchases_to_campaign_id a owl:ObjectProperty ;
+    rdfs:domain ex:SaleLine ;
+    rdfs:range ex:Campaign ;
+    owl:inverseOf ex:purchases_from_campaign_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_purchases.campaign_id" .
+
+ex:purchases_to_product_id a owl:ObjectProperty ;
+    rdfs:domain ex:SaleLine ;
+    rdfs:range ex:Product ;
+    owl:inverseOf ex:purchases_from_product_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_purchases.product_id" .
+
+ex:purchases_to_receipt_id a owl:ObjectProperty ;
+    rdfs:domain ex:SaleLine ;
+    rdfs:range ex:Receipt ;
+    owl:inverseOf ex:purchases_from_receipt_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_purchases.receipt_id" .
+
+ex:purchases_units a owl:DatatypeProperty ;
+    rdfs:domain ex:SaleLine ;
+    wm:column "refined_purchases.units" ;
+    wm:datatype "BIGINT" .
+
+ex:receipts_customer_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Receipt ;
+    wm:column "refined_receipts.customer_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:receipts_receipt_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Receipt ;
+    wm:column "refined_receipts.receipt_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:receipts_sold a owl:DatatypeProperty ;
+    rdfs:domain ex:Receipt ;
+    wm:column "refined_receipts.sold" ;
+    wm:datatype "VARCHAR" .
+
+ex:receipts_store_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Receipt ;
+    wm:column "refined_receipts.store_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:receipts_to_customer_id a owl:ObjectProperty ;
+    rdfs:domain ex:Receipt ;
+    rdfs:range ex:Customer ;
+    owl:inverseOf ex:receipts_from_customer_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_receipts.customer_id" .
+
+ex:receipts_to_sold a owl:ObjectProperty ;
+    rdfs:domain ex:Receipt ;
+    rdfs:range ex:FiscalDay ;
+    owl:inverseOf ex:receipts_from_sold ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_receipts.sold" .
+
+ex:receipts_to_store_id a owl:ObjectProperty ;
+    rdfs:domain ex:Receipt ;
+    rdfs:range ex:Store ;
+    owl:inverseOf ex:receipts_from_store_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_receipts.store_id" .
+
+ex:refunds_amount a owl:DatatypeProperty ;
+    rdfs:domain ex:Refund ;
+    wm:column "refined_refunds.amount" ;
+    wm:datatype "BIGINT" .
+
+ex:refunds_line_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Refund ;
+    wm:column "refined_refunds.line_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:refunds_posted a owl:DatatypeProperty ;
+    rdfs:domain ex:Refund ;
+    wm:column "refined_refunds.posted" ;
+    wm:datatype "VARCHAR" .
+
+ex:refunds_refund_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Refund ;
+    wm:column "refined_refunds.refund_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:refunds_to_line_id a owl:ObjectProperty ;
+    rdfs:domain ex:Refund ;
+    rdfs:range ex:SaleLine ;
+    owl:inverseOf ex:refunds_from_line_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_refunds.line_id" .
+
+ex:refunds_to_posted a owl:ObjectProperty ;
+    rdfs:domain ex:Refund ;
+    rdfs:range ex:FiscalDay ;
+    owl:inverseOf ex:refunds_from_posted ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_refunds.posted" .
+
+ex:regions_region_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Region ;
+    wm:column "refined_regions.region_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:regions_region_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Region ;
+    wm:column "refined_regions.region_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:return_desks_refund_id a owl:DatatypeProperty ;
+    rdfs:domain ex:ReturnDesk ;
+    wm:column "refined_return_desks.refund_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:return_desks_return_channel a owl:DatatypeProperty ;
+    rdfs:domain ex:ReturnDesk ;
+    wm:column "refined_return_desks.return_channel" ;
+    wm:datatype "VARCHAR" .
+
+ex:return_desks_store_id a owl:DatatypeProperty ;
+    rdfs:domain ex:ReturnDesk ;
+    wm:column "refined_return_desks.store_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:return_desks_to_refund_id a owl:ObjectProperty ;
+    rdfs:domain ex:ReturnDesk ;
+    rdfs:range ex:Refund ;
+    owl:inverseOf ex:return_desks_from_refund_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_return_desks.refund_id" .
+
+ex:return_desks_to_store_id a owl:ObjectProperty ;
+    rdfs:domain ex:ReturnDesk ;
+    rdfs:range ex:Store ;
+    owl:inverseOf ex:return_desks_from_store_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_return_desks.store_id" .
+
+ex:segments_customer_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Segment ;
+    wm:column "refined_segments.customer_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:segments_first_order a owl:DatatypeProperty ;
+    rdfs:domain ex:Segment ;
+    wm:column "refined_segments.first_order" ;
+    wm:datatype "VARCHAR" .
+
+ex:segments_segment_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Segment ;
+    wm:column "refined_segments.segment_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:segments_to_customer_id a owl:ObjectProperty ;
+    rdfs:domain ex:Segment ;
+    rdfs:range ex:Customer ;
+    owl:inverseOf ex:segments_from_customer_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_segments.customer_id" .
+
+ex:stock_on_hand a owl:DatatypeProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    wm:column "refined_stock.on_hand" ;
+    wm:datatype "BIGINT" .
+
+ex:stock_product_id a owl:DatatypeProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    wm:column "refined_stock.product_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:stock_snapshot_day a owl:DatatypeProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    wm:column "refined_stock.snapshot_day" ;
+    wm:datatype "VARCHAR" .
+
+ex:stock_snapshot_id a owl:DatatypeProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    wm:column "refined_stock.snapshot_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:stock_store_id a owl:DatatypeProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    wm:column "refined_stock.store_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:stock_to_product_id a owl:ObjectProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    rdfs:range ex:Product ;
+    owl:inverseOf ex:stock_from_product_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_stock.product_id" .
+
+ex:stock_to_snapshot_day a owl:ObjectProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    rdfs:range ex:FiscalDay ;
+    owl:inverseOf ex:stock_from_snapshot_day ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_stock.snapshot_day" .
+
+ex:stock_to_store_id a owl:ObjectProperty ;
+    rdfs:domain ex:StockSnapshot ;
+    rdfs:range ex:Store ;
+    owl:inverseOf ex:stock_from_store_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_stock.store_id" .
+
+ex:stores_store_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Store ;
+    wm:column "refined_stores.store_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:stores_store_name a owl:DatatypeProperty ;
+    rdfs:domain ex:Store ;
+    wm:column "refined_stores.store_name" ;
+    wm:datatype "VARCHAR" .
+
+ex:territories_region_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Territory ;
+    wm:column "refined_territories.region_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:territories_store_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Territory ;
+    wm:column "refined_territories.store_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:territories_territory_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Territory ;
+    wm:column "refined_territories.territory_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:territories_to_region_id a owl:ObjectProperty ;
+    rdfs:domain ex:Territory ;
+    rdfs:range ex:Region ;
+    owl:inverseOf ex:territories_from_region_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_territories.region_id" .
+
+ex:territories_to_store_id a owl:ObjectProperty ;
+    rdfs:domain ex:Territory ;
+    rdfs:range ex:Store ;
+    owl:inverseOf ex:territories_from_store_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_territories.store_id" .
+
+ex:territories_valid_from a owl:DatatypeProperty ;
+    rdfs:domain ex:Territory ;
+    wm:column "refined_territories.valid_from" ;
+    wm:datatype "VARCHAR" .
+
+ex:territories_valid_to a owl:DatatypeProperty ;
+    rdfs:domain ex:Territory ;
+    wm:column "refined_territories.valid_to" ;
+    wm:datatype "VARCHAR" .
+
+ex:visits_converted a owl:DatatypeProperty ;
+    rdfs:domain ex:Visit ;
+    wm:column "refined_visits.converted" ;
+    wm:datatype "BIGINT" .
+
+ex:visits_device a owl:DatatypeProperty ;
+    rdfs:domain ex:Visit ;
+    wm:column "refined_visits.device" ;
+    wm:datatype "VARCHAR" .
+
+ex:visits_to_visited a owl:ObjectProperty ;
+    rdfs:domain ex:Visit ;
+    rdfs:range ex:FiscalDay ;
+    owl:inverseOf ex:visits_from_visited ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_visits.visited" .
+
+ex:visits_to_visitor_id a owl:ObjectProperty ;
+    rdfs:domain ex:Visit ;
+    rdfs:range ex:Visitor ;
+    owl:inverseOf ex:visits_from_visitor_id ;
+    wm:cardinality "many-to-one" ;
+    wm:column "refined_visits.visitor_id" .
+
+ex:visits_visit_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Visit ;
+    wm:column "refined_visits.visit_id" ;
+    wm:datatype "VARCHAR" .
+
+ex:visits_visited a owl:DatatypeProperty ;
+    rdfs:domain ex:Visit ;
+    wm:column "refined_visits.visited" ;
+    wm:datatype "VARCHAR" .
+
+ex:visits_visitor_id a owl:DatatypeProperty ;
+    rdfs:domain ex:Visit ;
+    wm:column "refined_visits.visitor_id" ;
+    wm:datatype "VARCHAR" .
+
+<https://watermark.example/meridian/metric/carts> a wm:Metric ;
+    rdfs:label "carts" ;
+    rdfs:comment "Sessions containing at least one added item" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/web> ;
+    wm:dependsOn <https://watermark.example/meridian/model/web>,
+        <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dimension <https://watermark.example/meridian/dimension/device>,
+        <https://watermark.example/meridian/dimension/visited>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"has_cart\")" ;
+    wm:owner "digital" ;
+    wm:unit "visits" ;
+    wm:usesModel <https://watermark.example/meridian/model/web> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/charges> a wm:Metric ;
+    rdfs:label "charges" ;
+    rdfs:comment "Daily posted charges before credits" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/posting> ;
+    wm:dependsOn <https://watermark.example/meridian/model/posting>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/day_id>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"charged\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/posting> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/conversions> a wm:Metric ;
+    rdfs:label "conversions" ;
+    rdfs:comment "Sessions marked converted" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/web> ;
+    wm:dependsOn <https://watermark.example/meridian/model/web>,
+        <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dimension <https://watermark.example/meridian/dimension/device>,
+        <https://watermark.example/meridian/dimension/visited>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"converted\")" ;
+    wm:owner "digital" ;
+    wm:unit "visits" ;
+    wm:usesModel <https://watermark.example/meridian/model/web> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/event_sales> a wm:Metric ;
+    rdfs:label "event sales" ;
+    rdfs:comment "Allocated sales at whole event grain" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/spend> ;
+    wm:dependsOn <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/model/spend>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/budgets>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/event_name> ;
+    wm:expression "SUM(\"response\")" ;
+    wm:owner "marketing" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/spend> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/gross_profit> a wm:Metric ;
+    rdfs:label "gross profit" ;
+    rdfs:comment "Net sales less unrecovered merchandise cost" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/cost_of_goods>,
+        <https://watermark.example/meridian/metric/net_sales>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/metric/cost_of_goods>,
+        <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/net_sales>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "((SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\")) - SUM(\"cost_of_goods\"))" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/media_spend> a wm:Metric ;
+    rdfs:label "media spend" ;
+    rdfs:comment "Budgeted media expense per event" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/spend> ;
+    wm:dependsOn <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/model/spend>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/budgets>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/event_name> ;
+    wm:expression "SUM(\"media_spend\")" ;
+    wm:owner "marketing" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/spend> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/posted_refunds> a wm:Metric ;
+    rdfs:label "posted refunds" ;
+    rdfs:comment "Credits on the day Finance processed them" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/posting> ;
+    wm:dependsOn <https://watermark.example/meridian/model/posting>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/day_id>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"refunded\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/posting> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/cost_of_goods> a wm:Metric ;
+    rdfs:label "cost of goods" ;
+    rdfs:comment "Sale date cost for all sold units without a recovery credit" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"cost_of_goods\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/model/flow> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/movements>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:dependsOn <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/movements>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:grain "movement_id" .
+
+<https://watermark.example/meridian/product/movements> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/3c345232-a940-5c12-8780-399bcaaf7484> ;
+    wm:describes ex:StockMovement ;
+    wm:key "movement_id" ;
+    wm:owner "inventory" ;
+    wm:release "cb7d1704acb407861744fae5bbe7c35552848f909840718743e9541be50842bb" .
+
+ex:Brand a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Budget a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Department a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Promotion a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Region a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/metric/orders> a wm:Metric ;
+    rdfs:label "orders" ;
+    rdfs:comment "Different receipts containing a selected line" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"receipt_id\")" ;
+    wm:owner "sales" ;
+    wm:unit "orders" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/sessions> a wm:Metric ;
+    rdfs:label "sessions" ;
+    rdfs:comment "Browsing visits including visits without a cart" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/web> ;
+    wm:dependsOn <https://watermark.example/meridian/model/web>,
+        <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dimension <https://watermark.example/meridian/dimension/device>,
+        <https://watermark.example/meridian/dimension/visited>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "COUNT(DISTINCT \"visit_id\")" ;
+    wm:owner "digital" ;
+    wm:unit "visits" ;
+    wm:usesModel <https://watermark.example/meridian/model/web> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/units> a wm:Metric ;
+    rdfs:label "units" ;
+    rdfs:comment "Units sold before refunds" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"units\")" ;
+    wm:owner "sales" ;
+    wm:unit "units" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/product/payments> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/16d7e7f7-b258-5dbc-82d8-91ee16916f92> ;
+    wm:describes ex:Payment ;
+    wm:key "payment_id" ;
+    wm:owner "finance" ;
+    wm:release "5c16db19f8c64e9f3b804caddd9bcea22d4ff089c6e0b5afb5df9196f7e5ce0e" .
+
+<https://watermark.example/meridian/product/stock> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/1bde8a93-417d-5ccf-b5da-d25214ad3c6e> ;
+    wm:describes ex:StockSnapshot ;
+    wm:key "snapshot_id" ;
+    wm:owner "inventory" ;
+    wm:release "8c4b41b877d23285f831af3ace7c04be3a8b4187351274a4f3708bee89516c92" .
+
+ex:Cart a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Fulfillment a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Segment a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Visitor a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/product/budgets> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/b9b62882-59bd-5ff6-a1f4-35385d768aff> ;
+    wm:describes ex:Budget ;
+    wm:key "event_id" ;
+    wm:owner "marketing" ;
+    wm:release "98a27a56292b62bdadc80a17cefa617613d56e0271fa27b3c5a35d926f0c2228" .
+
+<https://watermark.example/meridian/product/return_desks> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/93daf149-4f1f-5348-922b-2b95eba9acde> ;
+    wm:describes ex:ReturnDesk ;
+    wm:key "refund_id" ;
+    wm:owner "operations" ;
+    wm:release "d2efafebb7f83d64b26a0436152f4575fec9d02c78c805e8cbad0f231a303d53" .
+
+ex:Payment a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:ReturnDesk a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/metric/net_sales> a wm:Metric ;
+    rdfs:label "net sales" ;
+    rdfs:comment "Revenue after discounts and refunds by original sale date" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales> ;
+    wm:alias "net revenue",
+        "realized sales" ;
+    wm:dependsOn <https://watermark.example/meridian/metric/discounts>,
+        <https://watermark.example/meridian/metric/gross_sales>,
+        <https://watermark.example/meridian/metric/refunds>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "(SUM(\"gross\") - SUM(\"discount\") - SUM(\"credit\"))" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/model/balance> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stock>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:dependsOn <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/stock>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:grain "snapshot_id" .
+
+<https://watermark.example/meridian/model/tenders> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/payments>,
+        <https://watermark.example/meridian/product/receipts> ;
+    wm:dependsOn <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/payments>,
+        <https://watermark.example/meridian/product/receipts> ;
+    wm:grain "payment_id" .
+
+ex:Allocation a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Cost a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Customer a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Event a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Membership a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/metric/discounts> a wm:Metric ;
+    rdfs:label "discounts" ;
+    rdfs:comment "Reductions already included in payment amounts" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"discount\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+<https://watermark.example/meridian/metric/refunds> a wm:Metric ;
+    rdfs:label "refunds" ;
+    rdfs:comment "All observed credits assigned to the original sale date" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"credit\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+ex:Campaign a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Product a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Refund a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Store a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Territory a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/product/carts> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/ad07cb63-013a-5dd7-9dbe-a9f558b47820> ;
+    wm:describes ex:Cart ;
+    wm:key "cart_id" ;
+    wm:owner "digital" ;
+    wm:release "f99691edbc5b35bbe6911bc366ac6b9d108aabf155aa570f9bc337a851d11206" .
+
+<https://watermark.example/meridian/product/identities> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/dd511680-73d7-5213-bcf5-4a3979dd0aa3> ;
+    wm:describes ex:Visitor ;
+    wm:key "visitor_id" ;
+    wm:owner "loyalty" ;
+    wm:release "16f9c97697684d54657e4047aa3992f985098612c87acff66ae5ba9288e98cb1" .
+
+<https://watermark.example/meridian/product/visits> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/987b2056-3d98-57c7-8c69-87a0255676cb> ;
+    wm:describes ex:Visit ;
+    wm:key "visit_id" ;
+    wm:owner "digital" ;
+    wm:release "175770ffd4296b97f9bad9799c37fbf082a6cf0fbf9d6061622a1731a807bd0b" .
+
+ex:FiscalDay a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:StockMovement a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:StockSnapshot a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Visit a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/model/posting> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/refunds> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:grain "day_id" .
+
+<https://watermark.example/meridian/model/returns> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/return_desks>,
+        <https://watermark.example/meridian/product/stores> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/return_desks>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:grain "refund_id" .
+
+<https://watermark.example/meridian/model/spend> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/product/budgets> ;
+    wm:dependsOn <https://watermark.example/meridian/model/attribution>,
+        <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/budgets>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:grain "event_id" .
+
+<https://watermark.example/meridian/product/allocations> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/f4017175-3b54-52c8-94ac-01b1520e7199> ;
+    wm:describes ex:Allocation ;
+    wm:key "allocation_id" ;
+    wm:owner "marketing" ;
+    wm:release "3d77953cd0e517843dd95d44b49daf86f93b457c5040d3b549e9aad4662a0faf" .
+
+<https://watermark.example/meridian/product/campaigns> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/3e93d072-15bf-53e3-83c4-bd6550937705> ;
+    wm:describes ex:Campaign ;
+    wm:key "campaign_id" ;
+    wm:owner "marketing" ;
+    wm:release "d5834776e950cc120a5e0b3f5bdf7570a43f386b93f3a8a26fdb426e38aa073c" .
+
+<https://watermark.example/meridian/product/events> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/9b6b4134-bd46-5a4f-af3d-18fd5b8d6c49> ;
+    wm:describes ex:Event ;
+    wm:key "event_id" ;
+    wm:owner "marketing" ;
+    wm:release "3feadd51edfc50cc915b77b094ead7d029d112ac0a6130c2dfdc038a6c2b5327" .
+
+<https://watermark.example/meridian/product/promotions> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/7809cb15-0fc5-50fb-8a4d-cc428b4d056a> ;
+    wm:describes ex:Promotion ;
+    wm:key "promo_id" ;
+    wm:owner "marketing" ;
+    wm:release "8adca82baafc480ea2b52f3b3f3a4d9bb11f2d0099a3be79e88d248973cb6e15" .
+
+ex:Assignment a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+ex:Receipt a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/metric/gross_sales> a wm:Metric ;
+    rdfs:label "gross sales" ;
+    rdfs:comment "Ticket value before discounts and refunds" ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dimension <https://watermark.example/meridian/dimension/audience>,
+        <https://watermark.example/meridian/dimension/brand_name>,
+        <https://watermark.example/meridian/dimension/category>,
+        <https://watermark.example/meridian/dimension/channel>,
+        <https://watermark.example/meridian/dimension/delivery_method>,
+        <https://watermark.example/meridian/dimension/department_name>,
+        <https://watermark.example/meridian/dimension/line_id>,
+        <https://watermark.example/meridian/dimension/region_name>,
+        <https://watermark.example/meridian/dimension/segment_name>,
+        <https://watermark.example/meridian/dimension/sold>,
+        <https://watermark.example/meridian/dimension/store_name>,
+        <https://watermark.example/meridian/dimension/tier_at_sale>,
+        <https://watermark.example/meridian/dimension/week_id> ;
+    wm:expression "SUM(\"gross\")" ;
+    wm:owner "finance" ;
+    wm:unit "USD" ;
+    wm:usesModel <https://watermark.example/meridian/model/sales> ;
+    wm:version 1 .
+
+ex:SaleLine a owl:Class ;
+    rdfs:subClassOf wm:Record .
+
+<https://watermark.example/meridian/model/attribution> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/promotions> ;
+    wm:dependsOn <https://watermark.example/meridian/model/sales>,
+        <https://watermark.example/meridian/product/allocations>,
+        <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/campaigns>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/events>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/promotions>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:grain "allocation_id" .
+
+<https://watermark.example/meridian/model/web> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:dependsOn <https://watermark.example/meridian/product/carts>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/identities>,
+        <https://watermark.example/meridian/product/visits> ;
+    wm:grain "visit_id" .
+
+<https://watermark.example/meridian/product/assortment> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/7f9f7acc-59bb-517a-8e33-235b107ac761> ;
+    wm:describes ex:Assignment ;
+    wm:key "assignment_id" ;
+    wm:owner "merchandising" ;
+    wm:release "598d6422b6e62ca391eeee90fd0d5baccad25be5ef3ea87dbad877f47ac99bca" .
+
+<https://watermark.example/meridian/product/brands> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/2d7e4d4f-c7a2-5448-b26c-3820a276735f> ;
+    wm:describes ex:Brand ;
+    wm:key "brand_id" ;
+    wm:owner "merchandising" ;
+    wm:release "ae934aed907946ecdd5c560c85401e55f97081039cda84b82478d47c0b66fc4a" .
+
+<https://watermark.example/meridian/product/costs> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/11ab0390-eeae-57b3-b364-ec9191d68757> ;
+    wm:describes ex:Cost ;
+    wm:key "cost_id" ;
+    wm:owner "finance" ;
+    wm:release "aa995763b95385871d21523c3ca2a3274689d7288ac3ed81eef37e8513cad868" .
+
+<https://watermark.example/meridian/product/departments> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/7862a3ff-913f-56f9-b8ab-2c3afdffdb30> ;
+    wm:describes ex:Department ;
+    wm:key "department_id" ;
+    wm:owner "merchandising" ;
+    wm:release "20b53c535bb4f9edbf2ec4772c26f38b0d9bbcb3e6c9cdfa197dde783f4dcca5" .
+
+<https://watermark.example/meridian/product/membership> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/72a7a581-d12c-574e-a0f1-dd6ef63c990f> ;
+    wm:describes ex:Membership ;
+    wm:key "membership_id" ;
+    wm:owner "loyalty" ;
+    wm:release "d15e1dfddb97318dd079601773d6f9955a28ce8d8d9898a303b2278dffff55bf" .
+
+<https://watermark.example/meridian/product/purchases> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/fb6e1b0c-d2d9-5265-9344-641073a55ce2> ;
+    wm:describes ex:SaleLine ;
+    wm:key "line_id" ;
+    wm:owner "sales" ;
+    wm:release "9df5ac90171e7df572a07f7afedf63d4bfd73b9b0d99f3325fabce309847bc3a" .
+
+<https://watermark.example/meridian/product/regions> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/c201d2dd-eaa4-5e41-bcba-ff7b98a05520> ;
+    wm:describes ex:Region ;
+    wm:key "region_id" ;
+    wm:owner "operations" ;
+    wm:release "3f234c156177b8e4ed9e5e1784e70a1dd857686cb1220d14e7b1f1f726b6153c" .
+
+<https://watermark.example/meridian/product/segments> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/21b401b5-6632-57c8-a60b-e872be8d4a36> ;
+    wm:describes ex:Segment ;
+    wm:key "customer_id" ;
+    wm:owner "loyalty" ;
+    wm:release "648b4b8cbb1f08f16e38ff37a0089e3c8c02c52293f61e75306a81e3827637a0" .
+
+<https://watermark.example/meridian/product/territories> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/341b8493-0926-5176-8364-751477d2c90d> ;
+    wm:describes ex:Territory ;
+    wm:key "territory_id" ;
+    wm:owner "operations" ;
+    wm:release "87210669c4a85823a7c749daf10abc1b6ee4db283e7b9554d606bac98d370932" .
+
+<https://watermark.example/meridian/product/refunds> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/d0fcc5d6-9327-5077-9f04-42ff0f92c4af> ;
+    wm:describes ex:Refund ;
+    wm:key "refund_id" ;
+    wm:owner "finance" ;
+    wm:release "ca27a609436bc2025dfac20313498e6c5a88a4853148d3c46a5dc008dd5fc86b" .
+
+<https://watermark.example/meridian/product/fulfillment> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/f74718d9-3cbd-511b-aaf1-065ad1f35177> ;
+    wm:describes ex:Fulfillment ;
+    wm:key "receipt_id" ;
+    wm:owner "operations" ;
+    wm:release "0206cd5a66e269c1b7e37309b2aba9f0e55002af6108e97590fdd262339a7767" .
+
+<https://watermark.example/meridian/product/receipts> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/dca7723d-ccf1-55da-b682-cdad7a168f13> ;
+    wm:describes ex:Receipt ;
+    wm:key "receipt_id" ;
+    wm:owner "sales" ;
+    wm:release "d21508d8f4ce709a083c43c85856c0ba77950892c07ec7d4abe2db23654b40db" .
+
+<https://watermark.example/meridian/product/products> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/235e046f-9488-5f08-ab06-9624f7a742d5> ;
+    wm:describes ex:Product ;
+    wm:key "product_id" ;
+    wm:owner "merchandising" ;
+    wm:release "b0ad50213fb398a4bd76def9f7e6899226dce57625f808d635231b0b71e3428f" .
+
+<https://watermark.example/meridian/product/stores> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/1233b114-b2bd-5328-bfa9-b1bc5d33b342> ;
+    wm:describes ex:Store ;
+    wm:key "store_id" ;
+    wm:owner "operations" ;
+    wm:release "007bf35db03bf84babf3868e51da13579f70fc93da51051f67aff28ee2258ecd" .
+
+<https://watermark.example/meridian/product/fiscal_days> a wm:Product ;
+    prov:wasGeneratedBy <https://watermark.example/meridian/run/505237ee-5606-5100-becc-1b5119be64a3> ;
+    wm:describes ex:FiscalDay ;
+    wm:key "day_id" ;
+    wm:owner "finance" ;
+    wm:release "4e5972f4136e8ac3c5511cf3cfa1b82e4f3b0605a37ebda5ad87dbf5b3f1e021" .
+
+<https://watermark.example/meridian/model/sales> a wm:Model ;
+    prov:wasDerivedFrom <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:dependsOn <https://watermark.example/meridian/product/assortment>,
+        <https://watermark.example/meridian/product/brands>,
+        <https://watermark.example/meridian/product/costs>,
+        <https://watermark.example/meridian/product/departments>,
+        <https://watermark.example/meridian/product/fiscal_days>,
+        <https://watermark.example/meridian/product/fulfillment>,
+        <https://watermark.example/meridian/product/membership>,
+        <https://watermark.example/meridian/product/products>,
+        <https://watermark.example/meridian/product/purchases>,
+        <https://watermark.example/meridian/product/receipts>,
+        <https://watermark.example/meridian/product/refunds>,
+        <https://watermark.example/meridian/product/regions>,
+        <https://watermark.example/meridian/product/segments>,
+        <https://watermark.example/meridian/product/stores>,
+        <https://watermark.example/meridian/product/territories> ;
+    wm:grain "line_id" .

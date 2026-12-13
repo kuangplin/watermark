@@ -1,0 +1,34 @@
+.venv/
+node_modules/
+__pycache__/
+.DS_Store
+Watermark-Lab/runtime/
+Watermark-Lab/.agent/
+**/.watermark/
+.mypy_cache/
+.coverage
+.coverage.*
+# Local runtimes, machine-specific paths and generated evidence
+*.zip
+*.duckdb
+*.duckdb.wal
+*.sqlite
+.ruff_cache/
+dist/
+Retail/checkout.txt
+Watermark-Lab/env.sh
+Retail/department/.writer
+Retail/department/.pending
+Retail/department/history/
+Retail/department/trace.json
+Retail/department/scheduler.log
+**/commands.jsonl
+**/tool_calls.jsonl
+**/pipelines/*/published
+# Disposable results from the standalone Watermark exercises
+Retail/change-evidence.json
+Retail/rehearsal.json
+
+# Generated Meridian project, DuckDB sources and local learner records
+.meridian/
+Meridian-Review/

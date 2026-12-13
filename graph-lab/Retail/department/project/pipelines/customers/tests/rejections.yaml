@@ -1,0 +1,7 @@
+- name: invalid
+  baseline: repeat
+  delivery:
+  - - INVALID
+    - Gold
+  stage: trusted
+  check: invalid_key

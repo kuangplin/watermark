@@ -1,0 +1,20 @@
+- name: repeat
+  deliveries:
+  - - - S1
+      - Herald Square
+    - - S2
+      - Union Square
+  - - - S1
+      - Herald Square
+  expected:
+  - - S1
+    - Herald Square
+  - - S2
+    - Union Square
+- name: single
+  deliveries:
+  - - - S2
+      - Union Square
+  expected:
+  - - S2
+    - Union Square

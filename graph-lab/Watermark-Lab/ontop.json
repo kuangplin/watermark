@@ -1,0 +1,8 @@
+{
+  "product": "returns_analytics",
+  "revision": "5458e8a86e9bb4f8bb5152565b1bc62f72fe6f16480e0ea20544705b33a0cfa3",
+  "release_id": "f4eb0632fa8e2d83943386a1784e89de79f3fef7ef32df89ec8649af99a2e894",
+  "run": "c09c382b-1084-5f10-ba52-196e05975292",
+  "committed_at": "2026-12-13T13:54:37.447739+00:00",
+  "csv": "row,v0,v1,v2\nhttps://watermark.example/row/returns_analytics/Downtown/kettle,Downtown,kettle,2\nhttps://watermark.example/row/returns_analytics/Downtown/toaster,Downtown,toaster,1\nhttps://watermark.example/row/returns_analytics/Uptown/kettle,Uptown,kettle,1\n"
+}

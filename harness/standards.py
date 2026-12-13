@@ -196,7 +196,9 @@ def python_check(root: Path) -> list:
     base = Path(root).resolve(strict=True)
     checks = ["--ignore-noqa", "--target-version", "py39", "--select", "E4,E7,E9,F", "--output-format", "json"]
     with TemporaryDirectory() as temp:
-        records, status = _lint("ruff", ["check", *RUFF_OPTIONS, *checks, str(base)], Path(temp))
+        records, status = _lint(
+            "ruff", ["check", *RUFF_OPTIONS, *checks, "--exclude", "graph-lab", str(base)], Path(temp)
+        )
     if bool(status) != bool(records):
         raise RuntimeError("Ruff exit status disagrees with its diagnostics")
     return [

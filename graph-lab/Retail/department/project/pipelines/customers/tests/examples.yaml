@@ -1,0 +1,20 @@
+- name: repeat
+  deliveries:
+  - - - C1
+      - Gold
+    - - C2
+      - Silver
+  - - - C1
+      - Gold
+  expected:
+  - - C1
+    - Gold
+  - - C2
+    - Silver
+- name: single
+  deliveries:
+  - - - C2
+      - Silver
+  expected:
+  - - C2
+    - Silver

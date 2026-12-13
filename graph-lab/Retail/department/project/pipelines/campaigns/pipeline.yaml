@@ -1,0 +1,46 @@
+version: 2
+id: campaigns
+intent: Keep distinct immutable campaigns by campaign_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  campaign_id: VARCHAR
+  promo_id: VARCHAR
+  event_id: VARCHAR
+key:
+- campaign_id
+output:
+  columns:
+    campaign_id: VARCHAR
+    promo_id: VARCHAR
+    event_id: VARCHAR
+  key:
+  - campaign_id
+  column_metadata:
+    campaign_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic campaign_id
+    promo_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic promo_id
+    event_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic event_id
+input: input.csv
+stages: {}
+governance:
+  owner: campaigns-data
+  criticality: P3
+column_metadata:
+  campaign_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic campaign_id
+  promo_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic promo_id
+  event_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic event_id

@@ -1,0 +1,9 @@
+@prefix : <https://retail.example/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+:MetricShape a sh:NodeShape ;
+ sh:targetClass :Metric ;
+ sh:property [ sh:path :owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path :uses ; sh:minCount 1 ] ;
+ sh:property [ sh:path :formula ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path :grain ; sh:hasValue :SaleLine ] ;
+ sh:property [ sh:path :dimension ; sh:minCount 7 ; sh:class :Dimension ] .

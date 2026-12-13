@@ -1,0 +1,7 @@
+@prefix rr: <http://www.w3.org/ns/r2rml#> .
+<https://watermark.example/map/returns_analytics> a rr:TriplesMap ;
+rr:logicalTable [ rr:tableName "refined_store_returns" ] ;
+rr:subjectMap [ rr:template "https://watermark.example/row/returns_analytics/{store}/{product}" ; rr:class <https://watermark.example/Summary> ] ;
+rr:predicateObjectMap [ rr:predicate <https://watermark.example/returns_analytics/store> ; rr:objectMap [ rr:column "store" ] ] ;
+rr:predicateObjectMap [ rr:predicate <https://watermark.example/returns_analytics/product> ; rr:objectMap [ rr:column "product" ] ] ;
+rr:predicateObjectMap [ rr:predicate <https://watermark.example/returns_analytics/total_units> ; rr:objectMap [ rr:column "total_units" ] ] .

@@ -1,0 +1,78 @@
+version: 2
+id: purchases
+intent: Keep distinct immutable purchases by line_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  line_id: VARCHAR
+  receipt_id: VARCHAR
+  product_id: VARCHAR
+  campaign_id: VARCHAR
+  units: BIGINT
+  gross: BIGINT
+  discount: BIGINT
+key:
+- line_id
+output:
+  columns:
+    line_id: VARCHAR
+    receipt_id: VARCHAR
+    product_id: VARCHAR
+    campaign_id: VARCHAR
+    units: BIGINT
+    gross: BIGINT
+    discount: BIGINT
+  key:
+  - line_id
+  column_metadata:
+    line_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic line_id
+    receipt_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic receipt_id
+    product_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic product_id
+    campaign_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic campaign_id
+    units:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic units
+    gross:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic gross
+    discount:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic discount
+input: input.csv
+stages: {}
+governance:
+  owner: purchases-data
+  criticality: P3
+column_metadata:
+  line_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic line_id
+  receipt_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic receipt_id
+  product_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic product_id
+  campaign_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic campaign_id
+  units:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic units
+  gross:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic gross
+  discount:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic discount

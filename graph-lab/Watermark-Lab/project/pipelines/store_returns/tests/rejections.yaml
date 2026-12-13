@@ -1,0 +1,12 @@
+- name: conflicting kettle quantity at identical revision and time
+  baseline: latest store time resolves equal revisions
+  delivery:
+  - [Downtown, 101, 1, kettle, 9, 2, 36300000000]
+  stage: trusted
+  check: key_conflict
+- name: missing required return quantity
+  baseline: latest store time resolves equal revisions
+  delivery:
+  - [Downtown, 103, 1, kettle, null, 1, 100]
+  stage: raw
+  check: schema_required_quantity

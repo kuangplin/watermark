@@ -1,0 +1,34 @@
+- name: repeat
+  deliveries:
+  - - - E1
+      - Holiday Preview
+      - '2026-11-23'
+      - '2026-11-29'
+    - - E2
+      - Friends and Family
+      - '2026-11-30'
+      - '2026-12-06'
+  - - - E1
+      - Holiday Preview
+      - '2026-11-23'
+      - '2026-11-29'
+  expected:
+  - - E1
+    - Holiday Preview
+    - '2026-11-23'
+    - '2026-11-29'
+  - - E2
+    - Friends and Family
+    - '2026-11-30'
+    - '2026-12-06'
+- name: single
+  deliveries:
+  - - - E2
+      - Friends and Family
+      - '2026-11-30'
+      - '2026-12-06'
+  expected:
+  - - E2
+    - Friends and Family
+    - '2026-11-30'
+    - '2026-12-06'

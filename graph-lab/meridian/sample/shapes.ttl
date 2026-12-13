@@ -1,0 +1,11 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix wm: <https://watermark.example/> .
+wm:MetricShape a sh:NodeShape ; sh:targetClass wm:Metric ;
+    sh:property [ sh:path wm:owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:expression ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:usesModel ; sh:class wm:Model ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:dependsOn ; sh:minCount 1 ] .
+wm:ProductShape a sh:NodeShape ; sh:targetClass wm:Product ;
+    sh:property [ sh:path wm:key ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:release ; sh:minCount 1 ; sh:maxCount 1 ] .

@@ -1,0 +1,356 @@
+.wm {
+  min-height: 100vh;
+  background: #f6f9fe;
+  color: #0b2145;
+  font-size: 15px;
+  --p: #005edd;
+}
+.wmhead,
+.wmrow,
+.mapTop,
+.pairing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wmhead {
+  background: white;
+  height: 62px;
+  border-bottom: 1px solid #d1dcf0;
+  padding: 0 3%;
+  gap: 18px;
+}
+.wmhead span {
+  margin-left: auto;
+  color: #027360;
+}
+.wmhead b {
+  border-left: 1px solid #b4c6dd;
+  padding-left: 18px;
+  font-size: 19px;
+}
+.wmhead button:first-child {
+  font-size: 18px;
+  font-weight: 700;
+}
+.wm button,
+.wm select,
+.wm input {
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-weight: 550;
+  position: static;
+  opacity: 1;
+  width: auto;
+}
+.wm button:hover,
+.wm .picked {
+  background: #eaf3ff;
+  color: #005cca;
+}
+.wm select,
+.wm input {
+  border: 1px solid #baccdf;
+  background: white;
+}
+.wmContent {
+  width: min(94%, 1280px);
+  margin: auto;
+  padding: 32px 0;
+}
+.wmrow {
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.wm h1 {
+  font-size: 31px;
+}
+.wm small {
+  background: #e6eef9;
+  color: #3b587f;
+  font:
+    13px ui-monospace,
+    monospace;
+}
+.products button {
+  flex: 1;
+  padding: 15px 18px;
+  border: 1px solid #cfdbeb;
+  font-size: 17px;
+}
+.products button.picked {
+  border-color: #0061ec;
+  box-shadow: inset 0 0 0 1px #0061ec;
+}
+.products span {
+  margin-left: auto;
+  font-size: 12px;
+  background: #dcf7ee;
+  color: #006551;
+  border-radius: 18px;
+  padding: 4px 9px;
+}
+.products .hold,
+.wm [role="alert"] {
+  color: #9d3e1e;
+  background: #ffede2;
+}
+.wm [role="alert"] {
+  padding: 14px;
+  white-space: pre-wrap;
+}
+.wmTabs {
+  border-bottom: 1px solid #c7d7ec;
+  gap: 4px;
+}
+.wmTabs button {
+  background: none;
+  border-radius: 0;
+  gap: 6px;
+  font-size: 14px;
+  padding: 13px 10px;
+  color: #4d6384;
+}
+.wmTabs .picked {
+  box-shadow: inset 0 -3px #0865e4;
+  background: transparent;
+  color: #075ee0;
+}
+.wmgrid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 18px;
+}
+.wmPanel,
+.info,
+.map {
+  background: white;
+  border: 1px solid #cddbec;
+  border-radius: 12px;
+  padding: 22px;
+  min-width: 0;
+  box-shadow: 0 3px 8px #10326006;
+}
+.map {
+  padding: 0;
+  align-self: start;
+  overflow: hidden;
+  background:
+    radial-gradient(#cddcf2 0.8px, transparent 1px) 0 0/17px 17px,
+    #fbfdff;
+}
+.map > svg {
+  max-height: 47vh;
+  width: 100%;
+}
+.map g {
+  cursor: pointer;
+}
+.map g:hover rect {
+  stroke-width: 3;
+}
+.map text {
+  fill: #082754;
+  font-size: 17px;
+  text-anchor: middle;
+  font-weight: 650;
+}
+.map .sub {
+  font-size: 13px;
+  fill: #496589;
+  font-weight: 450;
+}
+.mapTop,
+.mapFoot {
+  background: white;
+  padding: 16px 20px;
+  font-weight: 650;
+  border-bottom: 1px solid #d7e1f0;
+}
+.mapTop span,
+.mapFoot {
+  margin-left: auto;
+  font-weight: 450;
+  color: #496589;
+  font-size: 14px;
+}
+.mapFoot {
+  border-top: 1px solid #d7e1f0;
+  border-bottom: 0;
+}
+.wm h3 {
+  margin: 2px 0 20px;
+}
+.pairing {
+  justify-content: space-between;
+  padding: 13px 0;
+  border-bottom: 1px solid #e0e7ef;
+  font-size: 14px;
+}
+.pairing b {
+  font-weight: 600;
+}
+.wm p {
+  color: #455e81;
+}
+.wm .blue {
+  background: #0062e9;
+  color: white;
+  margin: 6px 0;
+}
+.wm .blue:hover {
+  background: #004fb9;
+  color: white;
+}
+.wm textarea {
+  width: 100%;
+  padding: 14px;
+  border-radius: 9px;
+  border: 1px solid #c8d6ed;
+  min-height: 320px;
+  font: 14px/1.5 monospace;
+  background: #f8faff;
+  color: #0b365f;
+}
+.wm .wmPanel .wmrow {
+  margin-top: 20px;
+}
+.wm pre {
+  background: #f4f7fc;
+  color: #183964;
+}
+.wm td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .wmgrid {
+    grid-template-columns: 1fr;
+  }
+  .wmTabs {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .wmTabs button {
+    white-space: nowrap;
+  }
+  .wmhead span {
+    display: none;
+  }
+  .wmhead {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .wmhead b {
+    font-size: 15px;
+    padding-left: 7px;
+  }
+  .wmhead button:first-child {
+    font-size: 14px;
+  }
+  .wm button {
+    padding: 9px;
+  }
+  .wmContent {
+    padding-top: 20px;
+  }
+  .wmPanel {
+    padding: 13px;
+  }
+  .wm h1 {
+    font-size: 25px;
+  }
+  .wm small {
+    margin: 0;
+  }
+  .products button {
+    font-size: 14px;
+  }
+  .wm .scroll {
+    overflow: auto;
+  }
+  .wm table {
+    min-width: 450px;
+  }
+}
+.mapTop svg {
+  flex: none;
+}
+@media (min-width: 941px) and (max-height: 800px) {
+  .wmContent {
+    padding-top: 20px;
+  }
+  .wmrow {
+    margin-bottom: 14px;
+  }
+  .pairing {
+    padding: 10px 0;
+  }
+  .info {
+    padding: 16px;
+  }
+  .info p {
+    font-size: 14px;
+  }
+  .map > svg {
+    max-height: 43vh;
+  }
+}
+.wm .map {
+  overflow-x: auto;
+}
+.dept .wmgrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 20px;
+}
+.dept .segment {
+  margin: 24px 0;
+}
+.dept strong {
+  float: right;
+}
+.dept .segment div + div {
+  height: 9px;
+  background: #1262cf;
+  border-radius: 4px;
+  margin-top: 9px;
+}
+.dept .rel {
+  background: #edf5ff;
+  border-left: 3px solid #2874cc;
+  padding: 12px;
+  margin: 10px 0;
+}
+.dept p {
+  color: #496280;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin-top: 22px;
+}
+.dept pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 55vh;
+  overflow: auto;
+  padding: 18px;
+  background: white;
+}
+.dept table {
+  min-width: 1450px;
+  background: white;
+}
+.dept td,
+.dept th {
+  padding: 12px;
+  white-space: nowrap;
+}
+.dept .wmhead button:last-child {
+  background: #075cc7;
+  color: white;
+}
+@media (max-width: 690px) {
+  .dept .wmhead span,
+  .dept .wmhead b {
+    display: none;
+  }
+}

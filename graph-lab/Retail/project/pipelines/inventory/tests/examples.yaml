@@ -1,0 +1,35 @@
+- name: repeat
+  deliveries:
+  - - - a
+      - East
+      - cup
+      - 3
+    - - b
+      - East
+      - cup
+      - 2
+    - - c
+      - West
+      - cup
+      - 1
+  - - - a
+      - East
+      - cup
+      - 3
+  expected:
+  - - East
+    - cup
+    - 5
+  - - West
+    - cup
+    - 1
+- name: zeros
+  deliveries:
+  - - - d
+      - East
+      - pan
+      - 0
+  expected:
+  - - East
+    - pan
+    - 0

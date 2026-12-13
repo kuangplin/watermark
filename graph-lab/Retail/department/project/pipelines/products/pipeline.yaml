@@ -1,0 +1,38 @@
+version: 2
+id: products
+intent: Keep distinct immutable products by product_id. Reject invalid identifiers.
+schedule:
+  cron: 0 0 * * *
+  timezone: America/New_York
+source:
+  kind: csv
+columns:
+  product_id: VARCHAR
+  category: VARCHAR
+key:
+- product_id
+output:
+  columns:
+    product_id: VARCHAR
+    category: VARCHAR
+  key:
+  - product_id
+  column_metadata:
+    product_id:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic product_id
+    category:
+      pii_basis: reviewed_non_identifying
+      description: Synthetic category
+input: input.csv
+stages: {}
+governance:
+  owner: products-data
+  criticality: P3
+column_metadata:
+  product_id:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic product_id
+  category:
+    pii_basis: reviewed_non_identifying
+    description: Synthetic category

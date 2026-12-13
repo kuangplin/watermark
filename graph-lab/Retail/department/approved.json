@@ -1,0 +1,21 @@
+{
+  "model.yaml": "b188f41d15c6a9273e62ad0bf75393f23c3643165445f6f52d23b87be9ab9cb6",
+  "graph.py": "59b2f3deba31f4daa1dd6abee8ada7d87a14415a8208cda516366ade71d39648",
+  "run.py": "4e2a1b1a134386f241c3987f4c9633263be373c6f9ea7f2886e76ed07617bcb6",
+  "contracts.py": "b6b8aa431d09010cb4512c77e157f79d647bbe7861f21bc679a117ccc4330490",
+  "seed.sql": "8abafab6eb342874fe9652dd52931ccf0772fe5a45693b06288734214860569c",
+  "cutoffs.json": "4d3ca70506cefd8cf2aa313147e089c3795af4cc0d43a34374b274efaaac664a",
+  "shapes.ttl": "91d4c564fe770e7802390f3b9809212c525f88834f1bf5f37293da0f3fa60267",
+  "versions.json": "30bbbdbc719e6b4ca21a8bd9cc9355488c33b5f1e0bb055986d44144994694db",
+  "gate.py": "f6424f7e34763b01b60d4769ab9e9dab2f2b9f87a8ebcfb1d4de8c4f7e763dd6",
+  "query.rq": "09e93ce3f46a4bcdb8e5dd69389a154dc2df75dd47d4bde083e18131f564da63",
+  "project/pipelines/campaigns/input.csv": "f1f30bcdfcbb3f9e2641b9bc8eb7c3f1d8f7c8046af110eb89365280d24aa0ac",
+  "project/pipelines/customers/input.csv": "fc20484dcddf09790c06577dd7c4c4c2fb3747208ba5da6896c6038fcaca8a8b",
+  "project/pipelines/events/input.csv": "f222bb83383c3bdb5966c327069c6eb2c850906f89d89d0f80e85724600362b0",
+  "project/pipelines/products/input.csv": "ea9771c95ed8d8abd86a7268640b5611a381cb6731027df029beab14383130a4",
+  "project/pipelines/promotions/input.csv": "0ade673d8b685b65ff6b19f7d54bece19b0c8b7faebe4af48b242532537b6d7f",
+  "project/pipelines/purchases/input.csv": "8b766ad65e01e279bbdc3554887e1173a6436f352660e908fe2f2854c7718d23",
+  "project/pipelines/receipts/input.csv": "45da82d630e421c0ede9cd2da8a84e37f3cf77aaac6534a4f402977052927e58",
+  "project/pipelines/refunds/input.csv": "f5c35fd252183aaf98f038398aa4d8601a3d84a72e65b6c8642d9b2ceb85e492",
+  "project/pipelines/stores/input.csv": "1a3737497772446436862af13bb2fa9572ea22ff85612520cb15b02b840a4eda"
+}

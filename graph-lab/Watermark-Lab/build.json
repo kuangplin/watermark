@@ -1,0 +1,9 @@
+{
+  "checks": 5,
+  "revision": "91dccad9a7a4a68e8591a169127c2927c840cae50c131497801ecd539d49f5a0",
+  "artifacts": [
+    "metadata.ttl",
+    "mapping.ttl",
+    "shapes.ttl"
+  ]
+}

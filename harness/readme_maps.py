@@ -15,6 +15,9 @@ def check_maps(root, paths):
     for path in paths:
         if path.is_relative_to("docs/plans"):
             continue
+        if path.is_relative_to("graph-lab"):
+            expected[Path(".")].add("graph-lab")
+            continue
         owner = path.parent
         if owner.name == "checks" and owner.parent.parent.name in {"raw", "trusted", "refined"}:
             owner = owner.parent

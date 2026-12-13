@@ -1,0 +1,14 @@
+PREFIX : <https://retail.example/>
+SELECT ?line ?receipt ?customer ?tier ?store ?category ?campaign ?promotion ?event ?sold ?units ?gross ?discount ?refund ?posted ?amount
+WHERE {
+ ?l a :SaleLine ; :line_id ?line ; :hasTransaction ?t ; :hasProduct ?p ;
+    :hasPromotionalEvent ?c ; :units ?units ; :gross ?gross ; :discount ?discount .
+ ?t :receipt_id ?receipt ; :sold ?sold ; :hasCustomer ?u ; :hasStore ?s .
+ ?u :customer_id ?customer ; :tier ?tier .
+ ?s :store_name ?store .
+ ?p :category ?category .
+ ?c :campaign_id ?campaign ; :hasPromotion ?offer ; :hasEvent ?e .
+ ?offer :promo_name ?promotion .
+ ?e :event_name ?event .
+ OPTIONAL { ?r :hasSaleLine ?l ; :refund_id ?refund ; :posted ?posted ; :amount ?amount }
+} ORDER BY ?line ?refund

@@ -1,0 +1,5 @@
+event_id,store,product,quantity
+0,Downtown,kettle,100
+1,Downtown,toaster,50
+2,Uptown,kettle,80
+3,Uptown,toaster,40

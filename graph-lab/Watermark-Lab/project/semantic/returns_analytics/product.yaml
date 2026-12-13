@@ -1,0 +1,21 @@
+version: 1
+source: store_returns
+owner: retail-operations
+metric: returned_units
+column: total_units
+aggregation: sum
+unit: units
+dimensions: [store, product]
+time: current_snapshot
+examples:
+  rows: [[Downtown, kettle, 12], [Downtown, toaster, 8], [Uptown, kettle, 15], [Uptown, toaster, 5]]
+  cases:
+    - expected: [[40]]
+    - group_by: store
+      expected: [[Downtown, 20], [Uptown, 20]]
+    - filter: product=kettle
+      expected: [[27]]
+    - group_by: customer
+      reject: unsupported_dimension
+    - group_by: snapshot_time
+      reject: non_additive_snapshot

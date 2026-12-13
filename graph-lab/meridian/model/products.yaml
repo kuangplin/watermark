@@ -1,0 +1,30 @@
+# Each source becomes a separately owned immutable Watermark product.
+# Links go from a child column to the declared key of a parent product.
+customers: {key: customer_id, entity: Customer, owner: loyalty}
+products: {key: product_id, entity: Product, owner: merchandising}
+stores: {key: store_id, entity: Store, owner: operations}
+events: {key: event_id, entity: Event, owner: marketing}
+promotions: {key: promo_id, entity: Promotion, owner: marketing}
+campaigns: {key: campaign_id, entity: Campaign, owner: marketing, links: {promo_id: promotions, event_id: events}}
+receipts: {key: receipt_id, entity: Receipt, owner: sales, links: {customer_id: customers, store_id: stores, sold: fiscal_days}}
+purchases: {key: line_id, entity: SaleLine, owner: sales, links: {receipt_id: receipts, product_id: products, campaign_id: campaigns}}
+refunds: {key: refund_id, entity: Refund, owner: finance, links: {line_id: purchases, posted: fiscal_days}}
+fiscal_days: {key: day_id, entity: FiscalDay, owner: finance}
+regions: {key: region_id, entity: Region, owner: operations}
+territories: {key: territory_id, entity: Territory, owner: operations, links: {store_id: stores, region_id: regions}}
+departments: {key: department_id, entity: Department, owner: merchandising}
+brands: {key: brand_id, entity: Brand, owner: merchandising}
+assortment: {key: assignment_id, entity: Assignment, owner: merchandising, links: {product_id: products, brand_id: brands, department_id: departments}}
+costs: {key: cost_id, entity: Cost, owner: finance, links: {product_id: products}}
+membership: {key: membership_id, entity: Membership, owner: loyalty, links: {customer_id: customers}}
+identities: {key: visitor_id, entity: Visitor, owner: loyalty, links: {customer_id: customers}}
+segments: {key: customer_id, entity: Segment, owner: loyalty, links: {customer_id: customers}}
+fulfillment: {key: receipt_id, entity: Fulfillment, owner: operations, links: {receipt_id: receipts}}
+payments: {key: payment_id, entity: Payment, owner: finance, links: {receipt_id: receipts}}
+return_desks: {key: refund_id, entity: ReturnDesk, owner: operations, links: {refund_id: refunds, store_id: stores}}
+allocations: {key: allocation_id, entity: Allocation, owner: marketing, links: {line_id: purchases, campaign_id: campaigns}}
+budgets: {key: event_id, entity: Budget, owner: marketing, links: {event_id: events}}
+visits: {key: visit_id, entity: Visit, owner: digital, links: {visitor_id: identities, visited: fiscal_days}}
+carts: {key: cart_id, entity: Cart, owner: digital, links: {visit_id: visits}}
+stock: {key: snapshot_id, entity: StockSnapshot, owner: inventory, links: {product_id: products, store_id: stores, snapshot_day: fiscal_days}}
+movements: {key: movement_id, entity: StockMovement, owner: inventory, links: {product_id: products, store_id: stores, moved: fiscal_days}}

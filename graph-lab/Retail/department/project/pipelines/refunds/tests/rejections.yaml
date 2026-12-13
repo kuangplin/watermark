@@ -1,0 +1,9 @@
+- name: invalid
+  baseline: repeat
+  delivery:
+  - - INVALID
+    - L1
+    - '2026-12-02'
+    - 40
+  stage: trusted
+  check: invalid_key

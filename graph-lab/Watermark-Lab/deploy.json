@@ -1,0 +1,83 @@
+{
+  "product": "returns_analytics",
+  "revision": "5458e8a86e9bb4f8bb5152565b1bc62f72fe6f16480e0ea20544705b33a0cfa3",
+  "release_id": "f4eb0632fa8e2d83943386a1784e89de79f3fef7ef32df89ec8649af99a2e894",
+  "run": "c09c382b-1084-5f10-ba52-196e05975292",
+  "committed_at": "2026-12-13T13:54:37.447739+00:00",
+  "definition": {
+    "version": 1,
+    "source": "store_returns",
+    "owner": "retail-operations",
+    "metric": "returned_units",
+    "column": "total_units",
+    "aggregation": "sum",
+    "unit": "units",
+    "dimensions": [
+      "store",
+      "product"
+    ],
+    "time": "current_snapshot",
+    "examples": {
+      "rows": [
+        [
+          "Downtown",
+          "kettle",
+          12
+        ],
+        [
+          "Downtown",
+          "toaster",
+          8
+        ],
+        [
+          "Uptown",
+          "kettle",
+          15
+        ],
+        [
+          "Uptown",
+          "toaster",
+          5
+        ]
+      ],
+      "cases": [
+        {
+          "expected": [
+            [
+              40
+            ]
+          ]
+        },
+        {
+          "group_by": "store",
+          "expected": [
+            [
+              "Downtown",
+              20
+            ],
+            [
+              "Uptown",
+              20
+            ]
+          ]
+        },
+        {
+          "filter": "product=kettle",
+          "expected": [
+            [
+              27
+            ]
+          ]
+        },
+        {
+          "group_by": "customer",
+          "reject": "unsupported_dimension"
+        },
+        {
+          "group_by": "snapshot_time",
+          "reject": "non_additive_snapshot"
+        }
+      ]
+    }
+  }
+}
