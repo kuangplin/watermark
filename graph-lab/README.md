@@ -1,5 +1,7 @@
 # Graph Lab and Watermark
 
+From the Watermark root, run `./watermark setup lab` to install and verify all four workspaces and launch the local UI. [Complete setup](../docs/setup.md#complete-local-setup) also starts the scheduler. The platform downloads are pinned in [runtime.env](runtime.env). [The examples installer](setup-examples.sh) verifies existing deliveries before reusing them.
+
 Start with a receipt. A customer bought two beauty items for **$160**, received a **$20** discount and later received **$10** and **$15** refunds. The sale contributed **$115** to net sales. A database join can easily count the $160 twice. This lab lets you inspect the rows, business definition, graph, generated queries and independent check that catch that mistake.
 
 All four workspaces use invented data. The department stores are Macy’s-style examples. Their figures and rules are fictional.

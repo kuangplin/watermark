@@ -1,5 +1,9 @@
 # Watermark
 
+## When asked to set everything up
+
+From this checkout run `./watermark setup` with a long timeout. Use [complete local setup](docs/setup.md#complete-local-setup) and the [setup skill](.agents/skills/watermark-setup/SKILL.md). This is a single local command. Do not manually create the examples or install another checkout. Check the final verification line and HTTP response. Report URLs, publication versus replay mode, counts, MCP command, scheduled receipts and shutdown instructions. Leave services running unless asked to stop. If Docker is blocked, keep the verified lab available and report the specific remaining dependency. Never substitute replay for a failed live build or reset existing data.
+
 In a project containing `watermark.yaml`, use the [project workflow](docs/projects.md). Edit `pipelines/NAME/` and keep the generated `.watermark/` tree private. Run `watermark build NAME` and `watermark verify NAME` after edits. Check the active report with `watermark verify NAME --env local` after deploying and running. The workspace instructions below apply to the lower-level `./pipe` interface.
 
 For a fresh checkout, start with the [Watermark setup skill](.agents/skills/watermark-setup/SKILL.md). For an installed factory, use `./pipe --workspace DIR list` and keep the same workspace on subsequent commands. A fresh workspace has zero pipelines. The runnable equipment example lives under `demo/equipment/`.

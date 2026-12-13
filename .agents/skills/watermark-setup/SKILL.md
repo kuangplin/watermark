@@ -3,6 +3,8 @@ name: watermark-setup
 description: Onboard a fresh checkout, start or resume the local Watermark workspace with Airflow, open Watermark Console, and verify a scheduler-triggered DuckDB delivery.
 ---
 
+For "set everything up" or full onboarding, first read [complete local setup](../../../docs/setup.md#complete-local-setup). Run `./watermark setup` once from the repository root, allow time for downloads and 41 publications, then check the final status and URLs. For Graph Lab only use `./watermark setup lab`. A sample is opt-in. Report the actual mode and any partial result. Do not replace an existing container or enable global MCP permissions. Use the individual scheduler steps below for scheduler-only requests and recovery.
+
 For a separate project containing `watermark.yaml`, use the [project guide](../../../docs/projects.md). Use `watermark serve` to schedule only its verified releases. Keep an existing demo instance intact.
 
 Start at the checkout containing the [Watermark launcher](../../../watermark). Read [setup and recovery](../../../docs/setup.md) for the host-specific path. The [runtime manifest](../../../environment/versions.env) is the version authority. The container route uses its own Python. Changing the host interpreter does not fix an image issue.

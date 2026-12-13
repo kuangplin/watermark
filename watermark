@@ -25,6 +25,10 @@ project_command() {
     exec "$python" -m watermark_project "$here" "$@"
 }
 case "$command_name" in
+    setup)
+        shift
+        exec "$root/scripts/setup" "$@"
+        ;;
     serve)
         case "${2:-}" in -h | --help) project_command "$@" ;; esac
         project_data=$(project_command "$@")
@@ -52,7 +56,7 @@ viewer_port=${WATERMARK_PORT:-58175}
 airflow_port=${WATERMARK_AIRFLOW_PORT:-8080}
 case "$command_name" in
     help | --help | -h)
-        echo "Usage: ./watermark [up|upgrade|status|verify|logs|password|stop|sleep]. See docs/setup.md."
+        echo "Usage: ./watermark [setup|up|upgrade|status|verify|logs|password|stop|sleep]. See docs/setup.md."
         echo "Project: watermark semantic --help, init, create NAME, build NAME, verify NAME, run NAME, deploy NAME, status NAME, logs NAME, rollback NAME, backfill NAME, serve. See docs/projects.md."
         exit 0
         ;;

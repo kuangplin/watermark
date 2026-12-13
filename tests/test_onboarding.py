@@ -38,6 +38,18 @@ class OnboardingTests(unittest.TestCase):
                 self.assertIn(command, help_text, path)
         self.assertTrue((ROOT / "scripts/install-runtime").stat().st_mode & 0o111)
 
+    def test_agent_setup(self) -> None:
+        """Validate command discovery and reject misspelled modes before any download."""
+        launcher = ROOT / "watermark"
+        for path in ("scripts/setup", "graph-lab/runtime.env", "graph-lab/setup-examples.sh"):
+            subprocess.run(["bash", "-n", ROOT / path], check=True)
+        for args, expected in [(("--help",), 0), (("unknown",), 2), (("all", "sample"), 2)]:
+            result = subprocess.run([launcher, "setup", *args], capture_output=True, text=True)
+            self.assertEqual(result.returncode, expected)
+            self.assertIn("all|lab|sample", result.stdout + result.stderr)
+        for guide in ("AGENTS.md", "README.md", ".agents/skills/watermark-setup/SKILL.md"):
+            self.assertIn("./watermark setup", (ROOT / guide).read_text())
+
     def test_log_help_identifies_the_filter_key(self):
         """Point operators to the warehouse run identifier returned by status."""
         help_text = subprocess.check_output(

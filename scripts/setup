@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Bootstrap a checkout without relying on an agent's global Python or Node packages.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+lab=$root/graph-lab
+tools=$root/.setup
+mode=${1:-all}
+usage="Usage: ./watermark setup [all|lab|sample]"
+if (($# > 1)); then
+    echo "$usage" >&2
+    exit 2
+fi
+case "$mode" in
+    --help | -h)
+        echo "$usage"
+        exit 0
+        ;;
+    all | lab | sample) ;;
+    *)
+        echo "$usage"
+        exit 2
+        ;;
+esac
+source graph-lab/runtime.env
+export PATH="$root:$HOME/.local/bin:$PATH" WATERMARK_HOME="$root"
+unset WATERMARK_PYTHON WATERMARK_PROJECT PYTHONPATH VIRTUAL_ENV
+for cmd in git curl tar openssl; do
+    command -v "$cmd" >/dev/null || {
+        echo "Install $cmd first." >&2
+        exit 1
+    }
+done
+mkdir -p "$tools"
+temp=$(mktemp -d "$tools/install.XXXXXX")
+trap 'rm -rf "$temp"' EXIT
+trap 'echo "Setup stopped during $stage. Fix the error above and rerun ./scripts/setup $mode." >&2' ERR
+stage=downloads
+fetch() {
+    echo "Downloading ${1##*/}"
+    curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$1" -o "$temp/archive"
+    digest=$(openssl dgst -sha256 "$temp/archive")
+    [[ ${digest##* } == "$2" ]] || {
+        echo "Checksum mismatch for $1" >&2
+        return 1
+    }
+}
+uv="$tools/uv-$UV_VERSION"
+if [[ ! -x "$uv" ]]; then
+    fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$target.tar.gz" "$UV_HASH"
+    tar xzf "$temp/archive" -C "$temp" "uv-$target/uv"
+    mv "$temp/uv-$target/uv" "$uv"
+fi
+node_dir=node-v$NODE_VERSION-$platform
+if [[ ! -x "$tools/$node_dir/bin/node" ]]; then
+    fetch "https://nodejs.org/dist/v$NODE_VERSION/$node_dir.tar.gz" "$NODE_HASH"
+    tar xzf "$temp/archive" -C "$temp"
+    mv "$temp/$node_dir" "$tools/"
+fi
+export PATH="$tools/$node_dir/bin:$PATH"
+ln -sfn "$node_dir/bin" "$tools/bin"
+environment() {
+    local path=$1
+    shift
+    if [[ ! -e "$path" ]]; then
+        "$uv" venv --python 3.12 "$path"
+    fi
+    "$uv" pip install --python "$path/bin/python" "$@"
+}
+stage="lab dependencies"
+environment "$lab/.venv" -r graph-lab/requirements-dev.txt
+py=$lab/.venv/bin/python
+(cd graph-lab && npm ci --ignore-scripts --no-audit --no-fund && node_modules/.bin/vite build)
+if [[ "$mode" != sample ]]; then
+    stage="framework dependencies"
+    environment .venv -r requirements.txt -r requirements-typecheck.txt -r requirements-format-assets.txt -r requirements-coverage.txt
+    environment graph-lab/Watermark-Lab/.agent -r graph-lab/Watermark-Lab/agent-requirements.txt mypy==1.19.1
+    npm ci --ignore-scripts --no-audit --no-fund
+    if ! ./scripts/install-git-hooks; then
+        echo "Existing hooks preserved. See docs/verification.md for integration." >&2
+    fi
+    stage="Ontop and Java"
+    runtime=$lab/Watermark-Lab/runtime
+    if [[ ! -e "$runtime" ]]; then
+        fetch "https://github.com/ontop/ontop/releases/download/ontop-$ONTOP_VERSION/ontop-cli-$ONTOP_VERSION.zip" "$ONTOP_HASH"
+        "$py" -m zipfile -e "$temp/archive" "$temp/runtime"
+        chmod +x "$temp/runtime/ontop"
+        fetch "https://repo.maven.apache.org/maven2/org/duckdb/duckdb_jdbc/$JDBC_VERSION/duckdb_jdbc-$JDBC_VERSION.jar" "$JDBC_HASH"
+        mv "$temp/archive" "$temp/runtime/jdbc/duckdb.jar"
+        fetch "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-$JAVA_VERSION%2B$JAVA_BUILD/OpenJDK21U-jre_${jre}_hotspot_${JAVA_VERSION}_$JAVA_BUILD.tar.gz" "$JAVA_HASH"
+        # Both platforms use the same layout expected by the reviewed Department runner.
+        home=$temp/runtime/jdk-21/Contents/Home
+        mkdir -p "$home"
+        strip=1
+        [[ $platform != darwin-* ]] || strip=3
+        tar xzf "$temp/archive" --strip-components="$strip" -C "$home"
+        mv "$temp/runtime" "$runtime"
+    fi
+    export ONTOP_CLI="$runtime/ontop"
+    homes=("$runtime"/jdk*/Contents/Home)
+    export JAVA_HOME="${homes[0]}"
+    "$JAVA_HOME/bin/java" -version
+    test -x "$ONTOP_CLI"
+    test -f "$runtime/jdbc/duckdb.jar"
+    stage="live retail products"
+    (cd graph-lab && "$py" -m meridian build && "$py" -m meridian doctor)
+    (cd graph-lab && Watermark-Lab/.agent/bin/python meridian/test_mcp.py)
+    bash graph-lab/setup-examples.sh
+fi
+stage="benchmark"
+(cd graph-lab && "$py" -m meridian benchmark)
+stage="Graph Lab HTTP check"
+port=${GRAPH_LAB_PORT:-8765}
+url="http://127.0.0.1:$port"
+[[ "$port" =~ ^[0-9]{1,5}$ ]] && ((10#$port > 0 && 10#$port <= 65535)) || {
+    echo 'Invalid GRAPH_LAB_PORT' >&2
+    exit 2
+}
+pidfile="$tools/server-$port.pid"
+pid=$(cat "$pidfile" 2>/dev/null || true)
+if [[ ! "$pid" =~ ^[0-9]+$ ]] || [[ "$(ps -p "$pid" -o command= 2>/dev/null || true)" != *"$lab/server.py --port $port" ]]; then
+    (cd "$lab" && exec nohup "$py" "$lab/server.py" --port "$port") </dev/null >"$tools/server-$port.log" 2>&1 &
+    pid=$!
+    for _ in {1..60}; do
+        grep -q 'Graph Lab is ready' "$tools/server-$port.log" && break
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.5
+    done
+    if ! grep -q 'Graph Lab is ready' "$tools/server-$port.log"; then
+        cat "$tools/server-$port.log" >&2
+        echo 'Check the server log or choose another GRAPH_LAB_PORT.' >&2
+        exit 1
+    fi
+    echo "$pid" >"$pidfile"
+fi
+curl --noproxy '*' -fsS --max-time 30 "$url/api/meridian" -H 'Content-Type: application/json' -d '{"action":"overview"}' |
+    "$py" -c 'import json,sys
+data=json.load(sys.stdin)
+if not (data.get("live") or sys.argv[1]=="sample") or len(data.get("catalog",{}).get("metrics",{}))!=39:
+    sys.exit("Meridian HTTP verification failed")
+print(data["mode"],data["revision"])' "$mode"
+echo "Graph Lab: $url/#meridian (PID $pid)"
+if [[ "$mode" != sample ]]; then
+    echo "MCP stdio: $lab/meridian/mcp.sh"
+fi
+if [[ "$mode" == all ]]; then
+    stage="local Docker and Airflow"
+    if ! command -v docker >/dev/null; then
+        ./scripts/install-runtime
+    fi
+    endpoint=${DOCKER_HOST:-}
+    if [[ -n ${DOCKER_CONTEXT:-} || -z $endpoint ]]; then
+        endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+    fi
+    [[ "$endpoint" == unix://* ]] || {
+        echo "Select a local Docker socket before starting Airflow." >&2
+        exit 1
+    }
+    # Preserve a healthy older installation owned by this checkout. Never replace a volume.
+    if ! WATERMARK_OPEN=0 ./watermark up 2>"$temp/start.log"; then
+        cat "$temp/start.log" >&2
+        grep -q '^Runtime image differs from this checkout' "$temp/start.log" || exit 1
+        echo 'Checking the existing runtime without upgrading it.' >&2
+    else
+        cat "$temp/start.log" >&2
+    fi
+    ./watermark verify
+    ./watermark verify store_returns
+    echo "Console http://127.0.0.1:${WATERMARK_PORT:-58175} and Airflow http://127.0.0.1:${WATERMARK_AIRFLOW_PORT:-8080}"
+fi
+echo "Watermark setup ($mode) verified."

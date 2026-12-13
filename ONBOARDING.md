@@ -1,5 +1,7 @@
 # Getting started with Watermark
 
+For a complete local install, run `./watermark setup` from the checkout root. See [what it verifies](docs/setup.md#complete-local-setup).
+
 A facilities manager needs the peak temperature and number of readings at each site. Two sensors both report 12 °C. Should they count once or twice? **Twice, if the reading IDs differ.** A retransmission of the same ID counts once. That decision is the beginning of a pipeline.
 
 In this guide you will produce the report, check its actual rows, reject bad data, and follow a correction from a store database into a second report. The examples use synthetic data. You can complete them on a laptop without Docker, an AI service or a cloud account.

@@ -1,5 +1,13 @@
 # Watermark
 
+## Ask a coding agent to set everything up
+
+Copy this into your agent.
+
+> Clone https://github.com/kuangplin/watermark or use my existing checkout. Read AGENTS.md and run the full local setup. Verify the live retail data, graph, MCP tools and scheduled deliveries. Leave the services running and give me the URLs, verification results and stop commands. Preserve my other projects and Docker settings.
+
+From the repository root the same command is `./watermark setup`. It installs the local tools, builds the examples and starts Graph Lab, Console and Airflow. Use `./watermark setup lab` for live retail analytics without Docker or `./watermark setup sample` for the quickest walkthrough. See [prerequisites and recovery](docs/setup.md#complete-local-setup).
+
 **[Graph Lab retail workshop](graph-lab/README.md)** teaches migration from legacy reports to 28 Watermark products, 39 metrics and an Ontop virtual graph. [Run the sample](graph-lab/README.md#start-from-a-terminal) without Java, then [build live releases](graph-lab/meridian/README.md#build-the-complete-live-project) from this checkout.
 
 Explore [semantic products and Ontop](docs/semantic.md) with the local store returns example or [adopt an existing DuckDB source](docs/semantic.md#adopt-an-existing-warehouse) and compile several metrics together.

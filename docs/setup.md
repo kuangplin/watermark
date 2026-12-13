@@ -1,5 +1,38 @@
 # Start Watermark locally
 
+## Complete local setup
+
+Clone the repository once, then run one command in its root.
+
+```sh
+git clone https://github.com/kuangplin/watermark.git
+cd watermark
+./watermark setup
+```
+
+| Command | Expected result |
+|---|---|
+| `./watermark setup sample` | Build the UI, run 76 questions and serve the lab. A fresh clone uses captured graph and publication evidence. An existing live project stays live. |
+| `./watermark setup lab` | Also provision the framework, Java, DuckDB JDBC, Ontop and two local MCP servers for stdio clients. Publish the retail examples, run a real virtual graph query, check both MCP interfaces and report the UI URL. |
+| `./watermark setup` | Run the live lab path, then start the independent Docker demonstration and verify equipment and store returns in Airflow. The scheduler demo runs its own two products. |
+
+Use Bash, Git, curl, OpenSSL and tar on macOS or glibc Linux (arm64 or x86_64). First setup needs internet, several minutes and space for the tool archives, virtual environments and Docker image. Install a local Docker Engine for full setup on Linux or Intel Mac. On Apple Silicon the installer can provision missing Docker tools under your home directory. Use a trusted local Unix socket. No cloud credentials or model key are required. The graph and web application use synthetic records and loopback only.
+
+The [bootstrap](../scripts/setup) verifies archive SHA-256 values from [the lab pins](../graph-lab/runtime.env), installs uv and Node under `.setup/`, and uses uv to provision Python 3.12 when needed. Python environments live in `.venv`, `graph-lab/.venv` and `graph-lab/Watermark-Lab/.agent`. Java and Ontop stay under `graph-lab/Watermark-Lab/runtime`. Keep the checkout at a stable path. Existing compatible environments are reused and dependencies refreshed. The command can recreate node_modules. No shell profile or global agent settings are changed.
+
+### How an agent verifies completion
+
+1. Check for the final verified message and a successful exit. The live lab expects 28 Meridian releases, 39 metrics, 10 matching graph rows, and 76 benchmark cases including 14 expected refusals. The Department example publishes nine products, the smaller retail project three, and the returns tutorial one.
+2. Open [Graph Lab](http://127.0.0.1:8765/#meridian) and [trace L5](../graph-lab/README.md#start-with-meridian). The HTTP probe checks the active mode and metric catalog. Recheck with `cd graph-lab && .venv/bin/python -m meridian doctor` in a separate shell. If your agent stops child processes, restart with `cd graph-lab && .venv/bin/python server.py`.
+3. For an agent with stdio support, supply the absolute path printed for `graph-lab/meridian/mcp.sh` as the server command, no arguments. The separate returns tutorial uses `graph-lab/Watermark-Lab/agent.sh`. The tests start real clients and servers. Registration in a particular agent is optional and client-specific.
+4. In full mode verify the two scheduler receipts and report [Console](http://127.0.0.1:58175) and [Airflow](http://127.0.0.1:8080). The HTTP interfaces are local development services with no user authentication. Keep them private.
+
+### Recovery and stopping
+
+Rerun the same command after fixing the reported stage. A failed receipt or an edited product requires investigation with `watermark status NAME` from its project. Preserve existing publications, hooks and Docker volumes. If Docker fails after the lab starts, report the lab URL and the scheduler blocker separately. Use `GRAPH_LAB_PORT=8766 ./watermark setup lab` when another app owns 8765. For another Docker checkout choose an independent instance and ports as described below. If the launcher reports an older image, setup leaves it in place and checks both scheduled deliveries. Report this as reuse of the previous runtime. Use `./watermark upgrade` only for an intentional upgrade of an existing runtime.
+
+Server logs and its PID are under `.setup/server-PORT.log` and `.setup/server-PORT.pid`. To stop Graph Lab, check the printed PID with `ps -p PID -o command=` and run `kill PID` only for this checkout's server.py. Use `./watermark stop` for the demo container or `./watermark sleep` to release its dedicated VM. Live setup installs [repository hooks](../scripts/install-git-hooks) when no custom hooks conflict. For manual development checks, use `export PATH="$PWD/.setup/bin:$PWD:$PATH"` from the repository root.
+
 For a pipeline project, follow the [host setup](operations.md#1-set-up-a-clean-checkout) and [project commands](projects.md). These commands work without Docker through local delivery. To schedule a deployed project, first build the runtime image with `./watermark up` from this checkout. Then run `watermark serve` from the project. It uses the existing local image, starts a separate foreground container and binds Console and Airflow to loopback ports 58176 and 8081. Override them with `WATERMARK_PORT` and `WATERMARK_AIRFLOW_PORT`. Use the same Docker context and instance as the image build.
 
 The container mounts the chosen environment at its original absolute path. Keep the directory private and use only a trusted local Docker host. The Airflow UI grants local admin access. Ctrl-C stops the project service. Releases, reports and checkpoints remain on disk. Airflow's own container metadata is ephemeral. Restart after deploying to refresh the source browser. The remaining instructions manage the independent demo instance.

@@ -25,3 +25,16 @@ jobs:
           .venv/bin/python -c 'from pathlib import Path; from meridian.build import framework; assert framework() == Path.cwd().parent / "watermark"'
       - name: Run the same checks as the local hook
         run: bash Retail/department/check.sh fast
+  bootstrap:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Start the sample twice from a clean checkout
+        run: |
+          ./watermark setup sample
+          pid=$(cat .setup/server-8765.pid)
+          ./watermark setup sample
+          test "$pid" = "$(cat .setup/server-8765.pid)"
+          curl --fail --silent http://127.0.0.1:8765/ | grep 'Graph Lab'
+          git diff --exit-code

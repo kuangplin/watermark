@@ -6,6 +6,7 @@ Development checks, installation and formatting commands.
 
 | Entry | Purpose |
 |---|---|
+| [setup](setup) | Bootstrap and verify the local lab, agent tools and optional scheduler. |
 | [check-coverage](check-coverage) | Runs the Python suite and enforces framework and project coverage. |
 | [check-staged](check-staged) | Validates the Git index as an isolated candidate. |
 | [check-types](check-types) | Runs mypy across all authored Python in the checkout. |
