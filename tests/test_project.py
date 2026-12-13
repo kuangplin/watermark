@@ -1,6 +1,7 @@
 """Prove the author workflow through the real launcher and release boundaries."""
 
 import json
+from datetime import datetime, timedelta
 import os
 import re
 import sys
@@ -90,11 +91,19 @@ class ProjectTests(unittest.TestCase):
         self.cli("create", "store_returns")
         self.cli("run", "store_returns")
         self.cli("semantic", "create", name, "--from", "store_returns")
-        self.cli("semantic", "deploy", name, "--follow", "--max-age", "1")
-        import time
+        from watermark_project import registry, semantic
 
-        time.sleep(1.1)
-        self.assertIn("Expired", self.cli("semantic", "query", name, "--metric", "returned_units", fails=True))
+        self.cli("semantic", "deploy", name, "--follow", "--max-age", "600")
+        binding = registry.load(self.root)["products"][name]
+        data = self.root / ".watermark/local"
+        # Anchor the clock to the actual report so slow CI runners can exercise both sides of expiry.
+        committed = datetime.fromisoformat(semantic.confirmed(data, binding)["committed_at"])
+        with patch.object(semantic, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = committed + timedelta(seconds=600)
+            self.assertEqual(semantic.confirmed(data, binding)["run"], binding["run"])
+            clock.now.return_value += timedelta(microseconds=1)
+            with self.assertRaisesRegex(ValueError, "Expired"):
+                semantic.confirmed(data, binding)
         self.cli("run", "store_returns")
         self.cli("semantic", "deploy", name, "--follow", "--max-age", "600")
         state = self.cli("semantic", "watch", "--cycles", "1")

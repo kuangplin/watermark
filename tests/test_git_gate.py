@@ -22,7 +22,7 @@ class GitGateTests(unittest.TestCase):
         self.root = Path(temp.name) / "repo"
         self.root.mkdir()
         for rel in ["scripts", ".githooks"]:
-            shutil.copytree(APP / rel, self.root / rel)
+            shutil.copytree(APP / rel, self.root / rel, ignore=shutil.ignore_patterns("__pycache__"))
         # A small harness makes scope and index inputs observable independently
         # of product SQLFluff tests; even its implementation must come from Git.
         self.write(
